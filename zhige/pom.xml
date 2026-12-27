@@ -20,6 +20,7 @@
     <properties>
         <java.version>25</java.version>
         <mybatis-plus.version>3.5.19</mybatis-plus.version>
+        <mybatis-plus-join.version>1.5.11</mybatis-plus-join.version>
         <lombok.version>1.18.48</lombok.version>
         <hutool.version>5.8.48</hutool.version>
         <redisson.version>4.9.0</redisson.version>
@@ -84,6 +85,11 @@
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-jsqlparser</artifactId>
             <version>${mybatis-plus.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.yulichang</groupId>
+            <artifactId>mybatis-plus-join-boot-starter</artifactId>
+            <version>${mybatis-plus-join.version}</version>
         </dependency>
 
         <!-- Productivity & Utilities -->

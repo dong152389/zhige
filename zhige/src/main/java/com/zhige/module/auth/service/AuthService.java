@@ -2,9 +2,9 @@ package com.zhige.module.auth.service;
 
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.digest.BCrypt;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
+import com.zhige.common.mybatis.core.query.LambdaQueryWrapperX;
 import com.zhige.module.auth.dto.LoginRequest;
 import com.zhige.module.auth.dto.LogoutRequest;
 import com.zhige.module.auth.dto.RefreshRequest;
@@ -50,7 +50,7 @@ public class AuthService {
         rateLimitService.checkAndConsume("auth:login:ip:" + clientIp, 20, 60);
         rateLimitService.checkAndConsume("auth:login:account:" + accountLower, 10, 60);
 
-        SysUser user = sysUserMapper.selectOne(new LambdaQueryWrapper<SysUser>()
+        SysUser user = sysUserMapper.selectOne(new LambdaQueryWrapperX<SysUser>()
                 .eq(SysUser::getUsername, account)
                 .or()
                 .eq(SysUser::getEmail, accountLower)

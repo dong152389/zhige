@@ -2,9 +2,9 @@ package com.zhige.module.progress.service;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
+import com.zhige.common.mybatis.core.query.LambdaQueryWrapperX;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.entity.DocNode;
 import com.zhige.module.doc.mapper.DocNodeMapper;
@@ -78,7 +78,7 @@ public class ReadProgressService {
             throw new BizException(ErrorCodeConstants.READ_PROGRESS_HEADING_ID_TOO_LONG);
         }
 
-        DocNode docNode = docNodeMapper.selectOne(new LambdaQueryWrapper<DocNode>()
+        DocNode docNode = docNodeMapper.selectOne(new LambdaQueryWrapperX<DocNode>()
                 .eq(DocNode::getId, docId)
                 .eq(DocNode::getDeletedTs, 0L)
                 .last("LIMIT 1"));
@@ -86,7 +86,7 @@ public class ReadProgressService {
             throw new BizException(ErrorCodeConstants.DOC_NOT_FOUND);
         }
 
-        UserReadProgress existing = userReadProgressMapper.selectOne(new LambdaQueryWrapper<UserReadProgress>()
+        UserReadProgress existing = userReadProgressMapper.selectOne(new LambdaQueryWrapperX<UserReadProgress>()
                 .eq(UserReadProgress::getUserId, userId)
                 .eq(UserReadProgress::getDocId, docId)
                 .last("LIMIT 1"));
@@ -161,7 +161,7 @@ public class ReadProgressService {
         }
 
         List<UserReadProgress> rawProgressList = userReadProgressMapper.selectList(
-                new LambdaQueryWrapper<UserReadProgress>()
+                new LambdaQueryWrapperX<UserReadProgress>()
                         .eq(UserReadProgress::getUserId, userId)
                         .orderByDesc(UserReadProgress::getLastReadAt)
                         .orderByDesc(UserReadProgress::getId));
@@ -372,7 +372,7 @@ public class ReadProgressService {
      * @return 活跃目录节点列表，无数据时返回空列表
      */
     private List<DocNode> loadAllActiveNodes() {
-        List<DocNode> nodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
+        List<DocNode> nodes = docNodeMapper.selectList(new LambdaQueryWrapperX<DocNode>()
                 .eq(DocNode::getDeletedTs, 0L)
                 .orderByAsc(DocNode::getSortOrder)
                 .orderByAsc(DocNode::getId));

@@ -66,7 +66,7 @@ class MarkdownPlainTextExtractorTest {
     }
 
     @Test
-    void stripsVdoingRawHtmlButKeepsTextContent() {
+    void stripsRawHtmlButKeepsTextContent() {
         String markdown = """
                 <figure>
                   <img src="https://cdn.example.com/arch.png" alt="架构图" />
@@ -90,6 +90,78 @@ class MarkdownPlainTextExtractorTest {
                 .doesNotContain(">")
                 .doesNotContain("figcaption")
                 .doesNotContain("arch.png");
+    }
+
+    @Test
+    void extractsCardListNamesAndDescriptions() {
+        String markdown = """
+                ::: cardList
+                ```yaml
+                - name: 麋鹿鲁哟
+                  desc: 大道至简，知易行难
+                  avatar: https://example.com/a.png # 可选
+                  link: https://example.com/ # 可选
+                  bgColor: '#CBEAFA' # 可选
+                ```
+                :::
+                """;
+
+        String plain = MarkdownPlainTextExtractor.toPlainText(markdown);
+
+        assertThat(plain)
+                .contains("麋鹿鲁哟")
+                .contains("大道至简，知易行难")
+                .doesNotContain("cardList")
+                .doesNotContain("bgColor")
+                .doesNotContain("```");
+    }
+
+    @Test
+    void extractsCardImgListNamesDescriptionsAndAuthors() {
+        String markdown = """
+                ::: cardImgList
+                ```yaml
+                - img: https://example.com/cover.jpg
+                  link: https://example.com/ # 可选
+                  name: 标题
+                  desc: 描述内容描述内容 # 可选
+                  author: Evan Xu # 可选
+                  avatar: https://example.com/avatar.jpg
+                ```
+                :::
+                """;
+
+        String plain = MarkdownPlainTextExtractor.toPlainText(markdown);
+
+        assertThat(plain)
+                .contains("标题")
+                .contains("描述内容描述内容")
+                .contains("Evan Xu")
+                .doesNotContain("cardImgList")
+                .doesNotContain("cover.jpg")
+                .doesNotContain("avatar.jpg");
+    }
+
+    @Test
+    void stripsLayoutContainerMarkersAndKeepsText() {
+        String markdown = """
+                ::: center
+                居中内容
+                :::
+
+                ::: right
+                —— 署名
+                :::
+                """;
+
+        String plain = MarkdownPlainTextExtractor.toPlainText(markdown);
+
+        assertThat(plain)
+                .contains("居中内容")
+                .contains("—— 署名")
+                .doesNotContain("center")
+                .doesNotContain("right")
+                .doesNotContain(":::");
     }
 
     @Test

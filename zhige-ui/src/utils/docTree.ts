@@ -480,7 +480,7 @@ export function findTopSectionNode(
 }
 
 /**
- * 解析当前文章对应的左侧边栏作用域（对齐 vuepress-theme-vdoing 多专题侧栏）。
+ * 解析当前文章对应的左侧边栏作用域（多专题侧栏：取顶层根节点作为当前作用域）。
  *
  * @param tree 全站目录树根节点列表
  * @param activeSlug 当前正在阅读或编辑的文档 slug

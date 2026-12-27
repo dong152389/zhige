@@ -3,6 +3,7 @@ package com.zhige.module.search.service;
 import cn.hutool.core.util.StrUtil;
 
 import java.util.Locale;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -32,6 +33,8 @@ public final class MarkdownPlainTextExtractor {
     private static final Pattern ITALIC_UNDER_PATTERN = Pattern.compile("(?<!\\w)_([^_\\n]+)_(?!\\w)");
     private static final Pattern STRIKE_PATTERN = Pattern.compile("~~([^~]+)~~");
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
+    private static final Pattern CARD_LIST_BLOCK_PATTERN = Pattern.compile("(?ms)^ {0,3}:::[ \\t]*(?:cardList|cardImgList)[ \\t]*\\n(.*?)^ {0,3}:::[ \\t]*$");
+    private static final Pattern CARD_LIST_COMMENT_PATTERN = Pattern.compile("\\s+#.*$");
 
     /**
      * 私有构造器，禁止实例化工具类。
@@ -51,8 +54,9 @@ public final class MarkdownPlainTextExtractor {
         }
         String text = markdown.replace("\r\n", "\n").replace('\r', '\n');
         text = HTML_COMMENT_PATTERN.matcher(text).replaceAll(" ");
-        // 兼容 vdoing / Typora 导出的原始 HTML：去除标签仅保留文本
+        // 兼容历史笔记 / Typora 导出的原始 HTML：去除标签仅保留文本
         text = HTML_TAG_PATTERN.matcher(text).replaceAll(" ");
+        text = replaceCardListBlocks(text);
         text = FENCE_LINE_PATTERN.matcher(text).replaceAll(" ");
         text = CONTAINER_MARKER_PATTERN.matcher(text).replaceAll(" ");
         text = HR_PATTERN.matcher(text).replaceAll(" ");
@@ -71,6 +75,77 @@ public final class MarkdownPlainTextExtractor {
         text = ITALIC_UNDER_PATTERN.matcher(text).replaceAll("$1");
         text = text.replace('|', ' ');
         return WHITESPACE_PATTERN.matcher(text).replaceAll(" ").trim();
+    }
+
+    /**
+     * 将 cardList 容器块替换为卡片名称与简介拼接的纯文本，避免 YAML 字段进入摘要与检索内容。
+     *
+     * @param text 已规范换行的 Markdown 文本
+     * @return 替换后的文本
+     */
+    private static String replaceCardListBlocks(String text) {
+        Matcher matcher = CARD_LIST_BLOCK_PATTERN.matcher(text);
+        StringBuffer buffer = new StringBuffer();
+        while (matcher.find()) {
+            String rendered = extractCardListText(matcher.group(1));
+            matcher.appendReplacement(buffer, Matcher.quoteReplacement(" " + rendered + " "));
+        }
+        matcher.appendTail(buffer);
+        return buffer.toString();
+    }
+
+    /**
+     * 从 cardList / cardImgList 容器内的 YAML 文本中提取卡片名称、简介与作者。
+     *
+     * @param body 容器内部原始文本
+     * @return 拼接后的卡片文本
+     */
+    private static String extractCardListText(String body) {
+        StringBuilder builder = new StringBuilder();
+        for (String rawLine : body.split("\n")) {
+            String line = rawLine.trim();
+            if (line.isEmpty() || line.startsWith("```") || line.startsWith("~~~")) {
+                continue;
+            }
+            line = CARD_LIST_COMMENT_PATTERN.matcher(line).replaceAll("");
+            String entry = line.startsWith("- ") ? line.substring(2).trim() : line;
+            int colon = entry.indexOf(':');
+            if (colon <= 0) {
+                continue;
+            }
+            String key = entry.substring(0, colon).trim().toLowerCase(Locale.ROOT);
+            if (!"name".equals(key) && !"desc".equals(key) && !"author".equals(key)) {
+                continue;
+            }
+            String value = unquoteYamlValue(entry.substring(colon + 1).trim());
+            if (!value.isEmpty()) {
+                if (!builder.isEmpty()) {
+                    builder.append(' ');
+                }
+                builder.append(value);
+            }
+        }
+        return builder.toString();
+    }
+
+    /**
+     * 去掉 YAML 标量值的包裹引号并还原常见转义。
+     *
+     * @param value 原始值文本
+     * @return 去引号后的值
+     */
+    private static String unquoteYamlValue(String value) {
+        if (value.length() >= 2) {
+            char first = value.charAt(0);
+            char last = value.charAt(value.length() - 1);
+            if (first == '\'' && last == '\'') {
+                return value.substring(1, value.length() - 1).replace("''", "'");
+            }
+            if (first == '"' && last == '"') {
+                return value.substring(1, value.length() - 1).replace("\\\"", "\"").replace("\\\\", "\\");
+            }
+        }
+        return value;
     }
 
     /**

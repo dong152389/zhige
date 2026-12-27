@@ -1,15 +1,15 @@
 import MarkdownIt, {
   type Env,
   type MarkdownIt as MarkdownItInstance,
+  type StateBlock,
   type Token,
 } from 'markdown-it'
-import markdownItContainer from 'markdown-it-container'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import DOMPurify, { type Config as DOMPurifyConfig } from 'dompurify'
 import type { TocItem } from '@/types/doc'
 import { highlightCodeToLines, shikiReadyVersion } from '@/markdown/shiki'
-import { preprocessVdoingMarkdown } from '@/markdown/vdoing-compat'
+import { preprocessLegacyMarkdown } from '@/markdown/legacy-compat'
 
 export { shikiReadyVersion }
 
@@ -40,7 +40,7 @@ interface ZhigeRenderEnv extends Env {
   slugCounts: Map<string, number>
 }
 
-/** 自定义提示容器类型与默认中文标题映射 */
+/** 信息框容器预设类型与默认中文标题映射 */
 const CALLOUT_LABELS: Record<string, string> = {
   tip: '提示',
   info: '说明',
@@ -48,6 +48,44 @@ const CALLOUT_LABELS: Record<string, string> = {
   warning: '注意',
   danger: '警告',
   details: '详情',
+  theorem: '定理',
+}
+
+/** 信息框容器预设对应的新版样式色板名 */
+const CALLOUT_PRESET_COLORS: Record<string, string> = {
+  note: 'purple',
+  tip: 'green',
+  info: 'blue',
+  warning: 'orange',
+  danger: 'red',
+}
+
+/** 信息框容器预设在新版样式下的默认图标名 */
+const CALLOUT_PRESET_ICONS: Record<string, string> = {
+  note: 'note',
+  tip: 'bulb',
+  info: 'info',
+  warning: 'warn',
+  danger: 'x',
+}
+
+/** 信息框容器支持的命名色板（与 tokens.css 中 --zg-palette-* 对应） */
+const CALLOUT_COLOR_NAMES = new Set([
+  'black', 'gray', 'grey', 'blue', 'green', 'orange', 'red', 'purple', 'cyan', 'yellow', 'pink',
+])
+
+/** 信息框容器内置图标名白名单（对应 reader-prose.css 中的 .zg-icon-* 掩码） */
+const CALLOUT_ICON_NAMES = new Set([
+  'flag', 'warn', 'info', 'check', 'star', 'pin', 'fire', 'bulb', 'note', 'question',
+  'heart', 'zap', 'bell', 'book', 'code', 'clock', 'link', 'bookmark', 'shield', 'x',
+])
+
+/** 新版信息框容器选项：支持 `{color=blue,icon=flag,title="标题",notitle}` */
+interface CalloutOptions {
+  color?: string
+  icon?: string
+  title?: string
+  notitle: boolean
 }
 
 /** 禁止出现在内联 style 属性中的危险 CSS 片段正则 */
@@ -623,31 +661,368 @@ function taskListPlugin(md: MarkdownItInstance): void {
 }
 
 /**
- * 注册 VuePress / vdoing 风格自定义容器：`tip` / `info` / `note` / `warning` / `danger` / `details`。
+ * 解析信息框容器选项串，支持逗号或空白分隔与引号包裹值。
+ *
+ * @param raw 选项串内容，如 `color=blue,icon=flag,title="我是 标题"`
+ * @returns 解析后的选项对象
+ */
+function parseCalloutOptions(raw: string): CalloutOptions {
+  const options: CalloutOptions = { notitle: false }
+  const re = /([a-zA-Z][\w-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s,}]+)))?/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(raw)) !== null) {
+    const key = (match[1] ?? '').toLowerCase()
+    const value = match[2] ?? match[3] ?? match[4] ?? ''
+    if (key === 'color' && value) {
+      options.color = value
+    } else if (key === 'icon' && value) {
+      options.icon = value
+    } else if (key === 'title') {
+      options.title = value
+    } else if (key === 'notitle') {
+      options.notitle = value.toLowerCase() !== 'false'
+    }
+  }
+  return options
+}
+
+/**
+ * 归一化信息框容器强调色：命名色板映射为 CSS 变量，十六进制色值直接放行，非法值回退默认色。
+ *
+ * @param raw 原始颜色值
+ * @param fallback 回退的命名色板名
+ * @returns 可安全写入内联样式的颜色表达式
+ */
+function resolveCalloutAccent(raw: string | undefined, fallback: string): string {
+  if (!raw) return `var(--zg-palette-${fallback})`
+  const value = raw.trim().toLowerCase()
+  if (value === 'grey') return 'var(--zg-palette-gray)'
+  if (CALLOUT_COLOR_NAMES.has(value)) return `var(--zg-palette-${value})`
+  if (/^(?:#?[0-9a-f]{3}|#?[0-9a-f]{6})$/.test(value)) {
+    return value.startsWith('#') ? value : `#${value}`
+  }
+  return `var(--zg-palette-${fallback})`
+}
+
+/**
+ * 渲染信息框容器图标：内置图标输出 CSS 掩码类名，其余按 emoji / 短文本转义输出。
+ *
+ * @param raw 原始图标值（内置图标名或 emoji）
+ * @returns 图标 HTML 片段，空值时返回空串
+ */
+function renderCalloutIcon(raw: string | undefined): string {
+  if (!raw) return ''
+  const value = raw.trim()
+  if (!value) return ''
+  const iconName = value.toLowerCase()
+  if (CALLOUT_ICON_NAMES.has(iconName)) {
+    return `<span class="zg-callout-v2-icon zg-icon zg-icon-${iconName}" aria-hidden="true"></span>`
+  }
+  const text = Array.from(value).slice(0, 8).join('')
+  return `<span class="zg-callout-v2-emoji" aria-hidden="true">${escapeHtml(text)}</span>`
+}
+
+/**
+ * 渲染新版「标题栏 + 左侧色条」信息框容器（通用 `::: {color=blue,icon=flag}` 与预设 + 选项）。
+ *
+ * @param params 渲染参数：预设类型、行内标题、选项与行号属性
+ * @returns 开闭标签 HTML 片段
+ */
+function renderCalloutV2(params: {
+  presetType?: string
+  bareTitle: string
+  options: CalloutOptions
+  lineAttr: string
+}): { open: string; close: string } {
+  const { presetType, bareTitle, options, lineAttr } = params
+  const fallbackColor = presetType ? (CALLOUT_PRESET_COLORS[presetType] ?? 'blue') : 'blue'
+  const accent = resolveCalloutAccent(options.color, fallbackColor)
+  const iconRaw = options.icon ?? (presetType ? CALLOUT_PRESET_ICONS[presetType] : undefined)
+  const icon = renderCalloutIcon(iconRaw)
+  const title = options.notitle
+    ? ''
+    : (options.title ?? bareTitle).trim() || (presetType ? (CALLOUT_LABELS[presetType] ?? '') : '')
+  const header =
+    !options.notitle && (title || icon)
+      ? `<div class="zg-callout-v2-header">${icon}${title ? `<span class="zg-callout-v2-title">${escapeHtml(title)}</span>` : ''}</div>`
+      : ''
+  return {
+    open: `<div class="zg-callout-v2" style="--zg-callout-accent:${accent}"${lineAttr}>${header}<div class="zg-callout-v2-body">`,
+    close: '</div></div>\n',
+  }
+}
+
+/**
+ * 在 token 流中回溯查找当前闭合容器对应的起始 token 的 info 内容。
+ *
+ * @param tokens 全部 token 列表
+ * @param idx 闭合 token 下标
+ * @returns 对应起始 token 的 info 字符串
+ */
+function findContainerOpenInfo(tokens: Token[], idx: number): string {
+  const closeType = tokens[idx]?.type ?? ''
+  if (!closeType.endsWith('_close')) return ''
+  const openType = closeType.replace(/_close$/, '_open')
+  let depth = 0
+  for (let i = idx - 1; i >= 0; i -= 1) {
+    const current = tokens[i]!
+    if (current.type === closeType) {
+      depth += 1
+    } else if (current.type === openType) {
+      if (depth === 0) return current.info ?? ''
+      depth -= 1
+    }
+  }
+  return ''
+}
+
+/**
+ * 判断单个 token 是否可作为信息框容器的图标（内置图标名或 emoji）。
+ *
+ * @param token 待判断的 token
+ * @returns 是否为图标 token
+ */
+function isCalloutIconToken(token: string): boolean {
+  if (!token) return false
+  if (CALLOUT_ICON_NAMES.has(token.toLowerCase())) return true
+  return /\p{Extended_Pictographic}/u.test(token)
+}
+
+/**
+ * 判断单个 token 是否可作为信息框容器的颜色（命名色板或十六进制色值）。
+ *
+ * @param token 待判断的 token
+ * @returns 是否为颜色 token
+ */
+function isCalloutColorToken(token: string): boolean {
+  if (!token) return false
+  const value = token.trim().toLowerCase()
+  if (CALLOUT_COLOR_NAMES.has(value)) return true
+  return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(value)
+}
+
+/**
+ * 去除整段文本外层成对的引号。
+ *
+ * @param text 原始文本
+ * @returns 去引号后的文本
+ */
+function stripWrappingQuotes(text: string): string {
+  const trimmed = text.trim()
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1)
+  }
+  return trimmed
+}
+
+/**
+ * 按位置语法拆出开头的图标 token 与剩余标题：`[icon] [标题]`。
+ * 若以引号开头则整段视为标题，用于规避「标题恰好以图标名开头」的歧义。
+ *
+ * @param rest 类型/颜色之后的剩余参数串
+ * @returns 拆出的图标与标题
+ */
+function splitLeadingIcon(rest: string): { icon?: string; title: string } {
+  const trimmed = rest.trim()
+  if (!trimmed) return { title: '' }
+  if (trimmed.startsWith('"') || trimmed.startsWith("'")) {
+    return { title: stripWrappingQuotes(trimmed) }
+  }
+  const match = trimmed.match(/^(\S+)(?:\s+([\s\S]*))?$/)
+  const first = match?.[1] ?? ''
+  if (!isCalloutIconToken(first)) return { title: trimmed }
+  return { icon: first, title: (match?.[2] ?? '').trim() }
+}
+
+/** `:::` 容器插件配置：参数校验与开闭标签渲染 */
+interface ContainerPluginOptions {
+  validate: (params: string, markup: string) => boolean
+  render: (tokens: Token[], idx: number) => string
+}
+
+/**
+ * 注册支持嵌套的 `:::` 容器块规则。
+ * 与 markdown-it-container 的差异：向下寻找闭合行时会统计嵌套的 `:::` 容器深度，
+ * 并跳过围栏代码块内部的 `:::` 行，使外层容器（如 `::: theorem`）内嵌套
+ * `::: right` 等容器时能够正确配对闭合。
+ *
+ * @param md markdown-it 实例
+ * @param name 容器名（决定块规则名 `container_<name>` 与开闭 token 类型）
+ * @param options 参数校验与渲染回调
+ */
+function containerPlugin(md: MarkdownItInstance, name: string, options: ContainerPluginOptions): void {
+  const minMarkers = 3
+  const markerChar = 0x3a
+  const validate = options.validate
+  const render = options.render
+
+  /**
+   * 块级容器解析规则：识别开头行、配对闭合行并递归解析容器内部内容。
+   *
+   * @param state markdown-it 块级解析状态
+   * @param startLine 起始行号
+   * @param endLine 结束行号
+   * @param silent 是否仅做校验不消费 token
+   * @returns 是否成功匹配并解析容器
+   */
+  function container(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
+    let pos: number
+    let start = state.bMarks[startLine]! + state.tShift[startLine]!
+    let max = state.eMarks[startLine]!
+
+    if (state.src.charCodeAt(start) !== markerChar) return false
+
+    for (pos = start + 1; pos <= max; pos += 1) {
+      if (state.src.charCodeAt(pos) !== markerChar) break
+    }
+
+    const markerCount = pos - start
+    if (markerCount < minMarkers) return false
+
+    const markup = state.src.slice(start, pos)
+    const params = state.src.slice(pos, max)
+    if (!validate(params, markup)) return false
+    if (silent) return true
+
+    // 向下寻找匹配的闭合围栏：嵌套的带参数容器行加深层级，裸 `:::` 行逐层闭合
+    let nextLine = startLine
+    let depth = 1
+    let autoClosed = false
+    let inFence = false
+    let fenceMarker = ''
+    let fenceLength = 0
+    for (;;) {
+      nextLine += 1
+      if (nextLine >= endLine) break
+
+      start = state.bMarks[nextLine]! + state.tShift[nextLine]!
+      max = state.eMarks[nextLine]!
+
+      if (start < max && state.sCount[nextLine]! < state.blkIndent) break
+      // 缩进 4 空格以上属于缩进代码块，不参与围栏与容器判定
+      if (state.sCount[nextLine]! - state.blkIndent >= 4) continue
+
+      const lineText = state.src.slice(start, max)
+      if (inFence) {
+        const closeMatch = lineText.match(/^(`{3,}|~{3,})[ \t]*$/)
+        if (closeMatch && closeMatch[1]![0] === fenceMarker && closeMatch[1]!.length >= fenceLength) {
+          inFence = false
+        }
+        continue
+      }
+      const openFence = lineText.match(/^(`{3,}|~{3,})/)
+      if (openFence) {
+        inFence = true
+        fenceMarker = openFence[1]![0]!
+        fenceLength = openFence[1]!.length
+        continue
+      }
+      if (state.src.charCodeAt(start) !== markerChar) continue
+
+      for (pos = start + 1; pos <= max; pos += 1) {
+        if (state.src.charCodeAt(pos) !== markerChar) break
+      }
+
+      const count = pos - start
+      if (count < minMarkers) continue
+
+      const tail = state.src.slice(pos, max).trim()
+      if (tail.length === 0) {
+        if (count < markerCount) continue
+        depth -= 1
+        if (depth === 0) {
+          autoClosed = true
+          break
+        }
+      } else {
+        depth += 1
+      }
+    }
+
+    const oldParent = state.parentType
+    const oldLineMax = state.lineMax
+    state.parentType = 'container'
+    state.lineMax = nextLine
+
+    const tokenOpen = state.push(`container_${name}_open`, 'div', 1)
+    tokenOpen.markup = markup
+    tokenOpen.block = true
+    tokenOpen.info = params
+    tokenOpen.map = [startLine, nextLine]
+
+    state.md.block.tokenize(state, startLine + 1, nextLine)
+
+    const tokenClose = state.push(`container_${name}_close`, 'div', -1)
+    tokenClose.markup = state.src.slice(start, pos)
+    tokenClose.block = true
+
+    state.parentType = oldParent
+    state.lineMax = oldLineMax
+    state.line = nextLine + (autoClosed ? 1 : 0)
+
+    return true
+  }
+
+  md.block.ruler.before('fence', `container_${name}`, container, {
+    alt: ['paragraph', 'reference', 'blockquote', 'list'],
+  })
+  md.renderer.rules[`container_${name}_open`] = render
+  md.renderer.rules[`container_${name}_close`] = render
+}
+
+/**
+ * 注册信息框容器与新版通用信息框容器：
+ * - 预设旧样式：`::: note` / `::: warning 标题` / `::: details 标题` / `::: theorem 标题`（保持经典样式兼容）
+ * - 位置语法新版信息框容器：`::: [颜色/预设] [图标] [标题]`，如 `::: red flag 我是标题`、`::: danger flag 我是标题`、`::: blue`
+ * - 高级选项语法：`::: {color=blue,icon=flag} 标题`、`::: warning 标题 {color=black,icon=star,notitle}`
  *
  * @param md markdown-it 实例
  */
 function calloutContainersPlugin(md: MarkdownItInstance): void {
   const types = ['tip', 'info', 'note', 'warning', 'danger', 'details'] as const
-  const containerPlugin = markdownItContainer as unknown as (
-    instance: MarkdownItInstance,
-    name: string,
-    opts: {
-      validate: (params: string) => boolean
-      render: (tokens: Token[], idx: number) => string
-    },
-  ) => void
 
   for (const type of types) {
-    md.use(containerPlugin, type, {
+    containerPlugin(md, type, {
       validate(params: string) {
-        return new RegExp(`^${type}(?:\\s+(.*))?$`).test(params.trim())
+        return new RegExp(`^${type}(?:\\s+.*)?$`).test(params.trim())
       },
       render(tokens: Token[], idx: number) {
         const token = tokens[idx]!
+        const openInfo = token.nesting === 1 ? (token.info ?? '') : findContainerOpenInfo(tokens, idx)
+        const match = openInfo.trim().match(new RegExp(`^${type}(?:\\s+(.*))?$`))
+        const rest = (match?.[1] ?? '').trim()
+        const attrMatch = type !== 'details' ? rest.match(/^(.*?)\s*\{([^{}]*)\}\s*$/) : null
+        const positional = type !== 'details' ? splitLeadingIcon(rest) : { title: rest }
+
+        // 新版信息框容器写法：位置语法（预设 + 图标）或 `{选项}` 尾缀
+        if (type !== 'details' && (attrMatch || positional.icon)) {
+          if (token.nesting !== 1) return '</div></div>\n'
+          let options: CalloutOptions
+          let bareTitle: string
+          if (attrMatch) {
+            options = parseCalloutOptions(attrMatch[2] ?? '')
+            bareTitle = (attrMatch[1] ?? '').trim()
+            if (!options.icon) {
+              const iconSplit = splitLeadingIcon(bareTitle)
+              if (iconSplit.icon) {
+                options.icon = iconSplit.icon
+                bareTitle = iconSplit.title
+              }
+            }
+          } else {
+            options = { notitle: false, icon: positional.icon }
+            bareTitle = positional.title
+          }
+          const sourceLine = token.map ? token.map[0] + 1 : undefined
+          const lineAttr = sourceLine ? ` data-line="${sourceLine}"` : ''
+          return renderCalloutV2({ presetType: type, bareTitle, options, lineAttr }).open
+        }
+
         if (token.nesting === 1) {
-          const match = token.info.trim().match(new RegExp(`^${type}(?:\\s+(.*))?$`))
-          const customTitle = match?.[1]?.trim() ?? ''
+          const customTitle = type === 'details' ? stripWrappingQuotes(rest) : positional.title
           const title = escapeHtml(customTitle || CALLOUT_LABELS[type] || type.toUpperCase())
           const sourceLine = token.map ? token.map[0] + 1 : undefined
           const lineAttr = sourceLine ? ` data-line="${sourceLine}"` : ''
@@ -667,6 +1042,509 @@ function calloutContainersPlugin(md: MarkdownItInstance): void {
         return type === 'details' ? '</div></details>\n' : '</div>\n'
       },
     })
+  }
+
+  // 定理容器：::: theorem 标题（经典预设样式，内部可嵌套 ::: right 做来源署名）
+  containerPlugin(md, 'theorem', {
+    validate(params: string) {
+      return /^theorem(?:\s+.*)?$/.test(params.trim())
+    },
+    render(tokens: Token[], idx: number) {
+      const token = tokens[idx]!
+      if (token.nesting !== 1) return '</div>\n'
+      const match = (token.info ?? '').trim().match(/^theorem(?:\s+(.*))?$/)
+      const customTitle = stripWrappingQuotes((match?.[1] ?? '').trim())
+      const title = escapeHtml(customTitle || CALLOUT_LABELS.theorem || '定理')
+      const sourceLine = token.map ? token.map[0] + 1 : undefined
+      const lineAttr = sourceLine ? ` data-line="${sourceLine}"` : ''
+      return (
+        `<div class="zg-theorem custom-block theorem"${lineAttr}>` +
+        `<p class="custom-block-title">${title}</p>`
+      )
+    },
+  })
+
+  // 通用位置语法信息框容器：::: red flag 我是标题 / ::: blue
+  containerPlugin(md, 'zgcolor', {
+    validate(params: string) {
+      const first = params.trim().split(/\s+/)[0] ?? ''
+      return isCalloutColorToken(first)
+    },
+    render(tokens: Token[], idx: number) {
+      const token = tokens[idx]!
+      if (token.nesting !== 1) return '</div></div>\n'
+      const match = token.info.trim().match(/^(\S+)(?:\s+([\s\S]*))?$/)
+      const colorToken = match?.[1] ?? ''
+      const { icon, title } = splitLeadingIcon(match?.[2] ?? '')
+      const sourceLine = token.map ? token.map[0] + 1 : undefined
+      const lineAttr = sourceLine ? ` data-line="${sourceLine}"` : ''
+      return renderCalloutV2({
+        bareTitle: title,
+        options: { color: colorToken, icon, notitle: false },
+        lineAttr,
+      }).open
+    },
+  })
+
+  // 高级选项语法信息框容器：::: {color=blue,icon=flag} 我是标题
+  containerPlugin(md, 'zgcallout', {
+    validate(params: string) {
+      return /^\{[^{}]*\}/.test(params.trim())
+    },
+    render(tokens: Token[], idx: number) {
+      const token = tokens[idx]!
+      if (token.nesting !== 1) return '</div></div>\n'
+      const match = token.info.trim().match(/^\{([^{}]*)\}\s*(.*)$/)
+      const options = parseCalloutOptions(match?.[1] ?? '')
+      let bareTitle = (match?.[2] ?? '').trim()
+      if (!options.icon) {
+        const iconSplit = splitLeadingIcon(bareTitle)
+        if (iconSplit.icon) {
+          options.icon = iconSplit.icon
+          bareTitle = iconSplit.title
+        }
+      }
+      const sourceLine = token.map ? token.map[0] + 1 : undefined
+      const lineAttr = sourceLine ? ` data-line="${sourceLine}"` : ''
+      return renderCalloutV2({ bareTitle, options, lineAttr }).open
+    },
+  })
+}
+
+/**
+ * 注册布局容器：`::: center`（居中）、`::: right`（右对齐）、`::: left`（左对齐）、`::: justify`（两端对齐）。
+ * 仅按容器名精确匹配、不支持附加参数与标题，内部可正常书写任意 Markdown 内容。
+ *
+ * @param md markdown-it 实例
+ */
+function layoutContainersPlugin(md: MarkdownItInstance): void {
+  const layouts = ['center', 'right', 'left', 'justify'] as const
+
+  for (const align of layouts) {
+    containerPlugin(md, align, {
+      validate(params: string) {
+        return params.trim() === align
+      },
+      render(tokens: Token[], idx: number) {
+        const token = tokens[idx]!
+        if (token.nesting !== 1) return '</div>\n'
+        const sourceLine = token.map ? token.map[0] + 1 : undefined
+        const lineAttr = sourceLine ? ` data-line="${sourceLine}"` : ''
+        return `<div class="zg-layout zg-layout-${align}"${lineAttr}>`
+      },
+    })
+  }
+}
+
+/** 普通卡片列表单项配置（来自 cardList 容器内的 YAML 列表项） */
+interface CardListItem {
+  /** 卡片标题 */
+  name: string
+  /** 卡片简介 */
+  desc: string
+  /** 头像地址（可选，仅允许 http(s) 或站内绝对路径） */
+  avatar?: string
+  /** 跳转链接（可选，仅允许 http(s) 或站内绝对路径） */
+  link?: string
+  /** 卡片背景色（可选，支持十六进制 / rgb / hsl / CSS 变量 / 颜色关键字） */
+  bgColor?: string
+  /** 卡片文字色（可选，未提供时按背景色自动计算对比色） */
+  textColor?: string
+}
+
+/** 图文卡片列表单项配置（来自 cardImgList 容器内的 YAML 列表项） */
+interface CardImgListItem {
+  /** 封面图地址（可选，仅允许 http(s) 或站内绝对路径） */
+  img?: string
+  /** 跳转链接（可选，仅允许 http(s) 或站内绝对路径） */
+  link?: string
+  /** 卡片标题 */
+  name: string
+  /** 卡片描述（可选） */
+  desc?: string
+  /** 作者名称（可选） */
+  author?: string
+  /** 作者头像地址（可选，仅允许 http(s) 或站内绝对路径） */
+  avatar?: string
+}
+
+/**
+ * 去除单行 YAML 值后的注释部分（`#` 前需为空白且不在引号内）。
+ *
+ * @param line 原始行文本
+ * @returns 去除注释后的行文本
+ */
+function stripYamlComment(line: string): string {
+  let quote: string | null = null
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]!
+    if (quote) {
+      if (ch === '\\' && quote === '"') {
+        i += 1
+        continue
+      }
+      if (ch === quote) quote = null
+      continue
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch
+      continue
+    }
+    if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]!))) {
+      return line.slice(0, i)
+    }
+  }
+  return line
+}
+
+/**
+ * 去掉 YAML 标量值的包裹引号并还原常见转义。
+ *
+ * @param value 原始值文本
+ * @returns 去引号后的值
+ */
+function unquoteYamlValue(value: string): string {
+  const text = value.trim()
+  if (text.length >= 2) {
+    const first = text[0]
+    const last = text[text.length - 1]
+    if (first === '"' && last === '"') {
+      return text.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, '\\')
+    }
+    if (first === "'" && last === "'") {
+      return text.slice(1, -1).replace(/''/g, "'")
+    }
+  }
+  return text
+}
+
+/**
+ * 解析 `key: value` 形式的单行 YAML 片段并写入当前卡片项的原始字段集合。
+ *
+ * @param text 单行文本
+ * @param target 当前卡片项的原始字段集合
+ */
+function assignYamlKeyValue(text: string, target: Record<string, string>): void {
+  const colon = text.indexOf(':')
+  if (colon <= 0) return
+  const key = text.slice(0, colon).trim().toLowerCase()
+  const value = unquoteYamlValue(text.slice(colon + 1))
+  if (!key || !value) return
+  target[key] = value
+}
+
+/**
+ * 将 YAML 列表文本逐项解析为原始字段集合数组。
+ *
+ * @param source 容器内提取出的 YAML 文本
+ * @param maxItems 最大解析项数
+ * @returns 原始字段集合数组
+ */
+function parseYamlItemRecords(source: string, maxItems: number): Record<string, string>[] {
+  const records: Record<string, string>[] = []
+  let current: Record<string, string> | null = null
+
+  /**
+   * 提交当前正在解析的列表项。
+   */
+  const commit = (): void => {
+    if (!current) return
+    if (Object.keys(current).length > 0) records.push(current)
+    current = null
+  }
+
+  for (const rawLine of source.replace(/\r\n?/g, '\n').split('\n')) {
+    const line = stripYamlComment(rawLine)
+    if (!line.trim()) continue
+    // 跳过容器内 YAML 代码块的围栏标记行
+    if (/^\s*(?:`{3,}|~{3,})/.test(line)) continue
+    const itemMatch = line.match(/^\s*-(?:\s+(.*))?$/)
+    if (itemMatch) {
+      commit()
+      current = {}
+      const rest = (itemMatch[1] ?? '').trim()
+      if (rest) assignYamlKeyValue(rest, current)
+      continue
+    }
+    if (current) assignYamlKeyValue(line.trim(), current)
+  }
+  commit()
+  return records.slice(0, maxItems)
+}
+
+/**
+ * 解析 cardList 容器内的 YAML 列表文本为卡片项数组。
+ *
+ * @param source 容器内提取出的 YAML 文本
+ * @returns 解析后的卡片项数组（最多 200 项）
+ */
+function parseCardListYaml(source: string): CardListItem[] {
+  const items: CardListItem[] = []
+  for (const record of parseYamlItemRecords(source, 200)) {
+    const name = (record.name ?? '').trim()
+    const desc = (record.desc ?? '').trim()
+    if (!name && !desc) continue
+    items.push({
+      name,
+      desc,
+      avatar: record.avatar,
+      link: record.link,
+      bgColor: record.bgcolor,
+      textColor: record.textcolor,
+    })
+  }
+  return items
+}
+
+/**
+ * 解析 cardImgList 容器内的 YAML 列表文本为图文卡片项数组。
+ *
+ * @param source 容器内提取出的 YAML 文本
+ * @returns 解析后的图文卡片项数组（最多 200 项）
+ */
+function parseCardImgListYaml(source: string): CardImgListItem[] {
+  const items: CardImgListItem[] = []
+  for (const record of parseYamlItemRecords(source, 200)) {
+    const name = (record.name ?? '').trim()
+    const desc = (record.desc ?? '').trim()
+    if (!name && !desc) continue
+    items.push({
+      img: record.img,
+      link: record.link,
+      name,
+      desc: desc || undefined,
+      author: (record.author ?? '').trim() || undefined,
+      avatar: record.avatar,
+    })
+  }
+  return items
+}
+
+/**
+ * 校验并归一化卡片链接或头像地址，仅放行 http(s) 与站内绝对路径。
+ *
+ * @param value 原始地址
+ * @returns 合法地址，非法或为空时返回 undefined
+ */
+function normalizeCardUrl(value: string | undefined): string | undefined {
+  if (!value) return undefined
+  const url = value.trim()
+  if (/^https?:\/\/[^\s]+$/i.test(url)) return url
+  if (/^\/(?!\/)[^\s]*$/.test(url)) return url
+  return undefined
+}
+
+/**
+ * 校验并归一化卡片颜色值，避免任意 CSS 注入。
+ *
+ * @param value 原始颜色文本
+ * @returns 合法颜色值，非法或为空时返回 undefined
+ */
+function normalizeCardColor(value: string | undefined): string | undefined {
+  if (!value) return undefined
+  const color = value.trim()
+  if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(color)) return color
+  if (/^(?:rgb|rgba|hsl|hsla)\(\s*[-0-9.%,\s/]+\)$/i.test(color)) return color
+  if (/^var\(--[a-zA-Z0-9-]+\)$/.test(color)) return color
+  if (/^[a-zA-Z]{3,20}$/.test(color)) return color
+  return undefined
+}
+
+/**
+ * 根据十六进制背景色估算合适的对比文字色，用于未显式指定 textColor 的场景。
+ *
+ * @param bgColor 背景色值
+ * @returns 深色或浅色文字色，非十六进制色时返回 undefined
+ */
+function pickContrastTextColor(bgColor: string): string | undefined {
+  const match = bgColor.trim().match(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)
+  if (!match) return undefined
+  let raw = match[1]!
+  if (raw.length === 3) {
+    raw = raw
+      .split('')
+      .map((ch) => ch + ch)
+      .join('')
+  }
+  const r = parseInt(raw.slice(0, 2), 16)
+  const g = parseInt(raw.slice(2, 4), 16)
+  const b = parseInt(raw.slice(4, 6), 16)
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  return luminance > 0.62 ? '#0f172a' : '#f8fafc'
+}
+
+/**
+ * 渲染普通卡片列表 HTML 片段。
+ *
+ * @param items 卡片项数组
+ * @param lineAttr 源码行号属性串
+ * @returns 卡片网格 HTML 字符串
+ */
+function renderCardList(items: CardListItem[], lineAttr: string): string {
+  if (items.length === 0) {
+    return (
+      `<div class="zg-card-list zg-card-list-empty"${lineAttr}>` +
+      `<p class="zg-card-empty">卡片列表暂无有效内容，请检查容器内的 YAML 配置。</p>` +
+      `</div>`
+    )
+  }
+  const cards = items
+    .map((item) => {
+      const name = escapeHtml(item.name)
+      const desc = escapeHtml(item.desc)
+      const avatar = normalizeCardUrl(item.avatar)
+      const link = normalizeCardUrl(item.link)
+      const bgColor = normalizeCardColor(item.bgColor)
+      const textColor = normalizeCardColor(item.textColor) ?? (bgColor ? pickContrastTextColor(bgColor) : undefined)
+      const styleParts: string[] = []
+      if (bgColor) styleParts.push(`background-color:${bgColor}`)
+      if (textColor) styleParts.push(`color:${textColor}`)
+      const styleAttr = styleParts.length ? ` style="${escapeHtml(styleParts.join(';'))}"` : ''
+      const className = bgColor ? 'zg-card zg-card-custom-bg' : 'zg-card'
+      const inner =
+        (avatar ? `<img class="zg-card-avatar" src="${escapeHtml(avatar)}" alt="" loading="lazy" />` : '') +
+        `<div class="zg-card-main">` +
+        (name ? `<p class="zg-card-name">${name}</p>` : '') +
+        (desc ? `<p class="zg-card-desc">${desc}</p>` : '') +
+        `</div>`
+      if (link) {
+        const targetAttr = /^https?:\/\//i.test(link) ? ' target="_blank" rel="noopener noreferrer"' : ''
+        return `<a class="${className}" href="${escapeHtml(link)}"${targetAttr}${styleAttr}>${inner}</a>`
+      }
+      return `<div class="${className}"${styleAttr}>${inner}</div>`
+    })
+    .join('')
+  return `<div class="zg-card-list"${lineAttr}>${cards}</div>`
+}
+
+/**
+ * 渲染图文卡片列表 HTML 片段。
+ *
+ * @param items 图文卡片项数组
+ * @param lineAttr 源码行号属性串
+ * @returns 图文卡片网格 HTML 字符串
+ */
+function renderCardImgList(items: CardImgListItem[], lineAttr: string): string {
+  if (items.length === 0) {
+    return (
+      `<div class="zg-img-card-list zg-card-list-empty"${lineAttr}>` +
+      `<p class="zg-card-empty">图文卡片列表暂无有效内容，请检查容器内的 YAML 配置。</p>` +
+      `</div>`
+    )
+  }
+  const cards = items
+    .map((item) => {
+      const name = escapeHtml(item.name)
+      const desc = escapeHtml(item.desc ?? '')
+      const author = escapeHtml(item.author ?? '')
+      const img = normalizeCardUrl(item.img)
+      const link = normalizeCardUrl(item.link)
+      const avatar = normalizeCardUrl(item.avatar)
+      const coverHtml = img
+        ? `<div class="zg-img-card-cover-wrap"><img class="zg-img-card-cover" src="${escapeHtml(img)}" alt="${name}" loading="lazy" /></div>`
+        : ''
+      const footerHtml =
+        author || avatar
+          ? `<div class="zg-img-card-footer">` +
+            (avatar ? `<img class="zg-img-card-avatar" src="${escapeHtml(avatar)}" alt="" loading="lazy" />` : '') +
+            (author ? `<span class="zg-img-card-author">${author}</span>` : '') +
+            `</div>`
+          : ''
+      const inner =
+        coverHtml +
+        `<div class="zg-img-card-body">` +
+        (name ? `<p class="zg-img-card-name">${name}</p>` : '') +
+        (desc ? `<p class="zg-img-card-desc">${desc}</p>` : '') +
+        footerHtml +
+        `</div>`
+      if (link) {
+        const targetAttr = /^https?:\/\//i.test(link) ? ' target="_blank" rel="noopener noreferrer"' : ''
+        return `<a class="zg-img-card" href="${escapeHtml(link)}"${targetAttr}>${inner}</a>`
+      }
+      return `<div class="zg-img-card">${inner}</div>`
+    })
+    .join('')
+  return `<div class="zg-img-card-list"${lineAttr}>${cards}</div>`
+}
+
+/**
+ * 注册卡片列表容器（`::: cardList` 普通卡片列表、`::: cardImgList` 图文卡片列表，均使用内部 YAML 代码块）。
+ * 容器内 YAML 在核心规则阶段转换为卡片项并替换为单个 `zg_card_list` / `zg_card_img_list` token。
+ *
+ * @param md markdown-it 实例
+ */
+function cardListPlugin(md: MarkdownItInstance): void {
+  containerPlugin(md, 'cardList', {
+    validate(params: string) {
+      return params.trim() === 'cardList'
+    },
+    render() {
+      return ''
+    },
+  })
+  containerPlugin(md, 'cardImgList', {
+    validate(params: string) {
+      return params.trim() === 'cardImgList'
+    },
+    render() {
+      return ''
+    },
+  })
+
+  md.core.ruler.after('block', 'zg_card_list', (state) => {
+    const tokens = state.tokens
+    for (let i = 0; i < tokens.length; i += 1) {
+      const open = tokens[i]!
+      const isImgList = open.type === 'container_cardImgList_open'
+      if (open.type !== 'container_cardList_open' && !isImgList) continue
+      const openType = open.type
+      const closeType = isImgList ? 'container_cardImgList_close' : 'container_cardList_close'
+      let depth = 1
+      let closeIndex = -1
+      let yamlSource = ''
+      for (let j = i + 1; j < tokens.length; j += 1) {
+        const cur = tokens[j]!
+        if (cur.type === openType) {
+          depth += 1
+        } else if (cur.type === closeType) {
+          depth -= 1
+          if (depth === 0) {
+            closeIndex = j
+            break
+          }
+        } else if (cur.type === 'fence' && !yamlSource) {
+          yamlSource = cur.content
+        }
+      }
+      if (closeIndex < 0) continue
+      if (!yamlSource && open.map && tokens[closeIndex]!.map) {
+        // 兼容未使用 ```yaml 代码块包裹、直接书写 YAML 的写法
+        const lines = state.src.split('\n')
+        yamlSource = lines.slice(open.map[0] + 1, tokens[closeIndex]!.map![0]).join('\n')
+      }
+      const sourceLine = open.map ? open.map[0] + 1 : undefined
+      const cardToken = new state.Token(isImgList ? 'zg_card_img_list' : 'zg_card_list', '', 0)
+      cardToken.block = true
+      cardToken.map = open.map
+      cardToken.meta = isImgList
+        ? { items: parseCardImgListYaml(yamlSource), sourceLine }
+        : { items: parseCardListYaml(yamlSource), sourceLine }
+      tokens.splice(i, closeIndex - i + 1, cardToken)
+    }
+    return true
+  })
+
+  md.renderer.rules.zg_card_list = (tokens, idx) => {
+    const token = tokens[idx]!
+    const meta = token.meta as { items?: CardListItem[]; sourceLine?: number } | null
+    const lineAttr = meta?.sourceLine ? ` data-line="${meta.sourceLine}"` : ''
+    return renderCardList(meta?.items ?? [], lineAttr)
+  }
+  md.renderer.rules.zg_card_img_list = (tokens, idx) => {
+    const token = tokens[idx]!
+    const meta = token.meta as { items?: CardImgListItem[]; sourceLine?: number } | null
+    const lineAttr = meta?.sourceLine ? ` data-line="${meta.sourceLine}"` : ''
+    return renderCardImgList(meta?.items ?? [], lineAttr)
   }
 }
 
@@ -705,7 +1583,7 @@ function lineAndHeadingPlugin(md: MarkdownItInstance): void {
 
       if (token.type === 'heading_open') {
         if (containerDepth > 0) {
-          // vdoing 笔记常在容器内用 <h2> 作为强调句：降级为容器内标题段落，不生成锚点与 TOC
+          // 历史笔记常在容器内用 <h2> 作为强调句：降级为容器内标题段落，不生成锚点与 TOC
           token.tag = 'p'
           token.attrJoin('class', 'zg-callout-heading')
           const closeToken = tokens[i + 2]
@@ -740,21 +1618,21 @@ function lineAndHeadingPlugin(md: MarkdownItInstance): void {
 }
 
 /**
- * 放行 vdoing 兼容预处理产出的白名单内联 HTML（带颜色 `<span>`、`<mark>`、`<video>`）。
+ * 放行历史笔记兼容预处理产出的白名单内联 HTML（带颜色 `<span>`、`<mark>`、`<video>`）。
  * 其余原始 HTML 仍由 `html: false` 转义为纯文本，并最终经 DOMPurify 清洗。
  */
-const SAFE_VDOING_INLINE_RE = /^(?:<span style="color:(?:#[0-9a-fA-F]{3,6}|[a-zA-Z]{3,20})">|<\/span>|<mark>|<\/mark>|<video controls src="(?:https?:\/\/|\/)[^"\s<>]+"><\/video>)/
+const SAFE_LEGACY_INLINE_RE = /^(?:<span style="color:(?:#[0-9a-fA-F]{3,6}|[a-zA-Z]{3,20})">|<\/span>|<mark>|<\/mark>|<video controls src="(?:https?:\/\/|\/)[^"\s<>]+"><\/video>)/
 
 /**
- * 注册 vdoing 兼容内联白名单放行插件，仅放行安全颜色 `<span>`、`<mark>` 与 `<video>`。
+ * 注册历史笔记兼容内联白名单放行插件，仅放行安全颜色 `<span>`、`<mark>` 与 `<video>`。
  *
  * @param md markdown-it 实例
  */
-function vdoingSafeHtmlPlugin(md: MarkdownItInstance): void {
-  md.inline.ruler.before('html_inline', 'zg_vdoing_safe_html', (state, silent) => {
+function legacySafeHtmlPlugin(md: MarkdownItInstance): void {
+  md.inline.ruler.before('html_inline', 'zg_legacy_safe_html', (state, silent) => {
     if (state.src.charCodeAt(state.pos) !== 0x3c) return false
     const rest = state.src.slice(state.pos, state.posMax)
-    const match = rest.match(SAFE_VDOING_INLINE_RE)
+    const match = rest.match(SAFE_LEGACY_INLINE_RE)
     if (!match) return false
     if (!silent) {
       const token = state.push('html_inline', '', 0)
@@ -773,7 +1651,7 @@ function vdoingSafeHtmlPlugin(md: MarkdownItInstance): void {
 function createRenderer(): MarkdownItInstance {
   const md = new MarkdownIt({
     html: false,
-    // 与 VuePress vdoing 的 markdown.breaks 保持一致：段落内单换行即换行
+    // 保持历史笔记的单换行即换行约定：段落内单换行即换行
     breaks: true,
     linkify: true,
     typographer: false,
@@ -781,9 +1659,11 @@ function createRenderer(): MarkdownItInstance {
 
   md.use(codeGroupPlugin)
   md.use(calloutContainersPlugin)
+  md.use(layoutContainersPlugin)
+  md.use(cardListPlugin)
   md.use(mathPlugin)
   md.use(taskListPlugin)
-  md.use(vdoingSafeHtmlPlugin)
+  md.use(legacySafeHtmlPlugin)
   md.use(lineAndHeadingPlugin)
 
   // 统一代码块渲染（含标题、行高亮、Shiki 双主题与 Mermaid 占位）
@@ -862,7 +1742,7 @@ export function renderMarkdown(source: string): RenderMarkdownResult {
     toc: [],
     slugCounts: new Map<string, number>(),
   }
-  const rawHtml = markdownRenderer.render(preprocessVdoingMarkdown(source ?? ''), env)
+  const rawHtml = markdownRenderer.render(preprocessLegacyMarkdown(source ?? ''), env)
   const cleanHtml = DOMPurify.sanitize(rawHtml, PURIFY_CONFIG) as string
   return {
     html: cleanHtml,

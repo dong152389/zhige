@@ -2,10 +2,10 @@ package com.zhige.module.doc.service;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
+import com.zhige.common.mybatis.core.query.LambdaQueryWrapperX;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.dto.PublishDocRequest;
 import com.zhige.module.doc.dto.SaveDraftRequest;
@@ -267,7 +267,7 @@ public class NoteEditService {
      */
     public List<DocVersionSummaryVO> listVersions(Long docId) {
         requireActiveDoc(docId);
-        List<DocVersion> versions = docVersionMapper.selectList(new LambdaQueryWrapper<DocVersion>()
+        List<DocVersion> versions = docVersionMapper.selectList(new LambdaQueryWrapperX<DocVersion>()
                 .select(
                         DocVersion::getId,
                         DocVersion::getDocId,
@@ -334,7 +334,7 @@ public class NoteEditService {
      * @param docId 文档节点 ID
      */
     private void trimExcessVersions(Long docId) {
-        List<DocVersion> versions = docVersionMapper.selectList(new LambdaQueryWrapper<DocVersion>()
+        List<DocVersion> versions = docVersionMapper.selectList(new LambdaQueryWrapperX<DocVersion>()
                 .select(DocVersion::getId, DocVersion::getVersionNo)
                 .eq(DocVersion::getDocId, docId)
                 .orderByDesc(DocVersion::getVersionNo));
@@ -349,7 +349,7 @@ public class NoteEditService {
             }
         }
         if (!excessIds.isEmpty()) {
-            docVersionMapper.delete(new LambdaQueryWrapper<DocVersion>()
+            docVersionMapper.delete(new LambdaQueryWrapperX<DocVersion>()
                     .eq(DocVersion::getDocId, docId)
                     .in(DocVersion::getId, excessIds));
         }
@@ -388,7 +388,7 @@ public class NoteEditService {
         if (versionId == null) {
             throw new BizException(ErrorCodeConstants.DOC_VERSION_NOT_FOUND);
         }
-        DocVersion version = docVersionMapper.selectOne(new LambdaQueryWrapper<DocVersion>()
+        DocVersion version = docVersionMapper.selectOne(new LambdaQueryWrapperX<DocVersion>()
                 .eq(DocVersion::getId, versionId)
                 .eq(DocVersion::getDocId, docId)
                 .last("LIMIT 1"));

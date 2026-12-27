@@ -1,9 +1,9 @@
 package com.zhige.module.site.service;
 
 import cn.hutool.core.util.StrUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
+import com.zhige.common.mybatis.core.query.LambdaQueryWrapperX;
 import com.zhige.module.site.dto.UpdateSiteSettingsRequest;
 import com.zhige.module.site.entity.SysConfig;
 import com.zhige.module.site.mapper.SysConfigMapper;
@@ -288,7 +288,7 @@ public class SiteConfigService {
      * @return 主站长用户实体，不存在时返回 {@code null}
      */
     private SysUser findPrimaryOwner() {
-        return sysUserMapper.selectOne(new LambdaQueryWrapper<SysUser>()
+        return sysUserMapper.selectOne(new LambdaQueryWrapperX<SysUser>()
                 .eq(SysUser::getRole, "ADMIN")
                 .eq(SysUser::getStatus, 1)
                 .orderByAsc(SysUser::getId)

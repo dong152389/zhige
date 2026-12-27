@@ -2,7 +2,7 @@ package com.zhige.security;
 
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.digest.BCrypt;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.zhige.common.mybatis.core.query.LambdaQueryWrapperX;
 import com.zhige.config.ZhigeProperties;
 import com.zhige.module.user.entity.SysUser;
 import com.zhige.module.user.mapper.SysUserMapper;
@@ -47,14 +47,14 @@ public class AdminBootstrapRunner implements ApplicationRunner {
         }
         String normalizedEmail = email.toLowerCase(Locale.ROOT);
 
-        Long adminCount = sysUserMapper.selectCount(new LambdaQueryWrapper<SysUser>()
+        Long adminCount = sysUserMapper.selectCount(new LambdaQueryWrapperX<SysUser>()
                 .eq(SysUser::getRole, "ADMIN"));
         if (adminCount != null && adminCount > 0) {
             log.info("跳过管理员账号初始化：已存在 {} 个 ADMIN 账号", adminCount);
             return;
         }
 
-        Long conflictCount = sysUserMapper.selectCount(new LambdaQueryWrapper<SysUser>()
+        Long conflictCount = sysUserMapper.selectCount(new LambdaQueryWrapperX<SysUser>()
                 .eq(SysUser::getUsername, username)
                 .or()
                 .eq(SysUser::getEmail, normalizedEmail));

@@ -42,3 +42,7 @@ uploads/
 zhige/uploads/
 tmp/
 *.tmp
+
+# Ignore file itself & local docs
+.gitignore
+docs/

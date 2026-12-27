@@ -81,7 +81,7 @@ public final class MarkdownTocExtractor {
                 }
                 continue;
             }
-            // vdoing 容器内（如 ::: warning 中用作强调句的 <h2>）不作为大纲标题
+            // 信息框容器内（如 ::: warning 中用作强调句的 <h2>）不作为大纲标题
             if (containerDepth > 0) {
                 continue;
             }
@@ -92,7 +92,7 @@ public final class MarkdownTocExtractor {
                 level = matcher.group(1).length();
                 rawTitle = matcher.group(2);
             } else {
-                // 兼容 vdoing / Typora 导出的原始 HTML 标题
+                // 兼容历史笔记 / Typora 导出的原始 HTML 标题
                 Matcher htmlMatcher = HTML_HEADING_PATTERN.matcher(line);
                 if (!htmlMatcher.matches()) {
                     continue;

@@ -1,11 +1,11 @@
 /**
- * VuePress vdoing 主题与 Typora 导出语法的兼容预处理。
+ * 历史笔记（Typora 导出语法）的兼容预处理。
  *
- * 知阁的笔记由 VuePress vdoing 笔记库迁移而来，正文中存在大量 vdoing / Typora 独有写法：
- * - vdoing 自定义容器：`::: note` / `::: tip` / `::: warning` / `::: danger` / `::: details`
+ * 知阁早期迁移的笔记正文中存在 Typora 导出与历史编辑器写法：
+ * - 信息框容器：`::: note` / `::: tip` / `::: warning` / `::: danger` / `::: details`
  * - Typora 导出的原始 HTML：`<figure>`、`<figcaption>`、`<img>`、`<font color>`、`<span class="orange">`、
  *   `<span style="font-weight:bold">`、`<mark>`、`<table>`、`<ul>/<ol>`、`<blockquote>`、`<video>`、`<br>` 等
- * - VuePress 永久链接站内跳转：`/pages/xxxxxx/`
+ * - 历史永久链接站内跳转：`/pages/xxxxxx/`
  *
  * 本模块在 markdown-it 解析前把上述写法归一化为知阁渲染管线可安全渲染的 Markdown，
  * 以及极少量白名单内联 HTML（带颜色的 `<span>`、`<mark>`、`<video>`），
@@ -358,7 +358,7 @@ function htmlTableToMarkdown(tableHtml: string, ctx: NormalizeContext): string {
 }
 
 /**
- * 对非围栏代码正文段执行 vdoing / Typora 语法归一化，先保护行内代码避免误改写。
+ * 对非围栏代码正文段执行历史笔记 / Typora 语法归一化，先保护行内代码避免误改写。
  *
  * @param text 非代码块正文文本
  * @param ctx 当前预处理上下文
@@ -397,7 +397,7 @@ function normalizeText(text: string, ctx: NormalizeContext): string {
     return `\n\n${emitHtml(ctx, `<video controls src="${url}"></video>`)}\n\n`
   })
 
-  // 原始 HTML 表格 -> Markdown 表格（跳过 vdoing 复制插件损坏的 xxxxxxxxxx 行）
+  // 原始 HTML 表格 -> Markdown 表格（跳过历史复制插件损坏的 xxxxxxxxxx 行）
   s = s.replace(/<table\b[^>]*>[\s\S]*?<\/table>/gi, (match: string, offset: number, whole: string) => {
     const lineStart = whole.lastIndexOf('\n', offset) + 1
     if (whole.slice(lineStart, offset).startsWith('xxxxxxxxxx')) return match
@@ -437,10 +437,10 @@ function normalizeText(text: string, ctx: NormalizeContext): string {
   s = s.replace(/<\/?p\b[^>]*>/gi, '\n\n')
   s = s.replace(/<\/?div\b[^>]*>/gi, '\n')
 
-  // vdoing 容器别名：::: notes -> ::: note（由 renderer 原生支持）
+  // 容器别名：::: notes -> ::: note（由 renderer 原生支持）
   s = s.replace(/^ {0,3}:::[ \t]*notes?(?=[ \t]*$|[ \t]+)/gm, '::: note')
 
-  // VuePress 永久链接站内跳转 -> 知阁文档路由
+  // 历史永久链接站内跳转 -> 知阁文档路由
   s = s.replace(/\/pages\/([0-9a-z]{6})\/?/g, '/notes/$1')
 
   // 行内 HTML 归一化
@@ -517,12 +517,12 @@ function restorePlaceholders(text: string, ctx: NormalizeContext): string {
 }
 
 /**
- * 对 vdoing / Typora 语法做兼容预处理，输出可被知阁渲染管线安全解析的 Markdown。
+ * 对历史笔记 / Typora 语法做兼容预处理，输出可被知阁渲染管线安全解析的 Markdown。
  *
  * @param source 原始 Markdown 文本
  * @returns 兼容预处理后的 Markdown 文本
  */
-export function preprocessVdoingMarkdown(source: string): string {
+export function preprocessLegacyMarkdown(source: string): string {
   if (!source) return ''
   const normalized = source.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
   const ctx: NormalizeContext = { htmlTokens: [], codeSpans: [] }

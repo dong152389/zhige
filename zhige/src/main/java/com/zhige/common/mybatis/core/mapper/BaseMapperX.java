@@ -3,15 +3,14 @@ package com.zhige.common.mybatis.core.mapper;
 import cn.hutool.core.collection.CollUtil;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.toolkit.Db;
 import com.github.yulichang.base.MPJBaseMapper;
 import com.github.yulichang.interfaces.MPJBaseJoin;
-import com.github.yulichang.wrapper.MPJLambdaWrapper;
 import com.zhige.common.mybatis.core.query.LambdaQueryWrapperX;
+import com.zhige.common.mybatis.core.query.MPJLambdaWrapperX;
+import com.zhige.common.mybatis.core.query.QueryWrapperX;
 import com.zhige.common.mybatis.core.util.JdbcUtils;
 import com.zhige.common.mybatis.core.util.MyBatisUtils;
 import com.zhige.common.pojo.PageParam;
@@ -96,7 +95,7 @@ public interface BaseMapperX<T> extends MPJBaseMapper<T> {
      * @param <D>           结果集泛型类型
      * @return 分页查询结果
      */
-    default <D> PageResult<D> selectJoinPage(PageParam pageParam, Class<D> clazz, MPJLambdaWrapper<T> lambdaWrapper) {
+    default <D> PageResult<D> selectJoinPage(PageParam pageParam, Class<D> clazz, MPJLambdaWrapperX<T> lambdaWrapper) {
         // 特殊：不分页，直接查询全部
         if (PageParam.PAGE_SIZE_NONE.equals(pageParam.getPageSize())) {
             List<D> list = selectJoinList(clazz, lambdaWrapper);
@@ -121,7 +120,7 @@ public interface BaseMapperX<T> extends MPJBaseMapper<T> {
      * @param <D>           结果集泛型类型
      * @return 分页查询结果
      */
-    default <D> PageResult<D> selectJoinPage(SortablePageParam pageParam, Class<D> clazz, MPJLambdaWrapper<T> lambdaWrapper) {
+    default <D> PageResult<D> selectJoinPage(SortablePageParam pageParam, Class<D> clazz, MPJLambdaWrapperX<T> lambdaWrapper) {
         // 特殊：不分页，直接查询全部
         if (PageParam.PAGE_SIZE_NONE.equals(pageParam.getPageSize())) {
             List<D> list = selectJoinList(clazz, lambdaWrapper);
@@ -159,7 +158,7 @@ public interface BaseMapperX<T> extends MPJBaseMapper<T> {
      * @return 匹配的实体；不存在或匹配多条时由 MyBatis-Plus 行为决定
      */
     default T selectOne(String field, @Nullable Object value) {
-        return selectOne(new QueryWrapper<T>().eq(field, value));
+        return selectOne(new QueryWrapperX<T>().eq(field, value));
     }
 
     /**
@@ -183,7 +182,7 @@ public interface BaseMapperX<T> extends MPJBaseMapper<T> {
      * @return 匹配的实体
      */
     default T selectOne(String field1, @Nullable Object value1, String field2, @Nullable Object value2) {
-        return selectOne(new QueryWrapper<T>().eq(field1, value1).eq(field2, value2));
+        return selectOne(new QueryWrapperX<T>().eq(field1, value1).eq(field2, value2));
     }
 
     /**
@@ -225,7 +224,7 @@ public interface BaseMapperX<T> extends MPJBaseMapper<T> {
      * @param queryWrapper 查询条件包装器
      * @return 匹配的实体
      */
-    default T selectOneForUpdate(LambdaQueryWrapper<T> queryWrapper) {
+    default T selectOneForUpdate(LambdaQueryWrapperX<T> queryWrapper) {
         return selectOne(queryWrapper.last("FOR UPDATE"));
     }
 
@@ -285,7 +284,7 @@ public interface BaseMapperX<T> extends MPJBaseMapper<T> {
      * @param queryWrapper 查询条件包装器
      * @return 匹配的第一条实体
      */
-    default T selectFirstOneForUpdate(LambdaQueryWrapper<T> queryWrapper) {
+    default T selectFirstOneForUpdate(LambdaQueryWrapperX<T> queryWrapper) {
         return selectOne(queryWrapper.last("LIMIT 1 FOR UPDATE"));
     }
 
@@ -342,7 +341,7 @@ public interface BaseMapperX<T> extends MPJBaseMapper<T> {
      * @param queryWrapper 查询条件包装器
      * @return 最后一条记录；不存在时返回 {@code null}
      */
-    default T selectLastOne(LambdaQueryWrapper<T> queryWrapper) {
+    default T selectLastOne(LambdaQueryWrapperX<T> queryWrapper) {
         return CollUtil.getLast(selectList(queryWrapper));
     }
 
@@ -352,7 +351,7 @@ public interface BaseMapperX<T> extends MPJBaseMapper<T> {
      * @return 总记录数
      */
     default Long selectCount() {
-        return selectCount(new QueryWrapper<>());
+        return selectCount(new QueryWrapperX<>());
     }
 
     /**
@@ -363,7 +362,7 @@ public interface BaseMapperX<T> extends MPJBaseMapper<T> {
      * @return 满足条件的记录数
      */
     default Long selectCount(String field, @Nullable Object value) {
-        return selectCount(new QueryWrapper<T>().eq(field, value));
+        return selectCount(new QueryWrapperX<T>().eq(field, value));
     }
 
     /**
@@ -383,7 +382,7 @@ public interface BaseMapperX<T> extends MPJBaseMapper<T> {
      * @return 全部记录列表
      */
     default List<T> selectList() {
-        return selectList(new QueryWrapper<>());
+        return selectList(new QueryWrapperX<>());
     }
 
     /**
@@ -394,7 +393,7 @@ public interface BaseMapperX<T> extends MPJBaseMapper<T> {
      * @return 满足条件的记录列表
      */
     default List<T> selectList(String field, @Nullable Object value) {
-        return selectList(new QueryWrapper<T>().eq(field, value));
+        return selectList(new QueryWrapperX<T>().eq(field, value));
     }
 
     /**
@@ -419,7 +418,7 @@ public interface BaseMapperX<T> extends MPJBaseMapper<T> {
         if (CollUtil.isEmpty(values)) {
             return CollUtil.newArrayList();
         }
-        return selectList(new QueryWrapper<T>().in(field, values));
+        return selectList(new QueryWrapperX<T>().in(field, values));
     }
 
     /**
@@ -492,7 +491,7 @@ public interface BaseMapperX<T> extends MPJBaseMapper<T> {
      * @return 受影响的行数
      */
     default int updateBatch(T update) {
-        return update(update, new QueryWrapper<>());
+        return update(update, new QueryWrapperX<>());
     }
 
     /**
@@ -524,7 +523,7 @@ public interface BaseMapperX<T> extends MPJBaseMapper<T> {
      * @return 受影响的行数
      */
     default int delete(String field, String value) {
-        return delete(new QueryWrapper<T>().eq(field, value));
+        return delete(new QueryWrapperX<T>().eq(field, value));
     }
 
     /**

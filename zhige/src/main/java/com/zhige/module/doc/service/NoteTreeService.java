@@ -3,10 +3,10 @@ package com.zhige.module.doc.service;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
+import com.zhige.common.mybatis.core.query.LambdaQueryWrapperX;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.dto.CreateDocNodeRequest;
 import com.zhige.module.doc.dto.MoveDocNodeRequest;
@@ -574,7 +574,7 @@ public class NoteTreeService {
      * @return 活跃目录节点列表
      */
     private List<DocNode> loadAllActiveNodes() {
-        List<DocNode> nodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
+        List<DocNode> nodes = docNodeMapper.selectList(new LambdaQueryWrapperX<DocNode>()
                 .eq(DocNode::getDeletedTs, 0L)
                 .orderByAsc(DocNode::getSortOrder)
                 .orderByAsc(DocNode::getId));
@@ -588,7 +588,7 @@ public class NoteTreeService {
      * @return 活跃目录节点实体；不存在时返回 {@code null}
      */
     private DocNode findActiveNode(Long nodeId) {
-        return docNodeMapper.selectOne(new LambdaQueryWrapper<DocNode>()
+        return docNodeMapper.selectOne(new LambdaQueryWrapperX<DocNode>()
                 .eq(DocNode::getId, nodeId)
                 .eq(DocNode::getDeletedTs, 0L)
                 .last("LIMIT 1"));
@@ -688,7 +688,7 @@ public class NoteTreeService {
      * @return 新节点应使用的排序序号
      */
     private int computeNextSortOrder(Long parentId) {
-        List<DocNode> siblings = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
+        List<DocNode> siblings = docNodeMapper.selectList(new LambdaQueryWrapperX<DocNode>()
                 .select(DocNode::getSortOrder)
                 .eq(DocNode::getParentId, parentId)
                 .eq(DocNode::getDeletedTs, 0L)
@@ -744,7 +744,7 @@ public class NoteTreeService {
      * @return 若已存在冲突节点则返回 {@code true}，否则返回 {@code false}
      */
     private boolean slugExists(String slug, Long excludeNodeId) {
-        LambdaQueryWrapper<DocNode> wrapper = new LambdaQueryWrapper<DocNode>()
+        LambdaQueryWrapperX<DocNode> wrapper = new LambdaQueryWrapperX<DocNode>()
                 .eq(DocNode::getSlug, slug)
                 .eq(DocNode::getDeletedTs, 0L);
         if (excludeNodeId != null) {

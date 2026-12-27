@@ -87,32 +87,32 @@ const SLASH_COMMANDS: SlashCommand[] = [
   },
   {
     id: 'tip',
-    label: '提示容器 (TIP)',
-    desc: '插入 ::: tip 最佳实践卡片',
+    label: '提示信息框 (TIP)',
+    desc: '插入 ::: tip 最佳实践信息框',
     keywords: ['tip', 'callout', 'hint', '提示'],
     snippet: '::: tip 提示\n在这里输入提示内容…\n:::\n',
     cursorOffset: 11,
   },
   {
     id: 'info',
-    label: '说明容器 (INFO)',
-    desc: '插入 ::: info 背景说明卡片',
+    label: '说明信息框 (INFO)',
+    desc: '插入 ::: info 背景说明信息框',
     keywords: ['info', 'callout', 'note', '说明'],
     snippet: '::: info 说明\n在这里输入背景说明…\n:::\n',
     cursorOffset: 12,
   },
   {
     id: 'warning',
-    label: '注意容器 (WARNING)',
-    desc: '插入 ::: warning 警示卡片',
+    label: '注意信息框 (WARNING)',
+    desc: '插入 ::: warning 警示信息框',
     keywords: ['warning', 'warn', 'callout', '注意'],
     snippet: '::: warning 注意\n在这里输入注意事项…\n:::\n',
     cursorOffset: 15,
   },
   {
     id: 'danger',
-    label: '危险容器 (DANGER)',
-    desc: '插入 ::: danger 严重警告卡片',
+    label: '危险信息框 (DANGER)',
+    desc: '插入 ::: danger 严重警告信息框',
     keywords: ['danger', 'error', 'callout', '危险', '警告'],
     snippet: '::: danger 警告\n在这里输入安全警示…\n:::\n',
     cursorOffset: 14,
@@ -124,6 +124,62 @@ const SLASH_COMMANDS: SlashCommand[] = [
     keywords: ['details', 'collapse', 'fold', '折叠'],
     snippet: '::: details 点击展开详情\n在这里输入折叠内容…\n:::\n',
     cursorOffset: 19,
+  },
+  {
+    id: 'theorem',
+    label: '定理容器 (THEOREM)',
+    desc: '插入 ::: theorem 定理 / 命题容器',
+    keywords: ['theorem', 'axiom', '定理', '命题'],
+    snippet: '::: theorem 定理标题\n在这里输入定理内容…\n:::\n',
+    cursorOffset: 16,
+  },
+  {
+    id: 'cardList',
+    label: '卡片列表 (CARDLIST)',
+    desc: '插入 ::: cardList 普通卡片列表',
+    keywords: ['cardList', 'card', '卡片', '友链'],
+    snippet: '::: cardList\n```yaml\n- name: 卡片名称\n  desc: 一句话简介\n  avatar: https://example.com/avatar.png # 可选\n  link: https://example.com/ # 可选\n  bgColor: \'#CBEAFA\' # 可选\n  textColor: \'#6854A1\' # 可选\n```\n:::\n',
+    cursorOffset: 29,
+  },
+  {
+    id: 'cardImgList',
+    label: '图文卡片列表 (CARDIMGLIST)',
+    desc: '插入 ::: cardImgList 图文卡片列表',
+    keywords: ['cardImgList', 'card', 'img', '图文', '卡片', '友链'],
+    snippet: '::: cardImgList\n```yaml\n- name: 卡片标题\n  img: https://example.com/cover.jpg\n  desc: 一句话描述 # 可选\n  link: https://example.com/ # 可选\n  author: 作者 # 可选\n  avatar: https://example.com/avatar.png # 可选\n```\n:::\n',
+    cursorOffset: 32,
+  },
+  {
+    id: 'center',
+    label: '居中布局 (CENTER)',
+    desc: '插入 ::: center 居中容器',
+    keywords: ['center', 'align', 'layout', '布局', '居中'],
+    snippet: '::: center\n在这里输入居中内容…\n:::\n',
+    cursorOffset: 10,
+  },
+  {
+    id: 'right',
+    label: '右对齐布局 (RIGHT)',
+    desc: '插入 ::: right 右对齐容器',
+    keywords: ['right', 'align', 'layout', '布局', '右对齐'],
+    snippet: '::: right\n在这里输入右对齐内容…\n:::\n',
+    cursorOffset: 10,
+  },
+  {
+    id: 'left',
+    label: '左对齐布局 (LEFT)',
+    desc: '插入 ::: left 左对齐容器',
+    keywords: ['left', 'align', 'layout', '布局', '左对齐'],
+    snippet: '::: left\n在这里输入左对齐内容…\n:::\n',
+    cursorOffset: 9,
+  },
+  {
+    id: 'justify',
+    label: '两端对齐布局 (JUSTIFY)',
+    desc: '插入 ::: justify 两端对齐容器',
+    keywords: ['justify', 'align', 'layout', '布局', '两端对齐'],
+    snippet: '::: justify\n在这里输入两端对齐内容…\n:::\n',
+    cursorOffset: 12,
   },
   {
     id: 'code-group',
@@ -239,6 +295,15 @@ const calloutOptions: DropdownOption[] = [
   { label: '注意 · ::: warning', key: 'warning' },
   { label: '警告 · ::: danger', key: 'danger' },
   { label: '折叠 · ::: details', key: 'details' },
+  { label: '定理 · ::: theorem', key: 'theorem' },
+  { type: 'divider', key: 'layout-divider' },
+  { label: '居中 · ::: center', key: 'center' },
+  { label: '右对齐 · ::: right', key: 'right' },
+  { label: '左对齐 · ::: left', key: 'left' },
+  { label: '两端对齐 · ::: justify', key: 'justify' },
+  { type: 'divider', key: 'card-divider' },
+  { label: '卡片列表 · ::: cardList', key: 'cardList' },
+  { label: '图文卡片 · ::: cardImgList', key: 'cardImgList' },
 ]
 
 const zhigeHighlightStyle = HighlightStyle.define([
@@ -481,9 +546,9 @@ function insertBlockSnippet(snippet: string, cursorOffset?: number): void {
 }
 
 /**
- * 处理工具栏提示容器下拉菜单的选择事件并插入对应容器语法。
+ * 处理工具栏信息框 / 布局容器下拉菜单的选择事件并插入对应容器语法。
  *
- * @param key 容器类型标识（tip / info / warning / danger / details）
+ * @param key 容器类型标识（tip / info / warning / danger / details / theorem / center / right / left / justify / cardList / cardImgList）
  */
 function handleCalloutSelect(key: string | number): void {
   const map: Record<string, SlashCommand | undefined> = {
@@ -492,6 +557,13 @@ function handleCalloutSelect(key: string | number): void {
     warning: SLASH_COMMANDS.find((c) => c.id === 'warning'),
     danger: SLASH_COMMANDS.find((c) => c.id === 'danger'),
     details: SLASH_COMMANDS.find((c) => c.id === 'details'),
+    theorem: SLASH_COMMANDS.find((c) => c.id === 'theorem'),
+    cardList: SLASH_COMMANDS.find((c) => c.id === 'cardList'),
+    cardImgList: SLASH_COMMANDS.find((c) => c.id === 'cardImgList'),
+    center: SLASH_COMMANDS.find((c) => c.id === 'center'),
+    right: SLASH_COMMANDS.find((c) => c.id === 'right'),
+    left: SLASH_COMMANDS.find((c) => c.id === 'left'),
+    justify: SLASH_COMMANDS.find((c) => c.id === 'justify'),
   }
   const cmd = map[String(key)]
   if (cmd) {
@@ -882,7 +954,7 @@ defineExpose({
       </button>
 
       <NDropdown trigger="click" placement="bottom-start" :options="calloutOptions" @select="handleCalloutSelect">
-        <button type="button" class="zg-tb-btn w-auto gap-0.5 px-1.5" title="提示容器">
+        <button type="button" class="zg-tb-btn w-auto gap-0.5 px-1.5" title="信息框 / 布局 / 卡片容器">
           <MessageSquareWarning :size="14" />
           <ChevronDown :size="11" />
         </button>

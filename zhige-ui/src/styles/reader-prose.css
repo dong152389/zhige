@@ -109,7 +109,8 @@
   color: var(--zg-text-primary);
 }
 
-.reader-prose a:not(.header-anchor):not(.zg-heading-anchor) {
+/* 正文链接样式：排除标题锚点与整卡链接（卡片有自己的文字色与悬停样式） */
+.reader-prose a:not(.header-anchor):not(.zg-heading-anchor):not(.zg-card):not(.zg-img-card) {
   color: var(--zg-accent-text);
   font-weight: 500;
   text-decoration: underline;
@@ -118,9 +119,27 @@
   transition: color 140ms var(--zg-ease), text-decoration-color 140ms var(--zg-ease);
 }
 
-.reader-prose a:not(.header-anchor):not(.zg-heading-anchor):hover {
+.reader-prose a:not(.header-anchor):not(.zg-heading-anchor):not(.zg-card):not(.zg-img-card):hover {
   color: var(--zg-accent-hover);
   text-decoration-color: currentColor;
+}
+
+/* 外链图标：正文中带 target="_blank" 的 http(s) 外链自动附加右上箭头图标（卡片整体链接除外） */
+.reader-prose a[target='_blank']:not(.zg-card):not(.zg-img-card)::after {
+  content: '';
+  display: inline-block;
+  width: 0.78em;
+  height: 0.78em;
+  margin-left: 0.22em;
+  vertical-align: -0.06em;
+  background-color: var(--zg-text-faint);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3Cpolyline points='15 3 21 3 21 9'/%3E%3Cline x1='10' y1='14' x2='21' y2='3'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3Cpolyline points='15 3 21 3 21 9'/%3E%3Cline x1='10' y1='14' x2='21' y2='3'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: background-color 140ms var(--zg-ease);
+}
+
+.reader-prose a[target='_blank']:not(.zg-card):not(.zg-img-card):hover::after {
+  background-color: var(--zg-accent-hover);
 }
 
 /* 列表 */
@@ -228,7 +247,7 @@
 }
 
 /* ==========================================================================
-   VuePress 风格高质感 Callout 容器 (::: tip / info / warning / danger / details)
+   信息框容器（Callout）基础容器 (::: tip / info / warning / danger / details)
    ========================================================================== */
 .reader-prose .custom-block,
 .reader-prose .zg-callout {
@@ -267,7 +286,7 @@
   letter-spacing: 0.01em;
 }
 
-/* vdoing 笔记常在容器内用 <h2> 作为强调句：渲染器已将其降级为容器内标题段落（无锚点、不进 TOC） */
+/* 历史笔记常在容器内用 <h2> 作为强调句：渲染器已将其降级为容器内标题段落（无锚点、不进 TOC） */
 .reader-prose .custom-block .zg-callout-heading,
 .reader-prose .zg-callout .zg-callout-heading {
   margin: 0.55rem 0 0.35rem;
@@ -337,6 +356,165 @@
   color: var(--zg-callout-danger-title);
 }
 
+/* 定理容器（::: theorem 标题），内部可嵌套 ::: right 做来源署名 */
+.reader-prose .custom-block.theorem,
+.reader-prose .zg-theorem {
+  background-color: var(--zg-callout-theorem-bg);
+  border-color: var(--zg-callout-theorem-border);
+  border-left: 3px solid var(--zg-callout-theorem-title);
+}
+
+.reader-prose .custom-block.theorem .custom-block-title,
+.reader-prose .zg-theorem .custom-block-title {
+  color: var(--zg-callout-theorem-title);
+  font-size: 0.92rem;
+}
+
+.reader-prose .custom-block.theorem .zg-layout-right,
+.reader-prose .zg-theorem .zg-layout-right {
+  margin: 0.5rem 0 0;
+}
+
+/* ========== 新版信息框容器（::: {color=blue,icon=flag} 与预设 + {选项}） ========== */
+.reader-prose .zg-callout-v2 {
+  --zg-callout-accent: var(--zg-palette-blue);
+  margin: 1.25rem 0;
+  border: 1px solid var(--zg-border-default);
+  border: 1px solid color-mix(in srgb, var(--zg-callout-accent) 24%, transparent);
+  border-left: 3px solid var(--zg-callout-accent);
+  border-radius: var(--zg-radius-lg);
+  background-color: var(--zg-bg-elevated);
+  overflow: hidden;
+  transition: var(--zg-theme-transition);
+}
+
+.reader-prose .zg-callout-v2-header {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.9rem;
+  background-color: var(--zg-bg-subtle);
+  background-color: color-mix(in srgb, var(--zg-callout-accent) 11%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--zg-callout-accent) 16%, transparent);
+  color: var(--zg-text-primary);
+  color: color-mix(in srgb, var(--zg-callout-accent) 82%, var(--zg-text-primary));
+  font-size: 0.9rem;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.reader-prose .zg-callout-v2-icon {
+  flex: none;
+  width: 1.05em;
+  height: 1.05em;
+}
+
+.reader-prose .zg-callout-v2-emoji {
+  flex: none;
+  font-size: 1em;
+  line-height: 1;
+}
+
+.reader-prose .zg-callout-v2-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.reader-prose .zg-callout-v2-body {
+  padding: 0.7rem 0.95rem;
+  color: var(--zg-text-secondary);
+}
+
+.reader-prose .zg-callout-v2-body > p {
+  margin: 0.35rem 0;
+  color: inherit;
+}
+
+.reader-prose .zg-callout-v2-body > :first-child {
+  margin-top: 0;
+}
+
+.reader-prose .zg-callout-v2-body > :last-child {
+  margin-bottom: 0;
+}
+
+.reader-prose .zg-callout-v2 .zg-callout-heading {
+  margin: 0.55rem 0 0.35rem;
+  font-size: 1em;
+  line-height: 1.6;
+  font-weight: 650;
+  color: var(--zg-text-primary);
+}
+
+/* 内置线性 SVG 图标（CSS 掩码着色，跟随 currentColor，无额外网络请求） */
+.reader-prose .zg-icon {
+  display: inline-block;
+  background-color: currentColor;
+  -webkit-mask: var(--zg-icon-mask) center / contain no-repeat;
+  mask: var(--zg-icon-mask) center / contain no-repeat;
+}
+
+.reader-prose .zg-icon-flag {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z'/%3E%3Cline x1='4' y1='22' x2='4' y2='15'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-warn {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z'/%3E%3Cline x1='12' y1='9' x2='12' y2='13'/%3E%3Cline x1='12' y1='17' x2='12.01' y2='17'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-info {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cline x1='12' y1='16' x2='12' y2='12'/%3E%3Cline x1='12' y1='8' x2='12.01' y2='8'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-check {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 11.08V12a10 10 0 1 1-5.93-9.14'/%3E%3Cpolyline points='22 4 12 14.01 9 11.01'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-star {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-pin {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z'/%3E%3Ccircle cx='12' cy='10' r='3'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-fire {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-bulb {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18h6'/%3E%3Cpath d='M10 22h4'/%3E%3Cpath d='M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-note {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9'/%3E%3Cpath d='M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-question {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3'/%3E%3Cline x1='12' y1='17' x2='12.01' y2='17'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-heart {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-zap {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='13 2 3 14 12 14 11 22 21 10 12 10 13 2'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-bell {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9'/%3E%3Cpath d='M13.73 21a2 2 0 0 1-3.46 0'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-book {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 19.5A2.5 2.5 0 0 1 6.5 17H20'/%3E%3Cpath d='M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-code {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='16 18 22 12 16 6'/%3E%3Cpolyline points='8 6 2 12 8 18'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-clock {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpolyline points='12 6 12 12 16 14'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-link {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'/%3E%3Cpath d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-bookmark {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-shield {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/%3E%3C/svg%3E");
+}
+.reader-prose .zg-icon-x {
+  --zg-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cline x1='15' y1='9' x2='9' y2='15'/%3E%3Cline x1='9' y1='9' x2='15' y2='15'/%3E%3C/svg%3E");
+}
+
 .reader-prose details.custom-block.details,
 .reader-prose details.zg-details {
   padding: 0;
@@ -392,6 +570,261 @@
 .reader-prose details.zg-details .details-body {
   padding: 0.75rem 1.1rem 0.95rem;
   border-top: 1px solid var(--zg-border-subtle);
+}
+
+/* ==========================================================================
+   布局容器（::: center / right / left / justify）
+   ========================================================================== */
+.reader-prose .zg-layout {
+  margin: 1rem 0;
+}
+
+.reader-prose .zg-layout > :first-child {
+  margin-top: 0;
+}
+
+.reader-prose .zg-layout > :last-child {
+  margin-bottom: 0;
+}
+
+.reader-prose .zg-layout-center {
+  text-align: center;
+}
+
+.reader-prose .zg-layout-right {
+  text-align: right;
+}
+
+.reader-prose .zg-layout-left {
+  text-align: left;
+}
+
+.reader-prose .zg-layout-justify {
+  text-align: justify;
+}
+
+/* 布局容器内的图片：覆盖正文默认的块级水平居中，按容器对齐方式调整左右外边距 */
+.reader-prose .zg-layout img {
+  max-width: 100%;
+}
+
+.reader-prose .zg-layout-center img {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.reader-prose .zg-layout-right img {
+  margin-left: auto;
+  margin-right: 0;
+}
+
+.reader-prose .zg-layout-left img {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+/* 居中容器内的列表整体居中、列表项文字保持左对齐 */
+.reader-prose .zg-layout-center > ul,
+.reader-prose .zg-layout-center > ol {
+  display: inline-block;
+  text-align: left;
+}
+
+/* 居中 / 右对齐容器内的表格与代码块保持自身左对齐语义，不被父级 text-align 影响 */
+.reader-prose .zg-layout-center > .zg-table-wrap,
+.reader-prose .zg-layout-right > .zg-table-wrap,
+.reader-prose .zg-layout-center > .zg-table-wrap table,
+.reader-prose .zg-layout-right > .zg-table-wrap table,
+.reader-prose .zg-layout-center pre,
+.reader-prose .zg-layout-right pre {
+  text-align: left;
+}
+
+/* ==========================================================================
+   普通卡片列表（::: cardList + YAML）
+   ========================================================================== */
+.reader-prose .zg-card-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+  margin: 1.1rem 0;
+}
+
+.reader-prose .zg-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--zg-border-subtle);
+  background-color: var(--zg-bg-subtle);
+  color: var(--zg-text-primary);
+  text-decoration: none;
+  box-shadow: var(--zg-shadow-soft);
+  transition: transform 160ms var(--zg-ease), box-shadow 160ms var(--zg-ease), border-color 160ms var(--zg-ease);
+}
+
+.reader-prose a.zg-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--zg-shadow-card-hover);
+  border-color: var(--zg-border-default);
+  color: inherit;
+  text-decoration: none;
+}
+
+.reader-prose .zg-card.zg-card-custom-bg {
+  border-color: transparent;
+}
+
+.reader-prose .zg-card-avatar {
+  display: block;
+  width: 46px;
+  height: 46px;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background-color: var(--zg-bg-muted);
+}
+
+.reader-prose .zg-card-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.reader-prose .zg-card-name {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: inherit;
+}
+
+.reader-prose .zg-card-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: inherit;
+  opacity: 0.82;
+}
+
+.reader-prose .zg-card-empty {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px dashed var(--zg-border-default);
+  color: var(--zg-text-muted);
+  font-size: 0.85rem;
+}
+
+/* ==========================================================================
+   图文卡片列表（::: cardImgList + YAML）
+   ========================================================================== */
+.reader-prose .zg-img-card-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+  margin: 1.1rem 0;
+}
+
+.reader-prose .zg-img-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--zg-border-subtle);
+  background-color: var(--zg-bg-subtle);
+  color: var(--zg-text-primary);
+  text-decoration: none;
+  box-shadow: var(--zg-shadow-soft);
+  transition: transform 160ms var(--zg-ease), box-shadow 160ms var(--zg-ease), border-color 160ms var(--zg-ease);
+}
+
+.reader-prose a.zg-img-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--zg-shadow-card-hover);
+  border-color: var(--zg-border-default);
+  color: inherit;
+  text-decoration: none;
+}
+
+.reader-prose .zg-img-card-cover-wrap {
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background-color: var(--zg-bg-muted);
+}
+
+.reader-prose .zg-img-card-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  object-fit: cover;
+  box-shadow: none;
+  transition: transform 220ms var(--zg-ease);
+}
+
+.reader-prose a.zg-img-card:hover .zg-img-card-cover {
+  transform: scale(1.04);
+}
+
+.reader-prose .zg-img-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  padding: 12px 14px 14px;
+}
+
+.reader-prose .zg-img-card-name {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: inherit;
+}
+
+.reader-prose .zg-img-card-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--zg-text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.reader-prose .zg-img-card-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
+  font-size: 0.78rem;
+  color: var(--zg-text-muted);
+}
+
+.reader-prose .zg-img-card-avatar {
+  display: block;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: none;
+  background-color: var(--zg-bg-muted);
+}
+
+.reader-prose .zg-img-card-author {
+  line-height: 1.4;
 }
 
 /* ==========================================================================
@@ -643,7 +1076,7 @@
   border: 1px solid var(--zg-border-default);
 }
 
-/* vdoing / Typora 高亮文本 */
+/* 高亮文本 */
 .reader-prose mark {
   padding: 0.05em 0.2em;
   border-radius: 3px;

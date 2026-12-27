@@ -96,7 +96,7 @@ class MarkdownTocExtractorTest {
     }
 
     @Test
-    void supportsVdoingRawHtmlHeadingsAndStripsHtmlInWordCount() {
+    void supportsRawHtmlHeadingsAndStripsHtmlInWordCount() {
         String md = """
                 <h1>真实标题</h1>
 
@@ -116,7 +116,7 @@ class MarkdownTocExtractorTest {
     }
 
     @Test
-    void skipsHeadingsInsideVdoingContainers() {
+    void skipsHeadingsInsideCalloutContainers() {
         String md = """
                 ## 前置
 
@@ -131,5 +131,45 @@ class MarkdownTocExtractorTest {
 
         List<TocItemVO> toc = MarkdownTocExtractor.extractToc(md);
         assertThat(toc).extracting(TocItemVO::getTitle).containsExactly("前置", "前置条件");
+    }
+
+    @Test
+    void skipsHeadingsInsideLayoutContainers() {
+        String md = """
+                ## 前文
+
+                ::: center
+                ### 居中容器内的标题
+                :::
+
+                ::: right
+                ## 右对齐容器内的标题
+                :::
+
+                ## 后文
+                """;
+
+        List<TocItemVO> toc = MarkdownTocExtractor.extractToc(md);
+        assertThat(toc).extracting(TocItemVO::getTitle).containsExactly("前文", "后文");
+    }
+
+    @Test
+    void keepsTocBalancedAfterNestedContainers() {
+        String md = """
+                ## 前文
+
+                ::: theorem 牛顿第一定律
+                假若施加于某物体的外力为零，则该物体的运动速度不变。
+
+                ::: right
+                来自 https://zh.wikipedia.org/wiki/x
+                :::
+                :::
+
+                ## 后文
+                """;
+
+        List<TocItemVO> toc = MarkdownTocExtractor.extractToc(md);
+        assertThat(toc).extracting(TocItemVO::getTitle).containsExactly("前文", "后文");
     }
 }

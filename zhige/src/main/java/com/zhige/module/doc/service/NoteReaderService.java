@@ -2,9 +2,9 @@ package com.zhige.module.doc.service;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
+import com.zhige.common.mybatis.core.query.LambdaQueryWrapperX;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.entity.DocContent;
 import com.zhige.module.doc.entity.DocNode;
@@ -71,7 +71,7 @@ public class NoteReaderService {
      * @return 去重且按大小写不敏感排序后的分类与标签集合
      */
     public NoteTaxonomiesVO getTaxonomies() {
-        List<DocNode> docs = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
+        List<DocNode> docs = docNodeMapper.selectList(new LambdaQueryWrapperX<DocNode>()
                 .select(DocNode::getCategory, DocNode::getTags)
                 .eq(DocNode::getDeletedTs, 0L)
                 .eq(DocNode::getNodeType, DocConstants.NODE_TYPE_DOC)
@@ -116,7 +116,7 @@ public class NoteReaderService {
             throw new BizException(ErrorCodeConstants.DOC_NOT_FOUND);
         }
 
-        DocNode node = docNodeMapper.selectOne(new LambdaQueryWrapper<DocNode>()
+        DocNode node = docNodeMapper.selectOne(new LambdaQueryWrapperX<DocNode>()
                 .eq(DocNode::getSlug, trimmedSlug)
                 .eq(DocNode::getDeletedTs, 0L)
                 .last("LIMIT 1"));
@@ -198,7 +198,7 @@ public class NoteReaderService {
      * @return 活跃目录节点列表；无数据时返回空列表
      */
     public List<DocNode> loadAllActiveNodes() {
-        List<DocNode> nodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
+        List<DocNode> nodes = docNodeMapper.selectList(new LambdaQueryWrapperX<DocNode>()
                 .eq(DocNode::getDeletedTs, 0L)
                 .orderByAsc(DocNode::getSortOrder)
                 .orderByAsc(DocNode::getId));

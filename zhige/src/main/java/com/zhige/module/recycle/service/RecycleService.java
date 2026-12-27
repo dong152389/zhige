@@ -3,10 +3,10 @@ package com.zhige.module.recycle.service;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
+import com.zhige.common.mybatis.core.query.LambdaQueryWrapperX;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.entity.DocContent;
 import com.zhige.module.doc.entity.DocNode;
@@ -61,7 +61,7 @@ public class RecycleService {
      * @return 按删除时间倒序排列的回收站节点视图列表
      */
     public List<RecycleNodeVO> getRecycleNodes() {
-        List<DocNode> directNodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
+        List<DocNode> directNodes = docNodeMapper.selectList(new LambdaQueryWrapperX<DocNode>()
                 .eq(DocNode::getDeleteSource, DocConstants.DELETE_SOURCE_DIRECT)
                 .gt(DocNode::getDeletedTs, 0L)
                 .orderByDesc(DocNode::getDeletedTs)
@@ -72,7 +72,7 @@ public class RecycleService {
         }
 
         // 仅加载 CASCADE 节点的轻量元数据，用于统计同批次连带删除的子节点数量
-        List<DocNode> cascadeNodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
+        List<DocNode> cascadeNodes = docNodeMapper.selectList(new LambdaQueryWrapperX<DocNode>()
                 .select(DocNode::getId, DocNode::getParentId, DocNode::getDeletedTs)
                 .eq(DocNode::getDeleteSource, DocConstants.DELETE_SOURCE_CASCADE)
                 .gt(DocNode::getDeletedTs, 0L));
@@ -141,7 +141,7 @@ public class RecycleService {
             }
         }
 
-        List<DocNode> activeNodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
+        List<DocNode> activeNodes = docNodeMapper.selectList(new LambdaQueryWrapperX<DocNode>()
                 .eq(DocNode::getDeletedTs, 0L));
         Map<Long, DocNode> activeNodeMap = new HashMap<>();
         Set<String> usedSlugs = new HashSet<>();
@@ -236,9 +236,9 @@ public class RecycleService {
         List<BatchNodeEntry> batch = collectSameBatchCascadeTree(rootNode, rootNode.getDeletedTs());
         List<Long> targetIds = batch.stream().map(entry -> entry.node().getId()).toList();
 
-        docVersionMapper.delete(new LambdaQueryWrapper<DocVersion>().in(DocVersion::getDocId, targetIds));
-        docContentMapper.delete(new LambdaQueryWrapper<DocContent>().in(DocContent::getDocId, targetIds));
-        docNodeMapper.delete(new LambdaQueryWrapper<DocNode>().in(DocNode::getId, targetIds));
+        docVersionMapper.delete(new LambdaQueryWrapperX<DocVersion>().in(DocVersion::getDocId, targetIds));
+        docContentMapper.delete(new LambdaQueryWrapperX<DocContent>().in(DocContent::getDocId, targetIds));
+        docNodeMapper.delete(new LambdaQueryWrapperX<DocNode>().in(DocNode::getId, targetIds));
     }
 
     /**
@@ -249,7 +249,7 @@ public class RecycleService {
      */
     @Transactional(rollbackFor = Exception.class)
     public int purgeExpiredItems(long cutoffTs) {
-        List<DocNode> expiredNodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
+        List<DocNode> expiredNodes = docNodeMapper.selectList(new LambdaQueryWrapperX<DocNode>()
                 .select(DocNode::getId)
                 .gt(DocNode::getDeletedTs, 0L)
                 .lt(DocNode::getDeletedTs, cutoffTs));
@@ -268,9 +268,9 @@ public class RecycleService {
             return 0;
         }
 
-        docVersionMapper.delete(new LambdaQueryWrapper<DocVersion>().in(DocVersion::getDocId, expiredNodeIds));
-        docContentMapper.delete(new LambdaQueryWrapper<DocContent>().in(DocContent::getDocId, expiredNodeIds));
-        docNodeMapper.delete(new LambdaQueryWrapper<DocNode>().in(DocNode::getId, expiredNodeIds));
+        docVersionMapper.delete(new LambdaQueryWrapperX<DocVersion>().in(DocVersion::getDocId, expiredNodeIds));
+        docContentMapper.delete(new LambdaQueryWrapperX<DocContent>().in(DocContent::getDocId, expiredNodeIds));
+        docNodeMapper.delete(new LambdaQueryWrapperX<DocNode>().in(DocNode::getId, expiredNodeIds));
         return expiredNodeIds.size();
     }
 
@@ -283,7 +283,7 @@ public class RecycleService {
      */
     private List<BatchNodeEntry> collectSameBatchCascadeTree(DocNode rootNode, long batchTs) {
         // 严格匹配相同的 deletedTs 与 CASCADE，确保绝不误触历史上 DIRECT 删除或其他批次的节点
-        List<DocNode> cascadeCandidates = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
+        List<DocNode> cascadeCandidates = docNodeMapper.selectList(new LambdaQueryWrapperX<DocNode>()
                 .eq(DocNode::getDeletedTs, batchTs)
                 .eq(DocNode::getDeleteSource, DocConstants.DELETE_SOURCE_CASCADE));
 

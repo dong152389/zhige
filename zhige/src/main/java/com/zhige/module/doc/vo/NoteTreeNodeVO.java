@@ -1,8 +1,10 @@
 package com.zhige.module.doc.vo;
 
+import cn.hutool.core.util.StrUtil;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.entity.DocNode;
+import com.zhige.module.doc.service.DocTaxonomyUtils;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -25,6 +27,9 @@ public class NoteTreeNodeVO {
     private String title;
     private String externalUrl;
     private String visibility;
+    private String category;
+    @Builder.Default
+    private List<String> tags = new ArrayList<>();
     private int sortOrder;
     private int depth;
     @JsonProperty("isPublished")
@@ -48,6 +53,8 @@ public class NoteTreeNodeVO {
                 .title(node.getTitle())
                 .externalUrl(node.getExternalUrl())
                 .visibility(visibility)
+                .category(StrUtil.trimToEmpty(node.getCategory()))
+                .tags(new ArrayList<>(DocTaxonomyUtils.parseTags(node.getTags())))
                 .sortOrder(node.getSortOrder() == null ? 0 : node.getSortOrder())
                 .depth(node.getDepth() == null ? 1 : node.getDepth())
                 .isPublished(Boolean.TRUE.equals(node.getIsPublished()))

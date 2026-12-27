@@ -19,6 +19,8 @@ public class RecentDocVO {
     private String title;
     private String excerpt;
     private String visibility;
+    private String category;
+    private List<String> tags;
     private List<String> parentPath;
     private int wordCount;
     private LocalDateTime lastPublishedAt;

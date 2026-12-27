@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS doc_node (
     title                   VARCHAR(128) NOT NULL COMMENT '标题',
     external_url            VARCHAR(512) DEFAULT NULL COMMENT '外链地址(仅LINK有效)',
     visibility              VARCHAR(16)  NOT NULL DEFAULT 'PUBLIC' COMMENT '单篇可见性: PUBLIC / PRIVATE',
+    category                VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '文章分类',
+    tags                    VARCHAR(512) NOT NULL DEFAULT '' COMMENT '文章标签（英文逗号分隔，最多10个）',
     sort_order              INT          NOT NULL DEFAULT 0 COMMENT '同级排序号(升序)',
     depth                   TINYINT      NOT NULL DEFAULT 1 COMMENT '层级深度: 1~4',
     is_published            TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否至少发布过一次(访客可见前提)',
@@ -59,6 +61,7 @@ CREATE TABLE IF NOT EXISTS doc_node (
     UNIQUE KEY uk_slug_del (slug, deleted_ts),
     KEY idx_parent_sort (deleted_ts, parent_id, sort_order),
     KEY idx_recent_pub (deleted_ts, node_type, is_published, visibility, last_published_at DESC),
+    KEY idx_category_pub (deleted_ts, node_type, is_published, visibility, category),
     KEY idx_recycle (deleted_ts, delete_source)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='全站目录树节点表';
 

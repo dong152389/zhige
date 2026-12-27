@@ -70,6 +70,8 @@ public class NoteTreeService {
         String slug = resolveCreateSlug(request.getSlug());
         int sortOrder = computeNextSortOrder(parentId);
         boolean isDoc = DocConstants.NODE_TYPE_DOC.equals(nodeType);
+        String category = isDoc ? DocTaxonomyUtils.normalizeCategory(request.getCategory()) : "";
+        String tags = isDoc ? DocTaxonomyUtils.serializeTags(request.getTags()) : "";
 
         DocNode node = DocNode.builder()
                 .parentId(parentId)
@@ -78,6 +80,8 @@ public class NoteTreeService {
                 .title(title)
                 .externalUrl(externalUrl)
                 .visibility(visibility)
+                .category(category)
+                .tags(tags)
                 .sortOrder(sortOrder)
                 .depth(depth)
                 .isPublished(false)
@@ -155,6 +159,8 @@ public class NoteTreeService {
                 .title(title)
                 .externalUrl(null)
                 .visibility(visibility)
+                .category("")
+                .tags("")
                 .sortOrder(sortOrder)
                 .depth(depth)
                 .isPublished(false)
@@ -214,6 +220,18 @@ public class NoteTreeService {
             }
         }
 
+        boolean isDoc = DocConstants.NODE_TYPE_DOC.equals(node.getNodeType());
+        String newCategory = null;
+        String newTags = null;
+        if (isDoc) {
+            if (request.getCategory() != null) {
+                newCategory = DocTaxonomyUtils.normalizeCategory(request.getCategory());
+            }
+            if (request.getTags() != null) {
+                newTags = DocTaxonomyUtils.serializeTags(request.getTags());
+            }
+        }
+
         DocNode patch = new DocNode();
         patch.setId(node.getId());
         patch.setTitle(title);
@@ -221,6 +239,12 @@ public class NoteTreeService {
         patch.setVisibility(visibility);
         if (DocConstants.NODE_TYPE_LINK.equals(node.getNodeType())) {
             patch.setExternalUrl(externalUrl);
+        }
+        if (newCategory != null) {
+            patch.setCategory(newCategory);
+        }
+        if (newTags != null) {
+            patch.setTags(newTags);
         }
         try {
             docNodeMapper.updateById(patch);
@@ -234,16 +258,21 @@ public class NoteTreeService {
         if (DocConstants.NODE_TYPE_LINK.equals(node.getNodeType())) {
             node.setExternalUrl(externalUrl);
         }
+        if (newCategory != null) {
+            node.setCategory(newCategory);
+        }
+        if (newTags != null) {
+            node.setTags(newTags);
+        }
 
-        boolean isPublishedDoc = DocConstants.NODE_TYPE_DOC.equals(node.getNodeType())
-                && Boolean.TRUE.equals(node.getIsPublished());
+        boolean isPublishedDoc = isDoc && Boolean.TRUE.equals(node.getIsPublished());
         afterCommitExecutor.execute(() -> {
             eventPublisher.publishEvent(new TreeChangedEvent());
             if (isPublishedDoc) {
                 eventPublisher.publishEvent(new NotePublishedEvent(nodeId));
             }
         });
-        return NoteTreeNodeVO.fromEntity(node, DocConstants.NODE_TYPE_DOC.equals(node.getNodeType()));
+        return NoteTreeNodeVO.fromEntity(node, isDoc);
     }
 
     @Transactional(rollbackFor = Exception.class)

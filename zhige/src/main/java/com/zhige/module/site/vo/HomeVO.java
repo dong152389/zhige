@@ -17,5 +17,7 @@ public class HomeVO {
     private String firstDocSlug;
     private int totalPublishedDocs;
     private List<HomeCategoryVO> topCategories;
+    private List<TaxonomyCountVO> articleCategories;
+    private List<TaxonomyCountVO> tagCloud;
     private List<RecentDocVO> recentDocs;
 }

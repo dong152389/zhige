@@ -6,6 +6,14 @@ export interface ApiResult<T> {
   timestamp: number
 }
 
+/** 分页响应结构（与后端 PageVO 对应） */
+export interface PageResult<T> {
+  records: T[]
+  total: number
+  page: number
+  size: number
+}
+
 /** 业务错误码常量 */
 export const ErrorCode = {
   OK: 0,

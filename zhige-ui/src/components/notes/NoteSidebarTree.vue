@@ -24,6 +24,7 @@ import { ApiError } from '@/api/http'
 import {
   createNoteNode,
   deleteNoteNode,
+  getNoteTaxonomies,
   importMarkdownNote,
   moveNoteNode,
   updateNoteNode,
@@ -43,6 +44,12 @@ import {
   validateTreeDrop,
 } from '@/utils/docTree'
 import { toastError, toastSuccess, toastWarning } from '@/utils/feedback'
+import {
+  MAX_NOTE_TAGS,
+  buildTaxonomyOptions,
+  normalizeCategory,
+  normalizeTags,
+} from '@/utils/taxonomy'
 import { NOTE_TREE_CTX_KEY, type DropIndicatorState } from './noteTreeContext'
 import NoteSidebarNode from './NoteSidebarNode.vue'
 
@@ -133,6 +140,8 @@ const formModel = reactive<{
   slug: string
   externalUrl: string
   visibility: NoteVisibility
+  category: string
+  tags: string[]
 }>({
   parentId: ROOT_PARENT_ID,
   nodeType: 'DOC',
@@ -140,7 +149,45 @@ const formModel = reactive<{
   slug: '',
   externalUrl: '',
   visibility: 'PUBLIC',
+  category: '',
+  tags: [],
 })
+
+const availableCategories = ref<string[]>([])
+const availableTags = ref<string[]>([])
+
+const categoryOptions = computed(() =>
+  buildTaxonomyOptions(
+    availableCategories.value,
+    formModel.category ? [formModel.category] : [],
+  ),
+)
+const tagOptions = computed(() => buildTaxonomyOptions(availableTags.value, formModel.tags))
+const selectedCategory = computed<string | null>(() => formModel.category || null)
+
+async function loadTaxonomies(): Promise<void> {
+  if (!props.ownerMode) return
+  try {
+    const data = await getNoteTaxonomies()
+    availableCategories.value = data.categories ?? []
+    availableTags.value = data.tags ?? []
+  } catch {
+    // 候选列表加载失败不影响手动输入分类与标签
+  }
+}
+
+function handleCategoryUpdate(value: string | null): void {
+  formModel.category = normalizeCategory(value)
+}
+
+function handleTagsUpdate(raw: string[] | null): void {
+  const list = raw ?? []
+  const normalized = normalizeTags(list)
+  if (list.length > MAX_NOTE_TAGS && normalized.length === MAX_NOTE_TAGS) {
+    toastWarning(`每篇文章最多添加 ${MAX_NOTE_TAGS} 个标签`)
+  }
+  formModel.tags = normalized
+}
 
 const nodeTypeOptions: SelectOption[] = [
   { label: '文档 (DOC)', value: 'DOC' },
@@ -190,6 +237,11 @@ function openCreate(type: NoteNodeType, parentId = ROOT_PARENT_ID): void {
   formModel.slug = ''
   formModel.externalUrl = ''
   formModel.visibility = 'PUBLIC'
+  formModel.category = ''
+  formModel.tags = []
+  if (type === 'DOC') {
+    void loadTaxonomies()
+  }
   modalOpen.value = true
 }
 
@@ -206,8 +258,22 @@ function openEditNode(node: NoteTreeNode): void {
   formModel.slug = node.slug
   formModel.externalUrl = node.externalUrl ?? ''
   formModel.visibility = node.visibility
+  formModel.category = normalizeCategory(node.category)
+  formModel.tags = normalizeTags(node.tags)
+  if (node.nodeType === 'DOC') {
+    void loadTaxonomies()
+  }
   modalOpen.value = true
 }
+
+watch(
+  () => formModel.nodeType,
+  (nextType) => {
+    if (modalOpen.value && nextType === 'DOC' && availableCategories.value.length === 0 && availableTags.value.length === 0) {
+      void loadTaxonomies()
+    }
+  },
+)
 
 async function submitNodeForm(): Promise<void> {
   try {
@@ -226,6 +292,12 @@ async function submitNodeForm(): Promise<void> {
         ...(formModel.slug.trim() ? { slug: formModel.slug.trim() } : {}),
         ...(formModel.nodeType === 'LINK' ? { externalUrl: formModel.externalUrl.trim() } : {}),
         visibility: formModel.visibility,
+        ...(formModel.nodeType === 'DOC'
+          ? {
+              category: normalizeCategory(formModel.category),
+              tags: normalizeTags(formModel.tags),
+            }
+          : {}),
       })
       if (formModel.parentId !== ROOT_PARENT_ID) {
         const next = new Set(expandedIds.value)
@@ -241,6 +313,12 @@ async function submitNodeForm(): Promise<void> {
         ...(formModel.slug.trim() ? { slug: formModel.slug.trim() } : {}),
         ...(formModel.nodeType === 'LINK' ? { externalUrl: formModel.externalUrl.trim() } : {}),
         visibility: formModel.visibility,
+        ...(formModel.nodeType === 'DOC'
+          ? {
+              category: normalizeCategory(formModel.category),
+              tags: normalizeTags(formModel.tags),
+            }
+          : {}),
       })
       toastSuccess('已更新节点信息')
       modalOpen.value = false
@@ -569,6 +647,35 @@ provide(NOTE_TREE_CTX_KEY, {
             <NRadioButton value="PRIVATE">私密（仅站长）</NRadioButton>
           </NRadioGroup>
         </NFormItem>
+
+        <template v-if="formModel.nodeType === 'DOC'">
+          <NFormItem path="category" label="分类（可选）">
+            <NSelect
+              :value="selectedCategory"
+              :options="categoryOptions"
+              filterable
+              tag
+              clearable
+              :disabled="modalSubmitting"
+              placeholder="选择或输入分类"
+              @update:value="handleCategoryUpdate"
+            />
+          </NFormItem>
+
+          <NFormItem path="tags" :label="`标签（可选，最多 ${MAX_NOTE_TAGS} 个）`">
+            <NSelect
+              :value="formModel.tags"
+              :options="tagOptions"
+              multiple
+              filterable
+              tag
+              :max-tag-count="6"
+              :disabled="modalSubmitting"
+              placeholder="输入回车添加标签（最多 10 个）"
+              @update:value="handleTagsUpdate"
+            />
+          </NFormItem>
+        </template>
       </NForm>
 
       <template #footer>

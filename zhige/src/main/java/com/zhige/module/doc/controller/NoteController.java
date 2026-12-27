@@ -14,6 +14,7 @@ import com.zhige.module.doc.vo.DocVersionSummaryVO;
 import com.zhige.module.doc.vo.NoteDetailVO;
 import com.zhige.module.doc.vo.NoteDraftVO;
 import com.zhige.module.doc.vo.NotePublishVO;
+import com.zhige.module.doc.vo.NoteTaxonomiesVO;
 import com.zhige.module.doc.vo.NoteTreeNodeVO;
 import com.zhige.security.UserContext;
 import com.zhige.security.annotation.RequireAuth;
@@ -44,6 +45,12 @@ public class NoteController {
     @GetMapping("/tree")
     public Result<List<NoteTreeNodeVO>> getTree() {
         return Result.ok(noteReaderService.getTree(UserContext.getUserId() != null));
+    }
+
+    @RequireAuth
+    @GetMapping("/taxonomies")
+    public Result<NoteTaxonomiesVO> getTaxonomies() {
+        return Result.ok(noteReaderService.getTaxonomies());
     }
 
     @GetMapping("/by-slug/{slug}")

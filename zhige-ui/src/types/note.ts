@@ -25,6 +25,8 @@ export interface NoteTreeNode {
   title: string
   externalUrl: string | null
   visibility: NoteVisibility
+  category: string
+  tags: string[]
   sortOrder: number
   depth: number
   isPublished: boolean
@@ -59,6 +61,8 @@ export interface NoteDetail {
   content: string
   toc: TocItem[]
   visibility: NoteVisibility
+  category: string
+  tags: string[]
   isPublished: boolean
   hasUnpublishedChanges: boolean
   currentVersionNo: number
@@ -77,6 +81,8 @@ export interface NoteDraft {
   slug: string
   title: string
   visibility: NoteVisibility
+  category: string
+  tags: string[]
   draftContent: string
   publishedContent: string | null
   isPublished: boolean
@@ -85,6 +91,12 @@ export interface NoteDraft {
   wordCount: number
   lastPublishedAt: string | null
   updatedAt: string
+}
+
+/** 站内已有分类与标签候选（GET /api/notes/taxonomies） */
+export interface NoteTaxonomies {
+  categories: string[]
+  tags: string[]
 }
 
 /** 发布文档响应（POST /api/notes/{docId}/publish） */
@@ -129,6 +141,8 @@ export interface CreateNoteNodePayload {
   slug?: string
   externalUrl?: string
   visibility?: NoteVisibility
+  category?: string
+  tags?: string[]
 }
 
 /** 更新目录节点请求参数 */
@@ -137,6 +151,8 @@ export interface UpdateNoteNodePayload {
   slug?: string
   externalUrl?: string
   visibility?: NoteVisibility
+  category?: string
+  tags?: string[]
 }
 
 /** 移动目录节点请求参数 */
@@ -150,10 +166,14 @@ export interface SaveNoteDraftPayload {
   title?: string
   content: string
   visibility?: NoteVisibility
+  category?: string
+  tags?: string[]
 }
 
 /** 发布文档请求参数 */
 export interface PublishNotePayload {
   changeLog?: string
   visibility?: NoteVisibility
+  category?: string
+  tags?: string[]
 }

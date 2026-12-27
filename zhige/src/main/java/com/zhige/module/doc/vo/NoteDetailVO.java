@@ -21,6 +21,8 @@ public class NoteDetailVO {
     private String content;
     private List<TocItemVO> toc;
     private String visibility;
+    private String category;
+    private List<String> tags;
     @JsonProperty("isPublished")
     private boolean isPublished;
     private boolean hasUnpublishedChanges;

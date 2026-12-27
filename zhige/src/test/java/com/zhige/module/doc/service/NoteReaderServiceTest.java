@@ -8,6 +8,7 @@ import com.zhige.module.doc.entity.DocNode;
 import com.zhige.module.doc.mapper.DocContentMapper;
 import com.zhige.module.doc.mapper.DocNodeMapper;
 import com.zhige.module.doc.vo.NoteDetailVO;
+import com.zhige.module.doc.vo.NoteTaxonomiesVO;
 import com.zhige.module.doc.vo.NoteTreeNodeVO;
 import com.zhige.module.doc.vo.TocItemVO;
 import org.junit.jupiter.api.BeforeEach;
@@ -160,6 +161,32 @@ class NoteReaderServiceTest {
         assertThat(detail.getPrevDoc().getSlug()).isEqualTo("s-2");
         assertThat(detail.getNextDoc().getSlug()).isEqualTo("s-4");
         assertThat(detail.getToc()).hasSize(1);
+    }
+
+    @Test
+    void getNoteBySlugAndGetTaxonomiesReturnCategoriesAndTags() {
+        DocNode d1 = node(1L, 0L, "DOC", "PUBLIC", true, 0);
+        d1.setCategory(" 后端 ");
+        d1.setTags("Java,Spring");
+        DocNode d2 = node(2L, 0L, "DOC", "PRIVATE", false, 10);
+        d2.setCategory("效率工具");
+        d2.setTags("java,Obsidian");
+        DocNode d3 = node(3L, 0L, "DOC", "PUBLIC", true, 20);
+        d3.setCategory("  ");
+        d3.setTags("");
+
+        when(docNodeMapper.selectOne(any())).thenReturn(d1);
+        when(docNodeMapper.selectList(any())).thenReturn(List.of(d1, d2, d3));
+        when(docContentMapper.selectById(1L)).thenReturn(DocContent.builder()
+                .docId(1L).publishedContent("Body").publishedTocJson("[]").build());
+
+        NoteDetailVO detail = noteReaderService.getNoteBySlug("s-1", true);
+        assertThat(detail.getCategory()).isEqualTo("后端");
+        assertThat(detail.getTags()).containsExactly("Java", "Spring");
+
+        NoteTaxonomiesVO taxonomies = noteReaderService.getTaxonomies();
+        assertThat(taxonomies.getCategories()).containsExactly("后端", "效率工具");
+        assertThat(taxonomies.getTags()).containsExactly("Java", "Obsidian", "Spring");
     }
 
     private DocNode node(Long id, Long parentId, String type, String visibility, boolean published, int sortOrder) {

@@ -36,6 +36,10 @@ public class DocNode {
 
     private String visibility;
 
+    private String category;
+
+    private String tags;
+
     @TableField("sort_order")
     private Integer sortOrder;
 

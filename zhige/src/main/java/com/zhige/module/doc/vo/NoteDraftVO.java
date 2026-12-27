@@ -1,15 +1,18 @@
 package com.zhige.module.doc.vo;
 
+import cn.hutool.core.util.StrUtil;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.entity.DocContent;
 import com.zhige.module.doc.entity.DocNode;
+import com.zhige.module.doc.service.DocTaxonomyUtils;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @Builder
@@ -21,6 +24,8 @@ public class NoteDraftVO {
     private String slug;
     private String title;
     private String visibility;
+    private String category;
+    private List<String> tags;
     private String draftContent;
     private String publishedContent;
     @JsonProperty("isPublished")
@@ -39,6 +44,8 @@ public class NoteDraftVO {
                 .slug(node.getSlug())
                 .title(node.getTitle())
                 .visibility(visibility)
+                .category(StrUtil.trimToEmpty(node.getCategory()))
+                .tags(DocTaxonomyUtils.parseTags(node.getTags()))
                 .draftContent(content.getDraftContent() == null ? "" : content.getDraftContent())
                 .publishedContent(content.getPublishedContent())
                 .isPublished(Boolean.TRUE.equals(node.getIsPublished()))

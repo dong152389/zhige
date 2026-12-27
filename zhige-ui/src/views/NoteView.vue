@@ -6,7 +6,7 @@ import {
   useRoute,
   useRouter,
 } from 'vue-router'
-import { NButton, NInput, NModal, useDialog } from 'naive-ui'
+import { NButton, NInput, NModal, NSelect, useDialog } from 'naive-ui'
 import {
   ArrowLeft,
   Calendar,
@@ -17,8 +17,10 @@ import {
   Eye,
   FilePlus2,
   FileText,
+  Folder,
   Globe,
   History,
+  Layers,
   Loader2,
   Lock,
   PanelLeftClose,
@@ -27,12 +29,14 @@ import {
   Save,
   Send,
   SquarePen,
+  Tag,
 } from 'lucide-vue-next'
 import { ApiError } from '@/api/http'
 import {
   createNoteNode,
   getNoteBySlug,
   getNoteDraft,
+  getNoteTaxonomies,
   getNoteTree,
   publishNote,
   saveNoteDraft,
@@ -61,6 +65,13 @@ import {
   formatDateTime,
   formatWordCount,
 } from '@/utils/format'
+import {
+  MAX_NOTE_TAGS,
+  areTagListsEqual,
+  buildTaxonomyOptions,
+  normalizeCategory,
+  normalizeTags,
+} from '@/utils/taxonomy'
 
 type EditorViewMode = 'edit' | 'split' | 'preview'
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error'
@@ -91,12 +102,28 @@ const draftLoading = ref(false)
 const draftTitle = ref('')
 const draftContent = ref('')
 const draftVisibility = ref<NoteVisibility>('PUBLIC')
+const draftCategory = ref('')
+const draftTags = ref<string[]>([])
+const availableCategories = ref<string[]>([])
+const availableTags = ref<string[]>([])
 const draftVersionNo = ref(0)
 const draftIsPublished = ref(false)
 const draftUpdatedAt = ref<string | null>(null)
-const lastSavedSnapshot = ref({ title: '', content: '', visibility: 'PUBLIC' as NoteVisibility })
+const lastSavedSnapshot = ref({
+  title: '',
+  content: '',
+  visibility: 'PUBLIC' as NoteVisibility,
+  category: '',
+  tags: [] as string[],
+})
 const saveState = ref<SaveState>('saved')
 const saveErrorMsg = ref('')
+
+const categoryOptions = computed(() =>
+  buildTaxonomyOptions(availableCategories.value, draftCategory.value ? [draftCategory.value] : []),
+)
+const tagOptions = computed(() => buildTaxonomyOptions(availableTags.value, draftTags.value))
+const selectedCategory = computed<string | null>(() => draftCategory.value || null)
 
 const editorRef = ref<InstanceType<typeof MarkdownEditor> | null>(null)
 const previewRef = ref<InstanceType<typeof MarkdownPreview> | null>(null)
@@ -122,7 +149,9 @@ const isDirty = computed(
     isEditing.value &&
     (draftTitle.value !== lastSavedSnapshot.value.title ||
       draftContent.value !== lastSavedSnapshot.value.content ||
-      draftVisibility.value !== lastSavedSnapshot.value.visibility),
+      draftVisibility.value !== lastSavedSnapshot.value.visibility ||
+      normalizeCategory(draftCategory.value) !== lastSavedSnapshot.value.category ||
+      !areTagListsEqual(normalizeTags(draftTags.value), lastSavedSnapshot.value.tags)),
 )
 
 const saveStatusLabel = computed(() => {
@@ -231,6 +260,30 @@ async function handleIndexRoute(): Promise<void> {
   }
 }
 
+async function loadTaxonomies(): Promise<void> {
+  if (!authStore.isAuthenticated) return
+  try {
+    const data = await getNoteTaxonomies()
+    availableCategories.value = data.categories ?? []
+    availableTags.value = data.tags ?? []
+  } catch {
+    // 候选分类/标签加载失败不阻塞编辑，站长仍可手动输入
+  }
+}
+
+function handleDraftCategoryUpdate(value: string | null): void {
+  draftCategory.value = normalizeCategory(value)
+}
+
+function handleDraftTagsUpdate(raw: string[] | null): void {
+  const list = raw ?? []
+  const normalized = normalizeTags(list)
+  if (list.length > MAX_NOTE_TAGS && normalized.length === MAX_NOTE_TAGS) {
+    toastWarning(`每篇文章最多添加 ${MAX_NOTE_TAGS} 个标签`)
+  }
+  draftTags.value = normalized
+}
+
 async function enterEditMode(targetNote?: NoteDetail): Promise<void> {
   const doc = targetNote ?? note.value
   if (!doc || !authStore.isAuthenticated) return
@@ -238,6 +291,7 @@ async function enterEditMode(targetNote?: NoteDetail): Promise<void> {
   clearAutoSave()
   draftLoading.value = true
   isEditing.value = true
+  void loadTaxonomies()
   try {
     const draft = await getNoteDraft(doc.id)
     applyDraftState(draft)
@@ -253,9 +307,13 @@ async function enterEditMode(targetNote?: NoteDetail): Promise<void> {
 }
 
 function applyDraftState(draft: NoteDraft): void {
+  const normalizedCategory = normalizeCategory(draft.category)
+  const normalizedTags = normalizeTags(draft.tags)
   draftTitle.value = draft.title
   draftContent.value = draft.draftContent ?? ''
   draftVisibility.value = draft.visibility
+  draftCategory.value = normalizedCategory
+  draftTags.value = normalizedTags
   draftVersionNo.value = draft.currentVersionNo
   draftIsPublished.value = draft.isPublished
   draftUpdatedAt.value = draft.updatedAt
@@ -263,6 +321,8 @@ function applyDraftState(draft: NoteDraft): void {
     title: draft.title,
     content: draft.draftContent ?? '',
     visibility: draft.visibility,
+    category: normalizedCategory,
+    tags: [...normalizedTags],
   }
   saveState.value = 'saved'
   saveErrorMsg.value = ''
@@ -287,16 +347,22 @@ async function saveDraftNow(silent = false): Promise<boolean> {
   if (!doc || !isEditing.value) return true
   clearAutoSave()
 
+  const normalizedCategory = normalizeCategory(draftCategory.value)
+  const normalizedTags = normalizeTags(draftTags.value)
   const payload = {
     title: draftTitle.value.trim() || '未命名笔记',
     content: draftContent.value,
     visibility: draftVisibility.value,
+    category: normalizedCategory,
+    tags: normalizedTags,
   }
 
   if (
     payload.title === lastSavedSnapshot.value.title &&
     payload.content === lastSavedSnapshot.value.content &&
-    payload.visibility === lastSavedSnapshot.value.visibility
+    payload.visibility === lastSavedSnapshot.value.visibility &&
+    payload.category === lastSavedSnapshot.value.category &&
+    areTagListsEqual(payload.tags, lastSavedSnapshot.value.tags)
   ) {
     saveState.value = 'saved'
     return true
@@ -306,13 +372,19 @@ async function saveDraftNow(silent = false): Promise<boolean> {
   saveErrorMsg.value = ''
   try {
     const saved = await saveNoteDraft(doc.id, payload)
+    const savedCategory = normalizeCategory(saved.category)
+    const savedTags = normalizeTags(saved.tags)
     lastSavedSnapshot.value = {
       title: saved.title,
       content: saved.draftContent ?? '',
       visibility: saved.visibility,
+      category: savedCategory,
+      tags: [...savedTags],
     }
     draftTitle.value = saved.title
     draftVisibility.value = saved.visibility
+    draftCategory.value = savedCategory
+    draftTags.value = savedTags
     draftUpdatedAt.value = saved.updatedAt
     saveState.value = 'saved'
 
@@ -322,6 +394,8 @@ async function saveDraftNow(silent = false): Promise<boolean> {
         ...note.value,
         title: saved.title,
         visibility: saved.visibility,
+        category: savedCategory,
+        tags: [...savedTags],
         hasUnpublishedChanges: saved.hasUnpublishedChanges,
         wordCount: saved.wordCount,
         updatedAt: saved.updatedAt,
@@ -344,11 +418,15 @@ async function saveDraftNow(silent = false): Promise<boolean> {
   }
 }
 
-watch([draftTitle, draftContent, draftVisibility], () => {
-  if (isEditing.value && !draftLoading.value) {
-    scheduleAutoSave()
-  }
-})
+watch(
+  [draftTitle, draftContent, draftVisibility, draftCategory, draftTags],
+  () => {
+    if (isEditing.value && !draftLoading.value) {
+      scheduleAutoSave()
+    }
+  },
+  { deep: true },
+)
 
 async function exitEditMode(): Promise<void> {
   if (!isEditing.value) return
@@ -409,6 +487,8 @@ async function handleConfirmPublish(): Promise<void> {
     const result = await publishNote(doc.id, {
       ...(publishChangeLog.value.trim() ? { changeLog: publishChangeLog.value.trim() } : {}),
       visibility: draftVisibility.value,
+      category: normalizeCategory(draftCategory.value),
+      tags: normalizeTags(draftTags.value),
     })
 
     draftIsPublished.value = true
@@ -416,8 +496,12 @@ async function handleConfirmPublish(): Promise<void> {
     publishModalOpen.value = false
     toastSuccess(`已发布版本 v${result.versionNo}`)
 
-    // 刷新文章与目录树
-    await Promise.all([fetchTree(), loadNote(result.slug || currentSlug.value)])
+    // 刷新文章、目录树与分类/标签候选
+    await Promise.all([
+      fetchTree(),
+      loadNote(result.slug || currentSlug.value),
+      loadTaxonomies(),
+    ])
   } catch (error: unknown) {
     toastError(error instanceof ApiError ? error.message : '发布失败，请稍后重试')
   } finally {
@@ -463,20 +547,29 @@ async function handleNodeCreated(created: NoteTreeNode): Promise<void> {
 async function handleNodeUpdated(updated: NoteTreeNode): Promise<void> {
   await fetchTree()
   if (note.value && note.value.id === updated.id) {
+    const nextCategory = normalizeCategory(updated.category)
+    const nextTags = normalizeTags(updated.tags)
     note.value = {
       ...note.value,
       title: updated.title,
       visibility: updated.visibility,
       slug: updated.slug,
+      category: nextCategory,
+      tags: [...nextTags],
     }
     if (isEditing.value) {
       draftTitle.value = updated.title
       draftVisibility.value = updated.visibility
+      draftCategory.value = nextCategory
+      draftTags.value = [...nextTags]
       lastSavedSnapshot.value = {
         ...lastSavedSnapshot.value,
         title: updated.title,
         visibility: updated.visibility,
+        category: nextCategory,
+        tags: [...nextTags],
       }
+      void loadTaxonomies()
     }
     if (updated.slug && updated.slug !== currentSlug.value) {
       await router.replace({
@@ -775,6 +868,47 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
+      <!-- 分类与标签紧凑元信息栏 -->
+      <div v-if="!draftLoading" class="nv-editor-meta-bar">
+        <div class="nv-meta-field nv-meta-category">
+          <span class="nv-meta-label">
+            <Folder :size="12.5" class="text-ink-faint" />
+            分类
+          </span>
+          <NSelect
+            :value="selectedCategory"
+            :options="categoryOptions"
+            size="small"
+            filterable
+            tag
+            clearable
+            placeholder="选择或输入分类"
+            @update:value="handleDraftCategoryUpdate"
+          />
+        </div>
+
+        <div class="nv-meta-field nv-meta-tags">
+          <span class="nv-meta-label">
+            <Tag :size="12.5" class="text-ink-faint" />
+            标签
+          </span>
+          <NSelect
+            :value="draftTags"
+            :options="tagOptions"
+            size="small"
+            multiple
+            filterable
+            tag
+            :max-tag-count="6"
+            placeholder="输入回车添加标签（最多 10 个）"
+            @update:value="handleDraftTagsUpdate"
+          />
+          <span class="shrink-0 font-mono text-[10.5px] text-ink-faint">
+            {{ draftTags.length }}/{{ MAX_NOTE_TAGS }}
+          </span>
+        </div>
+      </div>
+
       <!-- 编辑主体区 -->
       <div v-if="draftLoading" class="flex flex-1 items-center justify-center bg-canvas">
         <Loader2 :size="22" class="animate-spin text-accent" />
@@ -974,6 +1108,30 @@ onBeforeUnmount(() => {
               有未发布的草稿
             </span>
           </div>
+
+          <!-- 分类与标签 -->
+          <div
+            v-if="note.category || (note.tags && note.tags.length > 0)"
+            class="mt-3.5 flex flex-wrap items-center gap-2"
+          >
+            <RouterLink
+              v-if="note.category"
+              :to="{ path: '/', query: { category: note.category } }"
+              class="nv-cat-pill"
+            >
+              <Layers :size="11.5" />
+              <span>{{ note.category }}</span>
+            </RouterLink>
+
+            <RouterLink
+              v-for="tag in note.tags"
+              :key="`note-tag-${tag}`"
+              :to="{ path: '/', query: { tag } }"
+              class="nv-tag-pill"
+            >
+              <span class="opacity-55">#</span>{{ tag }}
+            </RouterLink>
+          </div>
         </header>
 
         <!-- 单渲染管线正文 -->
@@ -1018,6 +1176,23 @@ onBeforeUnmount(() => {
           将当前草稿发布为新版本快照（保留最近 50 版历史），可见性设为
           <strong class="text-ink-primary">{{ draftVisibility === 'PRIVATE' ? '私密（仅站长）' : '公开' }}</strong>。
         </p>
+
+        <div
+          v-if="draftCategory || draftTags.length > 0"
+          class="flex flex-wrap items-center gap-1.5 rounded-control border border-line-subtle bg-subtle px-3 py-2 text-[12px]"
+        >
+          <span v-if="draftCategory" class="nv-cat-pill is-static">
+            <Layers :size="11" />
+            {{ draftCategory }}
+          </span>
+          <span
+            v-for="tag in draftTags"
+            :key="`pub-tag-${tag}`"
+            class="nv-tag-pill is-static"
+          >
+            <span class="opacity-55">#</span>{{ tag }}
+          </span>
+        </div>
 
         <div>
           <label class="mb-1.5 block text-[12.5px] font-medium text-ink-secondary">
@@ -1244,6 +1419,88 @@ onBeforeUnmount(() => {
   background-color: var(--zg-bg-elevated);
   color: var(--zg-accent-text);
   box-shadow: var(--zg-shadow-soft);
+}
+
+.nv-editor-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--zg-border-subtle);
+  background-color: var(--zg-bg-subtle);
+  flex-shrink: 0;
+}
+
+.nv-meta-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.nv-meta-category {
+  width: 100%;
+  max-width: 240px;
+}
+
+.nv-meta-tags {
+  flex: 1;
+  min-width: 220px;
+}
+
+.nv-meta-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--zg-text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.nv-cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--zg-accent-border);
+  background-color: var(--zg-accent-soft);
+  color: var(--zg-accent-text);
+  font-size: 11.5px;
+  font-weight: 560;
+  transition: background-color 130ms var(--zg-ease), border-color 130ms var(--zg-ease);
+}
+
+.nv-cat-pill:not(.is-static):hover {
+  background-color: var(--zg-accent-soft-hover);
+  border-color: var(--zg-accent);
+}
+
+.nv-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 23px;
+  padding: 0 8.5px;
+  border-radius: 999px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-subtle);
+  color: var(--zg-text-secondary);
+  font-size: 11.5px;
+  transition:
+    border-color 130ms var(--zg-ease),
+    background-color 130ms var(--zg-ease),
+    color 130ms var(--zg-ease);
+}
+
+.nv-tag-pill:not(.is-static):hover {
+  border-color: var(--zg-accent-border);
+  background-color: var(--zg-accent-soft);
+  color: var(--zg-accent-text);
 }
 
 .nv-editor-panes {

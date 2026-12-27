@@ -12,11 +12,11 @@ ON DUPLICATE KEY UPDATE
 
 -- 预置一个示例分组与欢迎笔记（若尚不存在）
 INSERT IGNORE INTO doc_node (
-    id, parent_id, node_type, slug, title, visibility, sort_order, depth,
+    id, parent_id, node_type, slug, title, visibility, category, tags, sort_order, depth,
     is_published, has_unpublished_changes, current_version_no, word_count, excerpt, last_published_at, deleted_ts
 ) VALUES
-(1001, 0, 'GROUP', 'getting-started', '开始使用', 'PUBLIC', 0, 1, 0, 0, 0, 0, '', NULL, 0),
-(1002, 1001, 'DOC', 'welcome', '欢迎来到知阁', 'PUBLIC', 0, 2, 1, 0, 1, 168,
+(1001, 0, 'GROUP', 'getting-started', '开始使用', 'PUBLIC', '', '', 0, 1, 0, 0, 0, 0, '', NULL, 0),
+(1002, 1001, 'DOC', 'welcome', '欢迎来到知阁', 'PUBLIC', '使用指南', '知阁,Markdown,效率工具,技术博客', 0, 2, 1, 0, 1, 168,
  '欢迎使用知阁个人笔记与博客系统。左侧是多级可拖拽目录树，中间是正文与原地编辑器，右侧是自动高亮的章节大纲。',
  NOW(3), 0);
 

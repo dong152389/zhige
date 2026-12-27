@@ -6,6 +6,8 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -22,4 +24,9 @@ public class UpdateDocNodeRequest {
     private String externalUrl;
 
     private String visibility;
+
+    @Size(max = 64, message = "文章分类不能超过 64 个字符")
+    private String category;
+
+    private List<String> tags;
 }

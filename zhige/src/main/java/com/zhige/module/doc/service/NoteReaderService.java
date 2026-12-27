@@ -13,6 +13,7 @@ import com.zhige.module.doc.mapper.DocNodeMapper;
 import com.zhige.module.doc.vo.DocBreadcrumbVO;
 import com.zhige.module.doc.vo.DocNavLinkVO;
 import com.zhige.module.doc.vo.NoteDetailVO;
+import com.zhige.module.doc.vo.NoteTaxonomiesVO;
 import com.zhige.module.doc.vo.NoteTreeNodeVO;
 import com.zhige.module.doc.vo.TocItemVO;
 import lombok.RequiredArgsConstructor;
@@ -26,9 +27,11 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 
 @Slf4j
 @Service
@@ -53,6 +56,41 @@ public class NoteReaderService {
             return buildVisibleTree(loadAllActiveNodes(), true);
         }
         return readerCacheService.getOrLoadPublicTree(() -> buildVisibleTree(loadAllActiveNodes(), false));
+    }
+
+    /**
+     * Cold/hot separated taxonomy query for editor autocomplete: reads ONLY doc_node.
+     */
+    public NoteTaxonomiesVO getTaxonomies() {
+        List<DocNode> docs = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
+                .select(DocNode::getCategory, DocNode::getTags)
+                .eq(DocNode::getDeletedTs, 0L)
+                .eq(DocNode::getNodeType, DocConstants.NODE_TYPE_DOC)
+                .orderByAsc(DocNode::getId));
+        if (CollUtil.isEmpty(docs)) {
+            return NoteTaxonomiesVO.builder()
+                    .categories(List.of())
+                    .tags(List.of())
+                    .build();
+        }
+        Comparator<String> nameOrder = String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder());
+        Set<String> categories = new TreeSet<>(nameOrder);
+        Map<String, String> tagsByLower = new HashMap<>();
+        for (DocNode doc : docs) {
+            String category = StrUtil.trimToEmpty(doc.getCategory());
+            if (!category.isEmpty()) {
+                categories.add(category);
+            }
+            for (String tag : DocTaxonomyUtils.parseTags(doc.getTags())) {
+                tagsByLower.putIfAbsent(tag.toLowerCase(Locale.ROOT), tag);
+            }
+        }
+        List<String> sortedTags = new ArrayList<>(tagsByLower.values());
+        sortedTags.sort(nameOrder);
+        return NoteTaxonomiesVO.builder()
+                .categories(new ArrayList<>(categories))
+                .tags(sortedTags)
+                .build();
     }
 
     public NoteDetailVO getNoteBySlug(String slug, boolean authenticated) {
@@ -123,6 +161,8 @@ public class NoteReaderService {
                 .content(resolvedContent.content())
                 .toc(resolvedContent.toc())
                 .visibility(visibility)
+                .category(StrUtil.trimToEmpty(node.getCategory()))
+                .tags(DocTaxonomyUtils.parseTags(node.getTags()))
                 .isPublished(published)
                 .hasUnpublishedChanges(Boolean.TRUE.equals(node.getHasUnpublishedChanges()))
                 .currentVersionNo(node.getCurrentVersionNo() == null ? 0 : node.getCurrentVersionNo())

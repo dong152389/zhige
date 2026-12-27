@@ -78,16 +78,26 @@ class NoteTreeServiceTest {
             return 1;
         }).when(docNodeMapper).insert(any(DocNode.class));
 
-        CreateDocNodeRequest req = new CreateDocNodeRequest("0", "DOC", "架构设计", "arch-design", null, "PRIVATE");
+        CreateDocNodeRequest req = new CreateDocNodeRequest(
+                "0", "DOC", "架构设计", "arch-design", null, "PRIVATE",
+                "  后端架构  ", List.of("Spring", "java,", "JAVA", "效率工具")
+        );
         NoteTreeNodeVO vo = noteTreeService.createNode(req);
 
         assertThat(vo.getId()).isEqualTo("101");
         assertThat(vo.getDepth()).isEqualTo(1);
         assertThat(vo.getSlug()).isEqualTo("arch-design");
         assertThat(vo.getVisibility()).isEqualTo("PRIVATE");
+        assertThat(vo.getCategory()).isEqualTo("后端架构");
+        assertThat(vo.getTags()).containsExactly("Spring", "java", "效率工具");
         assertThat(vo.isPublished()).isFalse();
         assertThat(vo.isHasUnpublishedChanges()).isTrue();
         assertThat(vo.isReadable()).isTrue();
+
+        ArgumentCaptor<DocNode> nodeCaptor = ArgumentCaptor.forClass(DocNode.class);
+        verify(docNodeMapper).insert(nodeCaptor.capture());
+        assertThat(nodeCaptor.getValue().getCategory()).isEqualTo("后端架构");
+        assertThat(nodeCaptor.getValue().getTags()).isEqualTo("Spring,java,效率工具");
 
         ArgumentCaptor<DocContent> contentCaptor = ArgumentCaptor.forClass(DocContent.class);
         verify(docContentMapper).insert(contentCaptor.capture());
@@ -97,13 +107,37 @@ class NoteTreeServiceTest {
     }
 
     @Test
+    void createGroupNodeForcesEmptyCategoryAndTags() {
+        when(docNodeMapper.selectCount(any())).thenReturn(0L);
+        when(docNodeMapper.selectList(any())).thenReturn(List.of());
+        doAnswer(inv -> {
+            DocNode n = inv.getArgument(0);
+            n.setId(102L);
+            return 1;
+        }).when(docNodeMapper).insert(any(DocNode.class));
+
+        CreateDocNodeRequest req = new CreateDocNodeRequest(
+                "0", "GROUP", "专栏", "column", null, "PUBLIC",
+                "不应保存", List.of("忽略")
+        );
+        NoteTreeNodeVO vo = noteTreeService.createNode(req);
+
+        assertThat(vo.getCategory()).isEmpty();
+        assertThat(vo.getTags()).isEmpty();
+        ArgumentCaptor<DocNode> nodeCaptor = ArgumentCaptor.forClass(DocNode.class);
+        verify(docNodeMapper).insert(nodeCaptor.capture());
+        assertThat(nodeCaptor.getValue().getCategory()).isEmpty();
+        assertThat(nodeCaptor.getValue().getTags()).isEmpty();
+    }
+
+    @Test
     void createNodeRejectsLinkAsParentAndDepthOverflow() {
         DocNode link = DocNode.builder()
                 .id(10L).parentId(0L).nodeType(DocConstants.NODE_TYPE_LINK).depth(1).deletedTs(0L).build();
         when(docNodeMapper.selectOne(any())).thenReturn(link);
 
         assertThatThrownBy(() -> noteTreeService.createNode(
-                new CreateDocNodeRequest("10", "DOC", "Child", "child-1", null, "PUBLIC")))
+                new CreateDocNodeRequest("10", "DOC", "Child", "child-1", null, "PUBLIC", null, null)))
                 .isInstanceOf(BizException.class)
                 .hasMessageContaining("外链")
                 .extracting(ex -> ((BizException) ex).getErrorCode())
@@ -114,7 +148,7 @@ class NoteTreeServiceTest {
         when(docNodeMapper.selectOne(any())).thenReturn(depth4);
 
         assertThatThrownBy(() -> noteTreeService.createNode(
-                new CreateDocNodeRequest("20", "DOC", "Too Deep", "too-deep", null, "PUBLIC")))
+                new CreateDocNodeRequest("20", "DOC", "Too Deep", "too-deep", null, "PUBLIC", null, null)))
                 .isInstanceOf(BizException.class)
                 .hasMessageContaining("4 级")
                 .extracting(ex -> ((BizException) ex).getErrorCode())
@@ -169,18 +203,50 @@ class NoteTreeServiceTest {
         DocNode existing = DocNode.builder()
                 .id(30L).parentId(0L).nodeType(DocConstants.NODE_TYPE_DOC)
                 .slug("old-slug").title("Old").visibility("PUBLIC")
+                .category("旧分类").tags("old")
                 .isPublished(true).deletedTs(0L).build();
         when(docNodeMapper.selectOne(any())).thenReturn(existing);
         when(docNodeMapper.selectCount(any())).thenReturn(0L);
 
         NoteTreeNodeVO updated = noteTreeService.updateNode(
-                30L, new UpdateDocNodeRequest("New Title", "new-slug", null, "PRIVATE"));
+                30L, new UpdateDocNodeRequest(
+                        "New Title", "new-slug", null, "PRIVATE",
+                        "  新分类 ", List.of("Java", "java", "Redis，")
+                ));
 
         assertThat(updated.getTitle()).isEqualTo("New Title");
         assertThat(updated.getSlug()).isEqualTo("new-slug");
         assertThat(updated.getVisibility()).isEqualTo("PRIVATE");
+        assertThat(updated.getCategory()).isEqualTo("新分类");
+        assertThat(updated.getTags()).containsExactly("Java", "Redis");
+
+        ArgumentCaptor<DocNode> patchCaptor = ArgumentCaptor.forClass(DocNode.class);
+        verify(docNodeMapper).updateById(patchCaptor.capture());
+        assertThat(patchCaptor.getValue().getCategory()).isEqualTo("新分类");
+        assertThat(patchCaptor.getValue().getTags()).isEqualTo("Java,Redis");
+
         verify(eventPublisher).publishEvent(any(TreeChangedEvent.class));
         verify(eventPublisher).publishEvent(new NotePublishedEvent(30L));
+    }
+
+    @Test
+    void updateNodePreservesTaxonomyWhenNullAndClearsWhenEmpty() {
+        DocNode existing = DocNode.builder()
+                .id(31L).parentId(0L).nodeType(DocConstants.NODE_TYPE_DOC)
+                .slug("keep-slug").title("Keep").visibility("PUBLIC")
+                .category("后端").tags("Java,Go")
+                .isPublished(false).deletedTs(0L).build();
+        when(docNodeMapper.selectOne(any())).thenReturn(existing);
+
+        NoteTreeNodeVO preserved = noteTreeService.updateNode(
+                31L, new UpdateDocNodeRequest("Keep 2", null, null, null, null, null));
+        assertThat(preserved.getCategory()).isEqualTo("后端");
+        assertThat(preserved.getTags()).containsExactly("Java", "Go");
+
+        NoteTreeNodeVO cleared = noteTreeService.updateNode(
+                31L, new UpdateDocNodeRequest("Keep 3", null, null, null, "  ", List.of()));
+        assertThat(cleared.getCategory()).isEmpty();
+        assertThat(cleared.getTags()).isEmpty();
     }
 
     @Test

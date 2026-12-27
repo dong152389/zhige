@@ -58,6 +58,43 @@ public class NoteEditService {
         DocContent content = getOrCreateContent(node);
 
         String draftContent = request.getContent() == null ? "" : request.getContent();
+
+        String newTitle = null;
+        if (StrUtil.isNotBlank(request.getTitle())) {
+            String trimmedTitle = request.getTitle().trim();
+            if (trimmedTitle.length() > 128) {
+                throw new BizException(ErrorCode.BAD_REQUEST, "文档标题不能超过 128 个字符");
+            }
+            newTitle = trimmedTitle;
+        }
+
+        boolean visibilityChanged = false;
+        String newVisibility = null;
+        if (StrUtil.isNotBlank(request.getVisibility())) {
+            String currentVisibility = NoteReaderService.effectiveVisibility(node);
+            newVisibility = NoteTreeService.normalizeVisibility(request.getVisibility(), currentVisibility);
+            visibilityChanged = !newVisibility.equals(currentVisibility);
+        }
+
+        boolean taxonomyChanged = false;
+        String newCategory = null;
+        if (request.getCategory() != null) {
+            String currentCategory = StrUtil.trimToEmpty(node.getCategory());
+            newCategory = DocTaxonomyUtils.normalizeCategory(request.getCategory());
+            if (!newCategory.equals(currentCategory)) {
+                taxonomyChanged = true;
+            }
+        }
+
+        String newTags = null;
+        if (request.getTags() != null) {
+            String currentTags = StrUtil.nullToEmpty(node.getTags());
+            newTags = DocTaxonomyUtils.serializeTags(request.getTags());
+            if (!newTags.equals(currentTags)) {
+                taxonomyChanged = true;
+            }
+        }
+
         docContentMapper.update(null, new LambdaUpdateWrapper<DocContent>()
                 .eq(DocContent::getDocId, docId)
                 .set(DocContent::getDraftContent, draftContent));
@@ -67,31 +104,31 @@ public class NoteEditService {
                 .eq(DocNode::getId, docId)
                 .set(DocNode::getHasUnpublishedChanges, true);
 
-        if (StrUtil.isNotBlank(request.getTitle())) {
-            String trimmedTitle = request.getTitle().trim();
-            if (trimmedTitle.length() > 128) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "文档标题不能超过 128 个字符");
-            }
-            nodeUpdate.set(DocNode::getTitle, trimmedTitle);
-            node.setTitle(trimmedTitle);
+        if (newTitle != null) {
+            nodeUpdate.set(DocNode::getTitle, newTitle);
+            node.setTitle(newTitle);
         }
 
-        boolean visibilityChanged = false;
-        if (StrUtil.isNotBlank(request.getVisibility())) {
-            String currentVisibility = NoteReaderService.effectiveVisibility(node);
-            String newVisibility = NoteTreeService.normalizeVisibility(request.getVisibility(), currentVisibility);
-            if (!newVisibility.equals(currentVisibility)) {
-                nodeUpdate.set(DocNode::getVisibility, newVisibility);
-                node.setVisibility(newVisibility);
-                visibilityChanged = true;
-            }
+        if (newVisibility != null && visibilityChanged) {
+            nodeUpdate.set(DocNode::getVisibility, newVisibility);
+            node.setVisibility(newVisibility);
+        }
+
+        if (newCategory != null) {
+            nodeUpdate.set(DocNode::getCategory, newCategory);
+            node.setCategory(newCategory);
+        }
+
+        if (newTags != null) {
+            nodeUpdate.set(DocNode::getTags, newTags);
+            node.setTags(newTags);
         }
 
         docNodeMapper.update(null, nodeUpdate);
         node.setHasUnpublishedChanges(true);
 
-        if (visibilityChanged) {
-            boolean isPublished = Boolean.TRUE.equals(node.getIsPublished());
+        boolean isPublished = Boolean.TRUE.equals(node.getIsPublished());
+        if (visibilityChanged || (isPublished && taxonomyChanged)) {
             afterCommitExecutor.execute(() -> {
                 eventPublisher.publishEvent(new TreeChangedEvent());
                 if (isPublished) {
@@ -118,6 +155,16 @@ public class NoteEditService {
             visibility = NoteTreeService.normalizeVisibility(request.getVisibility(), visibility);
         }
 
+        String newCategory = null;
+        if (request != null && request.getCategory() != null) {
+            newCategory = DocTaxonomyUtils.normalizeCategory(request.getCategory());
+        }
+
+        String newTags = null;
+        if (request != null && request.getTags() != null) {
+            newTags = DocTaxonomyUtils.serializeTags(request.getTags());
+        }
+
         String draftContent = content.getDraftContent() == null ? "" : content.getDraftContent();
         List<TocItemVO> toc = MarkdownTocExtractor.extractToc(draftContent);
         String tocJson = JSON_MAPPER.writeValueAsString(toc);
@@ -135,7 +182,7 @@ public class NoteEditService {
                 .set(DocContent::getPublishedContent, draftContent)
                 .set(DocContent::getPublishedTocJson, tocJson));
 
-        docNodeMapper.update(null, new LambdaUpdateWrapper<DocNode>()
+        LambdaUpdateWrapper<DocNode> publishUpdate = new LambdaUpdateWrapper<DocNode>()
                 .eq(DocNode::getId, docId)
                 .set(DocNode::getVisibility, visibility)
                 .set(DocNode::getCurrentVersionNo, newVersionNo)
@@ -143,7 +190,16 @@ public class NoteEditService {
                 .set(DocNode::getHasUnpublishedChanges, false)
                 .set(DocNode::getWordCount, wordCount)
                 .set(DocNode::getExcerpt, excerpt)
-                .set(DocNode::getLastPublishedAt, now));
+                .set(DocNode::getLastPublishedAt, now);
+        if (newCategory != null) {
+            publishUpdate.set(DocNode::getCategory, newCategory);
+            node.setCategory(newCategory);
+        }
+        if (newTags != null) {
+            publishUpdate.set(DocNode::getTags, newTags);
+            node.setTags(newTags);
+        }
+        docNodeMapper.update(null, publishUpdate);
 
         DocVersion snapshot = DocVersion.builder()
                 .docId(docId)

@@ -79,14 +79,56 @@ class NoteEditServiceTest {
         when(docNodeMapper.selectById(10L)).thenReturn(node);
         when(docContentMapper.selectById(10L)).thenReturn(content);
 
-        NoteDraftVO vo = noteEditService.saveDraft(10L, new SaveDraftRequest("新标题", "new draft", "PRIVATE"));
+        NoteDraftVO vo = noteEditService.saveDraft(
+                10L,
+                new SaveDraftRequest("新标题", "new draft", "PRIVATE", "  技术随笔 ", List.of("Vue", "vue", "Vite,"))
+        );
 
         assertThat(vo.getTitle()).isEqualTo("新标题");
         assertThat(vo.getVisibility()).isEqualTo("PRIVATE");
+        assertThat(vo.getCategory()).isEqualTo("技术随笔");
+        assertThat(vo.getTags()).containsExactly("Vue", "Vite");
         assertThat(vo.getDraftContent()).isEqualTo("new draft");
         assertThat(vo.isHasUnpublishedChanges()).isTrue();
         verify(eventPublisher).publishEvent(any(TreeChangedEvent.class));
         verify(eventPublisher).publishEvent(new NotePublishedEvent(10L));
+    }
+
+    @Test
+    void saveDraftOnPublishedDocEvictsCacheWhenTaxonomyChangesAndSkipsWhenUnchanged() {
+        DocNode node = activeDoc(11L, "PUBLIC", true, 1);
+        node.setCategory("后端");
+        node.setTags("Java");
+        DocContent content = DocContent.builder().docId(11L).draftContent("body").publishedContent("body").build();
+        when(docNodeMapper.selectById(11L)).thenReturn(node);
+        when(docContentMapper.selectById(11L)).thenReturn(content);
+
+        // No change to category/tags/visibility => no cache eviction events
+        noteEditService.saveDraft(11L, new SaveDraftRequest("Doc 11", "body 2", null, "后端", List.of("Java")));
+        verify(eventPublisher, never()).publishEvent(any());
+
+        // Tag changed on published doc => evicts public cache
+        NoteDraftVO updated = noteEditService.saveDraft(
+                11L, new SaveDraftRequest("Doc 11", "body 3", null, "后端", List.of("Java", "Spring"))
+        );
+        assertThat(updated.getTags()).containsExactly("Java", "Spring");
+        verify(eventPublisher).publishEvent(any(TreeChangedEvent.class));
+        verify(eventPublisher).publishEvent(new NotePublishedEvent(11L));
+    }
+
+    @Test
+    void saveDraftOnUnpublishedDocUpdatesTaxonomyWithoutEmittingCacheEvents() {
+        DocNode draft = activeDoc(12L, "PUBLIC", false, 0);
+        DocContent content = DocContent.builder().docId(12L).draftContent("old").build();
+        when(docNodeMapper.selectById(12L)).thenReturn(draft);
+        when(docContentMapper.selectById(12L)).thenReturn(content);
+
+        NoteDraftVO vo = noteEditService.saveDraft(
+                12L, new SaveDraftRequest("Draft", "new", null, "草稿分类", List.of("TagA"))
+        );
+        assertThat(vo.getCategory()).isEqualTo("草稿分类");
+        assertThat(vo.getTags()).containsExactly("TagA");
+        verify(eventPublisher, never()).publishEvent(any());
     }
 
     @Test
@@ -103,7 +145,11 @@ class NoteEditServiceTest {
         }
         when(docVersionMapper.selectList(any())).thenReturn(existing52);
 
-        NotePublishVO vo = noteEditService.publish(1L, 20L, new PublishDocRequest("v51 release", "PRIVATE"));
+        NotePublishVO vo = noteEditService.publish(
+                1L,
+                20L,
+                new PublishDocRequest("v51 release", "PRIVATE", "  架构  ", List.of("Spring Boot", "spring boot", "MySQL"))
+        );
 
         assertThat(vo.getId()).isEqualTo("20");
         assertThat(vo.getSlug()).isEqualTo("doc-20");
@@ -111,6 +157,8 @@ class NoteEditServiceTest {
         assertThat(vo.getWordCount()).isPositive();
         assertThat(vo.getExcerpt()).isNotBlank().hasSizeLessThanOrEqualTo(DocConstants.MAX_EXCERPT_LENGTH);
         assertThat(vo.getPublishedToc()).isNotEmpty();
+        assertThat(node.getCategory()).isEqualTo("架构");
+        assertThat(node.getTags()).isEqualTo("Spring Boot,MySQL");
 
         ArgumentCaptor<DocVersion> versionCaptor = ArgumentCaptor.forClass(DocVersion.class);
         verify(docVersionMapper).insert(versionCaptor.capture());

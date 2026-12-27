@@ -5,6 +5,7 @@ import type {
   NoteDetail,
   NoteDraft,
   NotePublishResult,
+  NoteTaxonomies,
   NoteTreeNode,
   NoteVersionDetail,
   NoteVersionSummary,
@@ -19,6 +20,11 @@ export async function getNoteTree(): Promise<NoteTreeNode[]> {
   return http.get<NoteTreeNode[]>('/notes/tree', {
     skipAuthRefresh: !getAccessToken(),
   })
+}
+
+/** 获取全站已有文章分类与标签候选（GET /api/notes/taxonomies） */
+export async function getNoteTaxonomies(): Promise<NoteTaxonomies> {
+  return http.get<NoteTaxonomies>('/notes/taxonomies')
 }
 
 /** 按 slug 获取文章阅读详情（GET /api/notes/by-slug/{slug}） */

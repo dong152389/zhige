@@ -1,6 +1,6 @@
 package com.zhige.security;
 
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -89,7 +89,7 @@ class RateLimitServiceTest {
     }
 
     /**
-     * 验证当 {@link RRateLimiter#tryAcquire(long)} 返回 {@code false} 时抛出 {@link ErrorCode#TOO_MANY_REQUESTS}。
+     * 验证当 {@link RRateLimiter#tryAcquire(long)} 返回 {@code false} 时抛出 {@link ErrorCodeConstants#TOO_MANY_REQUESTS}。
      */
     @Test
     void checkAndConsumeThrowsTooManyRequestsWhenAcquireRejected() {
@@ -100,7 +100,7 @@ class RateLimitServiceTest {
         assertThatThrownBy(() -> rateLimitService.checkAndConsume("auth:login:account:admin", 10, 60))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.TOO_MANY_REQUESTS);
+                .isEqualTo(ErrorCodeConstants.TOO_MANY_REQUESTS);
 
         verify(redissonClient).getRateLimiter(expectedKey);
         verify(rateLimiter).trySetRate(RateType.OVERALL, 10, Duration.ofSeconds(60), Duration.ofSeconds(120));

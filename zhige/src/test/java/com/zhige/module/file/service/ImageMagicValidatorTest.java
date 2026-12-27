@@ -1,6 +1,7 @@
 package com.zhige.module.file.service;
 
 import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import org.junit.jupiter.api.Test;
 
@@ -33,19 +34,24 @@ class ImageMagicValidatorTest {
 
     @Test
     void rejectsSvgHtmlSpoofedAndEmptyPayloads() {
-        assertRejected("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".getBytes(StandardCharsets.UTF_8));
-        assertRejected("<?xml version=\"1.0\"?><svg></svg>".getBytes(StandardCharsets.UTF_8));
-        assertRejected("<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8));
-        assertRejected("not actually a png".getBytes(StandardCharsets.UTF_8));
-        assertRejected("RIFF1234AVI ".getBytes(StandardCharsets.US_ASCII));
-        assertRejected(new byte[0]);
-        assertRejected(null);
+        assertRejected("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".getBytes(StandardCharsets.UTF_8),
+                ErrorCodeConstants.IMAGE_FORMAT_UNSUPPORTED);
+        assertRejected("<?xml version=\"1.0\"?><svg></svg>".getBytes(StandardCharsets.UTF_8),
+                ErrorCodeConstants.IMAGE_FORMAT_UNSUPPORTED);
+        assertRejected("<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8),
+                ErrorCodeConstants.IMAGE_FORMAT_UNSUPPORTED);
+        assertRejected("not actually a png".getBytes(StandardCharsets.UTF_8),
+                ErrorCodeConstants.IMAGE_FORMAT_UNSUPPORTED);
+        assertRejected("RIFF1234AVI ".getBytes(StandardCharsets.US_ASCII),
+                ErrorCodeConstants.IMAGE_FORMAT_UNSUPPORTED);
+        assertRejected(new byte[0], ErrorCodeConstants.IMAGE_CONTENT_EMPTY);
+        assertRejected(null, ErrorCodeConstants.IMAGE_CONTENT_EMPTY);
     }
 
-    private void assertRejected(byte[] bytes) {
+    private void assertRejected(byte[] bytes, ErrorCode expectedErrorCode) {
         assertThatThrownBy(() -> ImageMagicValidator.detect(bytes))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(expectedErrorCode);
     }
 }

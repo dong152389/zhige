@@ -1,6 +1,6 @@
 package com.zhige.security;
 
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.config.ZhigeProperties;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +50,7 @@ class JwtTokenServiceTest {
         assertThatThrownBy(() -> jwtTokenService.parseAccessToken(tampered))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.UNAUTHORIZED);
+                .isEqualTo(ErrorCodeConstants.UNAUTHORIZED);
     }
 
     @Test
@@ -64,7 +64,7 @@ class JwtTokenServiceTest {
         assertThatThrownBy(() -> jwtTokenService.parseAccessToken(foreignToken))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.UNAUTHORIZED);
+                .isEqualTo(ErrorCodeConstants.UNAUTHORIZED);
     }
 
     @Test
@@ -76,7 +76,7 @@ class JwtTokenServiceTest {
         assertThatThrownBy(() -> jwtTokenService.parseAccessToken(expiredToken))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.UNAUTHORIZED);
+                .isEqualTo(ErrorCodeConstants.UNAUTHORIZED);
     }
 
     @Test
@@ -99,7 +99,7 @@ class JwtTokenServiceTest {
         assertThatThrownBy(() -> jwtTokenService.parseBookAccessToken(expiredToken))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BOOK_PASSWORD_REQUIRED);
+                .isEqualTo(ErrorCodeConstants.BOOK_PASSWORD_REQUIRED);
     }
 
     @Test
@@ -110,11 +110,11 @@ class JwtTokenServiceTest {
         assertThatThrownBy(() -> jwtTokenService.parseBookAccessToken(userToken))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BOOK_PASSWORD_REQUIRED);
+                .isEqualTo(ErrorCodeConstants.BOOK_PASSWORD_REQUIRED);
 
         assertThatThrownBy(() -> jwtTokenService.parseAccessToken(bookToken))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.UNAUTHORIZED);
+                .isEqualTo(ErrorCodeConstants.UNAUTHORIZED);
     }
 }

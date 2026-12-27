@@ -2,7 +2,7 @@ package com.zhige.module.doc.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.dto.CreateDocNodeRequest;
@@ -141,7 +141,7 @@ class NoteTreeServiceTest {
                 .isInstanceOf(BizException.class)
                 .hasMessageContaining("外链")
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.LINK_NODE_CANNOT_BE_PARENT);
 
         DocNode depth4 = DocNode.builder()
                 .id(20L).parentId(19L).nodeType(DocConstants.NODE_TYPE_GROUP).depth(4).deletedTs(0L).build();
@@ -152,7 +152,7 @@ class NoteTreeServiceTest {
                 .isInstanceOf(BizException.class)
                 .hasMessageContaining("4 级")
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.DOC_DEPTH_EXCEEDED);
     }
 
     @Test
@@ -194,7 +194,7 @@ class NoteTreeServiceTest {
         assertThatThrownBy(() -> noteTreeService.importMarkdown(txt, "0", null))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.MARKDOWN_FILE_TYPE_UNSUPPORTED);
         verify(docNodeMapper, never()).insert(any(DocNode.class));
     }
 

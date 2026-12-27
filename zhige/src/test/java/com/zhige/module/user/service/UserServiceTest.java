@@ -1,7 +1,7 @@
 package com.zhige.module.user.service;
 
 import cn.hutool.crypto.digest.BCrypt;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.user.dto.ChangePasswordRequest;
 import com.zhige.module.user.dto.UpdateProfileRequest;
@@ -59,7 +59,7 @@ class UserServiceTest {
         assertThatThrownBy(() -> userService.changePassword(10L, new ChangePasswordRequest("wrong", "newPass456")))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.USER_OLD_PASSWORD_INCORRECT);
         verify(sysUserMapper, never()).updateById(any(SysUser.class));
         verify(refreshTokenService, never()).revokeAllForUser(any());
     }
@@ -72,7 +72,7 @@ class UserServiceTest {
         assertThatThrownBy(() -> userService.updateProfile(10L, new UpdateProfileRequest("new", "bio", "javascript:alert(1)")))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.USER_AVATAR_URL_INVALID);
     }
 
     @Test

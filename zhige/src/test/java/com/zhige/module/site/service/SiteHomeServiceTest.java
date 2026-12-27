@@ -1,6 +1,6 @@
 package com.zhige.module.site.service;
 
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.api.PageVO;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.doc.entity.DocNode;
@@ -493,7 +493,7 @@ class SiteHomeServiceTest {
         )))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.SITE_NAV_LINK_URL_INVALID);
 
         // Reject > 6 links
         List<SiteNavLinkVO> sevenLinks = new ArrayList<>();
@@ -505,7 +505,7 @@ class SiteHomeServiceTest {
         )))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.SITE_NAV_LINKS_TOO_MANY);
 
         // Reject blank title, title > 24 chars, relative URL, empty host https://
         assertThatThrownBy(() -> siteConfigService.updateSiteSettings(new UpdateSiteSettingsRequest(

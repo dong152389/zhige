@@ -3,7 +3,7 @@ package com.zhige.module.progress.service;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.entity.DocNode;
@@ -63,19 +63,19 @@ public class ReadProgressService {
     @Transactional(rollbackFor = Exception.class)
     public ReadProgressItemVO upsertProgress(Long userId, Long docId, UpsertReadProgressRequest req) {
         if (userId == null) {
-            throw new BizException(ErrorCode.UNAUTHORIZED);
+            throw new BizException(ErrorCodeConstants.UNAUTHORIZED);
         }
         if (docId == null) {
-            throw new BizException(ErrorCode.NOT_FOUND, "文档不存在");
+            throw new BizException(ErrorCodeConstants.DOC_NOT_FOUND);
         }
         if (req == null || req.getProgressPercent() == null
                 || req.getProgressPercent() < 0 || req.getProgressPercent() > 100) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "阅读进度需在 0 到 100 之间");
+            throw new BizException(ErrorCodeConstants.READ_PROGRESS_PERCENT_INVALID);
         }
 
         String trimmedHeading = req.getLastHeadingId() == null ? "" : req.getLastHeadingId().trim();
         if (trimmedHeading.length() > 128) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "章节锚点 ID 不能超过 128 个字符");
+            throw new BizException(ErrorCodeConstants.READ_PROGRESS_HEADING_ID_TOO_LONG);
         }
 
         DocNode docNode = docNodeMapper.selectOne(new LambdaQueryWrapper<DocNode>()
@@ -83,7 +83,7 @@ public class ReadProgressService {
                 .eq(DocNode::getDeletedTs, 0L)
                 .last("LIMIT 1"));
         if (docNode == null || !DocConstants.NODE_TYPE_DOC.equals(docNode.getNodeType())) {
-            throw new BizException(ErrorCode.NOT_FOUND, "文档不存在");
+            throw new BizException(ErrorCodeConstants.DOC_NOT_FOUND);
         }
 
         UserReadProgress existing = userReadProgressMapper.selectOne(new LambdaQueryWrapper<UserReadProgress>()
@@ -137,7 +137,7 @@ public class ReadProgressService {
      */
     public ReadProgressSummaryVO getSummary(Long userId) {
         if (userId == null) {
-            throw new BizException(ErrorCode.UNAUTHORIZED);
+            throw new BizException(ErrorCodeConstants.UNAUTHORIZED);
         }
 
         List<DocNode> activeNodes = loadAllActiveNodes();

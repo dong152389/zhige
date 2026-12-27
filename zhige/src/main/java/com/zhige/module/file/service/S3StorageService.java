@@ -1,7 +1,7 @@
 package com.zhige.module.file.service;
 
 import cn.hutool.core.util.StrUtil;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.config.ZhigeProperties;
 import lombok.extern.slf4j.Slf4j;
@@ -131,7 +131,7 @@ public class S3StorageService implements StorageService, DisposableBean {
             return getPublicUrl(safeKey);
         } catch (RuntimeException ex) {
             log.error("上传对象至 S3 失败：bucket={}, key={}", bucket, safeKey, ex);
-            throw new BizException(ErrorCode.INTERNAL_ERROR, "文件上传至对象存储失败");
+            throw new BizException(ErrorCodeConstants.STORAGE_S3_UPLOAD_FAILED);
         }
     }
 

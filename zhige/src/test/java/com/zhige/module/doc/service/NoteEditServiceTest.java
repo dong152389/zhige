@@ -2,7 +2,7 @@ package com.zhige.module.doc.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.dto.PublishDocRequest;
@@ -217,7 +217,7 @@ class NoteEditServiceTest {
         assertThatThrownBy(() -> noteEditService.getDraft(40L))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.DOC_EDIT_ONLY_DOC_NODE);
     }
 
     private DocNode activeDoc(Long id, String visibility, boolean published, int versionNo) {

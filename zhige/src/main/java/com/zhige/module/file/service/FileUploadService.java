@@ -3,7 +3,7 @@ package com.zhige.module.file.service;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.digest.DigestUtil;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.site.service.SiteConfigService;
 import com.zhige.module.file.entity.SysFile;
@@ -43,26 +43,26 @@ public class FileUploadService {
      */
     public FileUploadVO uploadImage(Long userId, MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "上传图片不能为空");
+            throw new BizException(ErrorCodeConstants.IMAGE_UPLOAD_REQUIRED);
         }
 
         int maxImageMb = siteConfigService.getMaxImageMb();
         long maxBytes = maxImageMb * 1024L * 1024L;
         if (file.getSize() > maxBytes) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "图片大小不能超过 " + maxImageMb + "MB");
+            throw new BizException(ErrorCodeConstants.imageSizeExceeded(maxImageMb));
         }
 
         byte[] bytes;
         try {
             bytes = file.getBytes();
         } catch (IOException ex) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "读取上传文件失败");
+            throw new BizException(ErrorCodeConstants.FILE_READ_FAILED);
         }
         if (bytes.length == 0) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "上传图片不能为空");
+            throw new BizException(ErrorCodeConstants.IMAGE_UPLOAD_REQUIRED);
         }
         if (bytes.length > maxBytes) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "图片大小不能超过 " + maxImageMb + "MB");
+            throw new BizException(ErrorCodeConstants.imageSizeExceeded(maxImageMb));
         }
 
         ImageMagicValidator.DetectedImage detected = ImageMagicValidator.detect(bytes);

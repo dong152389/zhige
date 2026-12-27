@@ -37,54 +37,29 @@ public class Result<T> {
      * @return 成功响应对象
      */
     public static <T> Result<T> ok(T data) {
-        return new Result<>(ErrorCode.OK.getCode(), ErrorCode.OK.getMessage(), data, System.currentTimeMillis());
+        return new Result<>(ErrorCodeConstants.OK.getCode(), ErrorCodeConstants.OK.getMsg(), data, System.currentTimeMillis());
     }
 
     /**
-     * 根据错误码构建默认消息的失败响应。
+     * 根据错误码对象构建失败响应。
      *
-     * @param errorCode 业务错误码枚举
+     * @param errorCode 业务错误码对象
      * @param <T>       响应载荷类型
      * @return 失败响应对象
      */
     public static <T> Result<T> fail(ErrorCode errorCode) {
-        return fail(errorCode, errorCode.getMessage(), null);
+        return new Result<>(errorCode.getCode(), errorCode.getMsg(), null, System.currentTimeMillis());
     }
 
     /**
-     * 根据错误码和自定义提示构建失败响应。
+     * 根据错误码对象及附加数据构建失败响应。
      *
-     * @param errorCode 业务错误码枚举
-     * @param message   自定义错误提示信息
-     * @param <T>       响应载荷类型
-     * @return 失败响应对象
-     */
-    public static <T> Result<T> fail(ErrorCode errorCode, String message) {
-        return fail(errorCode, message, null);
-    }
-
-    /**
-     * 根据错误码、自定义提示及附加数据构建失败响应。
-     *
-     * @param errorCode 业务错误码枚举
-     * @param message   自定义错误提示信息
+     * @param errorCode 业务错误码对象
      * @param data      附加错误上下文数据
      * @param <T>       响应载荷类型
      * @return 失败响应对象
      */
-    public static <T> Result<T> fail(ErrorCode errorCode, String message, T data) {
-        return new Result<>(errorCode.getCode(), message, data, System.currentTimeMillis());
-    }
-
-    /**
-     * 根据数值状态码和提示信息构建失败响应。
-     *
-     * @param code    业务状态码
-     * @param message 错误提示信息
-     * @param <T>     响应载荷类型
-     * @return 失败响应对象
-     */
-    public static <T> Result<T> fail(int code, String message) {
-        return new Result<>(code, message, null, System.currentTimeMillis());
+    public static <T> Result<T> fail(ErrorCode errorCode, T data) {
+        return new Result<>(errorCode.getCode(), errorCode.getMsg(), data, System.currentTimeMillis());
     }
 }

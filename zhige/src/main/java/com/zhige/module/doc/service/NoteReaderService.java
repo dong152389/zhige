@@ -3,7 +3,7 @@ package com.zhige.module.doc.service;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.entity.DocContent;
@@ -113,7 +113,7 @@ public class NoteReaderService {
     public NoteDetailVO getNoteBySlug(String slug, boolean authenticated) {
         String trimmedSlug = StrUtil.trim(slug);
         if (StrUtil.isBlank(trimmedSlug)) {
-            throw new BizException(ErrorCode.NOT_FOUND, "文档不存在");
+            throw new BizException(ErrorCodeConstants.DOC_NOT_FOUND);
         }
 
         DocNode node = docNodeMapper.selectOne(new LambdaQueryWrapper<DocNode>()
@@ -121,13 +121,13 @@ public class NoteReaderService {
                 .eq(DocNode::getDeletedTs, 0L)
                 .last("LIMIT 1"));
         if (node == null || !DocConstants.NODE_TYPE_DOC.equals(node.getNodeType())) {
-            throw new BizException(ErrorCode.NOT_FOUND, "文档不存在");
+            throw new BizException(ErrorCodeConstants.DOC_NOT_FOUND);
         }
 
         String visibility = effectiveVisibility(node);
         boolean published = Boolean.TRUE.equals(node.getIsPublished());
         if (!authenticated && (!DocConstants.VISIBILITY_PUBLIC.equals(visibility) || !published)) {
-            throw new BizException(ErrorCode.NOT_FOUND, "文档不存在");
+            throw new BizException(ErrorCodeConstants.DOC_NOT_FOUND);
         }
 
         ReaderCacheService.CachedDocContent resolvedContent;

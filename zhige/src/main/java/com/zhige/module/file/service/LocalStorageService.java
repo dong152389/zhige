@@ -1,7 +1,7 @@
 package com.zhige.module.file.service;
 
 import cn.hutool.core.util.StrUtil;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.config.ZhigeProperties;
 import lombok.extern.slf4j.Slf4j;
@@ -70,7 +70,7 @@ public class LocalStorageService implements StorageService {
             return getPublicUrl(safeKey);
         } catch (IOException ex) {
             log.error("本地存储写入对象失败：key={}", safeKey, ex);
-            throw new BizException(ErrorCode.INTERNAL_ERROR, "文件保存失败");
+            throw new BizException(ErrorCodeConstants.STORAGE_LOCAL_SAVE_FAILED);
         }
     }
 
@@ -114,7 +114,7 @@ public class LocalStorageService implements StorageService {
     private Path resolveSafePath(String safeKey) {
         Path target = rootDir.resolve(safeKey).normalize();
         if (!target.startsWith(rootDir) || target.equals(rootDir)) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "非法文件路径");
+            throw new BizException(ErrorCodeConstants.STORAGE_ILLEGAL_PATH);
         }
         return target;
     }

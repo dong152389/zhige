@@ -1,6 +1,6 @@
 package com.zhige.security;
 
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.config.ZhigeProperties;
 import com.zhige.security.annotation.RateLimit;
@@ -87,7 +87,7 @@ class AuthInterceptorTest {
         assertThatThrownBy(() -> interceptor.preHandle(req, resp, hm))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.UNAUTHORIZED);
+                .isEqualTo(ErrorCodeConstants.UNAUTHORIZED);
     }
 
     @Test
@@ -100,7 +100,7 @@ class AuthInterceptorTest {
         assertThatThrownBy(() -> interceptor.preHandle(req, resp, hm))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.UNAUTHORIZED);
+                .isEqualTo(ErrorCodeConstants.UNAUTHORIZED);
     }
 
     @Test
@@ -123,7 +123,7 @@ class AuthInterceptorTest {
     }
 
     @Test
-    void bannedUserRejectedWith40301() throws Exception {
+    void bannedUserRejectedWithAccountBanned() throws Exception {
         String token = jwtTokenService.createAccessToken(1002L, "bannedUser", "USER");
         when(banService.isBanned(1002L)).thenReturn(true);
 
@@ -135,12 +135,12 @@ class AuthInterceptorTest {
         assertThatThrownBy(() -> interceptor.preHandle(req, resp, hm))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.FORBIDDEN);
+                .isEqualTo(ErrorCodeConstants.ACCOUNT_BANNED);
         assertThat(UserContext.get()).isNull();
     }
 
     @Test
-    void requireAdminRejectsRegularUserWith40301AndClearsContext() throws Exception {
+    void requireAdminRejectsRegularUserWithAdminPermissionRequiredAndClearsContext() throws Exception {
         String token = jwtTokenService.createAccessToken(1003L, "bob", "USER");
         when(banService.isBanned(1003L)).thenReturn(false);
 
@@ -152,7 +152,7 @@ class AuthInterceptorTest {
         assertThatThrownBy(() -> interceptor.preHandle(req, resp, hm))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.FORBIDDEN);
+                .isEqualTo(ErrorCodeConstants.ADMIN_PERMISSION_REQUIRED);
         assertThat(UserContext.get()).isNull();
     }
 
@@ -178,13 +178,13 @@ class AuthInterceptorTest {
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/auth/login");
         MockHttpServletResponse resp = new MockHttpServletResponse();
         when(rateLimitService.resolveClientIp(req)).thenReturn("127.0.0.1");
-        doThrow(new BizException(ErrorCode.TOO_MANY_REQUESTS))
+        doThrow(new BizException(ErrorCodeConstants.TOO_MANY_REQUESTS))
                 .when(rateLimitService).checkAndConsume(anyString(), anyInt(), anyInt());
 
         assertThatThrownBy(() -> interceptor.preHandle(req, resp, handlerMethod("rateLimitedEndpoint")))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.TOO_MANY_REQUESTS);
+                .isEqualTo(ErrorCodeConstants.TOO_MANY_REQUESTS);
         verify(rateLimitService).checkAndConsume("test:limit:127.0.0.1", 5, 60);
     }
 

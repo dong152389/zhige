@@ -4,7 +4,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.dto.PublishDocRequest;
@@ -82,7 +82,7 @@ public class NoteEditService {
         if (StrUtil.isNotBlank(request.getTitle())) {
             String trimmedTitle = request.getTitle().trim();
             if (trimmedTitle.length() > 128) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "文档标题不能超过 128 个字符");
+                throw new BizException(ErrorCodeConstants.DOC_TITLE_TOO_LONG);
             }
             newTitle = trimmedTitle;
         }
@@ -176,7 +176,7 @@ public class NoteEditService {
 
         String changeLog = request == null ? "" : StrUtil.trimToEmpty(request.getChangeLog());
         if (changeLog.length() > 256) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "发布备注不能超过 256 个字符");
+            throw new BizException(ErrorCodeConstants.DOC_CHANGE_LOG_TOO_LONG);
         }
 
         String visibility = NoteReaderService.effectiveVisibility(node);
@@ -364,14 +364,14 @@ public class NoteEditService {
      */
     private DocNode requireActiveDoc(Long docId) {
         if (docId == null) {
-            throw new BizException(ErrorCode.NOT_FOUND, "文档不存在");
+            throw new BizException(ErrorCodeConstants.DOC_NOT_FOUND);
         }
         DocNode node = docNodeMapper.selectById(docId);
         if (node == null || !Long.valueOf(0L).equals(node.getDeletedTs())) {
-            throw new BizException(ErrorCode.NOT_FOUND, "文档不存在");
+            throw new BizException(ErrorCodeConstants.DOC_NOT_FOUND);
         }
         if (!DocConstants.NODE_TYPE_DOC.equals(node.getNodeType())) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "仅文档节点支持编辑");
+            throw new BizException(ErrorCodeConstants.DOC_EDIT_ONLY_DOC_NODE);
         }
         return node;
     }
@@ -386,14 +386,14 @@ public class NoteEditService {
      */
     private DocVersion requireDocVersion(Long docId, Long versionId) {
         if (versionId == null) {
-            throw new BizException(ErrorCode.NOT_FOUND, "历史版本不存在");
+            throw new BizException(ErrorCodeConstants.DOC_VERSION_NOT_FOUND);
         }
         DocVersion version = docVersionMapper.selectOne(new LambdaQueryWrapper<DocVersion>()
                 .eq(DocVersion::getId, versionId)
                 .eq(DocVersion::getDocId, docId)
                 .last("LIMIT 1"));
         if (version == null) {
-            throw new BizException(ErrorCode.NOT_FOUND, "历史版本不存在");
+            throw new BizException(ErrorCodeConstants.DOC_VERSION_NOT_FOUND);
         }
         return version;
     }

@@ -5,7 +5,7 @@ import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.dto.CreateDocNodeRequest;
@@ -105,7 +105,7 @@ public class NoteTreeService {
         try {
             docNodeMapper.insert(node);
         } catch (DuplicateKeyException ex) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "节点路径标识已存在");
+            throw new BizException(ErrorCodeConstants.DOC_SLUG_EXISTS);
         }
 
         if (isDoc) {
@@ -134,29 +134,29 @@ public class NoteTreeService {
     @Transactional(rollbackFor = Exception.class)
     public NoteTreeNodeVO importMarkdown(MultipartFile file, String rawParentId, String rawVisibility) {
         if (file == null || file.isEmpty()) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "上传的 Markdown 文件不能为空");
+            throw new BizException(ErrorCodeConstants.MARKDOWN_FILE_EMPTY);
         }
         if (file.getSize() > DocConstants.MAX_MARKDOWN_IMPORT_BYTES) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "Markdown 文件大小不能超过 5MB");
+            throw new BizException(ErrorCodeConstants.MARKDOWN_FILE_TOO_LARGE);
         }
 
         String originalFilename = StrUtil.trim(file.getOriginalFilename());
         String baseName = extractBaseFilename(originalFilename);
         if (baseName == null) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "仅支持导入 .md 或 .markdown 文件");
+            throw new BizException(ErrorCodeConstants.MARKDOWN_FILE_TYPE_UNSUPPORTED);
         }
 
         byte[] bytes;
         try {
             bytes = file.getBytes();
         } catch (IOException ex) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "读取上传文件失败");
+            throw new BizException(ErrorCodeConstants.FILE_READ_FAILED);
         }
         if (bytes.length == 0) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "上传的 Markdown 文件不能为空");
+            throw new BizException(ErrorCodeConstants.MARKDOWN_FILE_EMPTY);
         }
         if (bytes.length > DocConstants.MAX_MARKDOWN_IMPORT_BYTES) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "Markdown 文件大小不能超过 5MB");
+            throw new BizException(ErrorCodeConstants.MARKDOWN_FILE_TOO_LARGE);
         }
 
         String markdown = new String(bytes, StandardCharsets.UTF_8);
@@ -193,7 +193,7 @@ public class NoteTreeService {
         try {
             docNodeMapper.insert(node);
         } catch (DuplicateKeyException ex) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "节点路径标识已存在");
+            throw new BizException(ErrorCodeConstants.DOC_SLUG_EXISTS);
         }
 
         DocContent content = DocContent.builder()
@@ -220,7 +220,7 @@ public class NoteTreeService {
     public NoteTreeNodeVO updateNode(Long nodeId, UpdateDocNodeRequest request) {
         DocNode node = findActiveNode(nodeId);
         if (node == null) {
-            throw new BizException(ErrorCode.NOT_FOUND, "目录节点不存在");
+            throw new BizException(ErrorCodeConstants.DOC_NODE_NOT_FOUND);
         }
 
         String title = validateTitle(request.getTitle());
@@ -243,7 +243,7 @@ public class NoteTreeService {
             if (request.getExternalUrl() != null) {
                 externalUrl = validateExternalUrl(request.getExternalUrl());
             } else if (StrUtil.isBlank(externalUrl)) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "外链地址不能为空");
+                throw new BizException(ErrorCodeConstants.LINK_URL_REQUIRED);
             }
         }
 
@@ -276,7 +276,7 @@ public class NoteTreeService {
         try {
             docNodeMapper.updateById(patch);
         } catch (DuplicateKeyException ex) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "节点路径标识已存在");
+            throw new BizException(ErrorCodeConstants.DOC_SLUG_EXISTS);
         }
 
         node.setTitle(title);
@@ -325,7 +325,7 @@ public class NoteTreeService {
 
         DocNode movingNode = nodeMap.get(nodeId);
         if (movingNode == null) {
-            throw new BizException(ErrorCode.NOT_FOUND, "待移动节点不存在");
+            throw new BizException(ErrorCodeConstants.DOC_MOVE_SOURCE_NOT_FOUND);
         }
 
         Long targetParentId = parseParentId(request.getTargetParentId());
@@ -333,22 +333,22 @@ public class NoteTreeService {
         if (!Long.valueOf(DocConstants.ROOT_PARENT_ID).equals(targetParentId)) {
             targetParent = nodeMap.get(targetParentId);
             if (targetParent == null) {
-                throw new BizException(ErrorCode.NOT_FOUND, "目标父节点不存在");
+                throw new BizException(ErrorCodeConstants.DOC_MOVE_TARGET_PARENT_NOT_FOUND);
             }
             if (DocConstants.NODE_TYPE_LINK.equals(targetParent.getNodeType())) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "外链节点不能作为父节点");
+                throw new BizException(ErrorCodeConstants.LINK_NODE_CANNOT_BE_PARENT);
             }
         }
 
         SubtreeInfo subtree = analyzeSubtree(nodeId, childrenMap);
         if (subtree.nodeIds().contains(targetParentId)) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "不能将节点移动到自身或其子节点下");
+            throw new BizException(ErrorCodeConstants.DOC_MOVE_INTO_SELF);
         }
 
         int targetParentDepth = targetParent == null ? 0 : (targetParent.getDepth() == null ? 1 : targetParent.getDepth());
         int newDepth = targetParentDepth + 1;
         if (newDepth + subtree.maxRelativeDepth() > DocConstants.MAX_DEPTH) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "移动后目录层级深度不能超过 4 级");
+            throw new BizException(ErrorCodeConstants.DOC_MOVE_DEPTH_EXCEEDED);
         }
 
         Map<Long, NodeSnapshot> snapshots = new HashMap<>(allNodes.size());
@@ -436,7 +436,7 @@ public class NoteTreeService {
 
         DocNode targetNode = nodeMap.get(nodeId);
         if (targetNode == null) {
-            throw new BizException(ErrorCode.NOT_FOUND, "目录节点不存在");
+            throw new BizException(ErrorCodeConstants.DOC_NODE_NOT_FOUND);
         }
 
         List<Long> descendantIds = collectActiveDescendants(nodeId, childrenMap);
@@ -490,7 +490,7 @@ public class NoteTreeService {
         }
         String normalized = rawVisibility.trim().toUpperCase(Locale.ROOT);
         if (!DocConstants.ALLOWED_VISIBILITIES.contains(normalized)) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "可见性仅支持 PUBLIC 或 PRIVATE");
+            throw new BizException(ErrorCodeConstants.DOC_VISIBILITY_INVALID);
         }
         return normalized;
     }
@@ -515,15 +515,15 @@ public class NoteTreeService {
         }
         DocNode parent = findActiveNode(parentId);
         if (parent == null) {
-            throw new BizException(ErrorCode.NOT_FOUND, "父节点不存在");
+            throw new BizException(ErrorCodeConstants.PARENT_NODE_NOT_FOUND);
         }
         if (DocConstants.NODE_TYPE_LINK.equals(parent.getNodeType())) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "外链节点不能作为父节点");
+            throw new BizException(ErrorCodeConstants.LINK_NODE_CANNOT_BE_PARENT);
         }
         int parentDepth = parent.getDepth() == null ? 1 : parent.getDepth();
         int depth = parentDepth + 1;
         if (depth > DocConstants.MAX_DEPTH) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "目录层级深度不能超过 4 级");
+            throw new BizException(ErrorCodeConstants.DOC_DEPTH_EXCEEDED);
         }
         return depth;
     }
@@ -732,7 +732,7 @@ public class NoteTreeService {
      */
     private void ensureSlugUnique(String slug, Long excludeNodeId) {
         if (slugExists(slug, excludeNodeId)) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "节点路径标识已存在");
+            throw new BizException(ErrorCodeConstants.DOC_SLUG_EXISTS);
         }
     }
 
@@ -763,11 +763,11 @@ public class NoteTreeService {
      */
     private String normalizeNodeType(String rawType) {
         if (StrUtil.isBlank(rawType)) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "节点类型不能为空");
+            throw new BizException(ErrorCodeConstants.DOC_NODE_TYPE_REQUIRED);
         }
         String normalized = rawType.trim().toUpperCase(Locale.ROOT);
         if (!DocConstants.ALLOWED_NODE_TYPES.contains(normalized)) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "不支持的节点类型");
+            throw new BizException(ErrorCodeConstants.DOC_NODE_TYPE_UNSUPPORTED);
         }
         return normalized;
     }
@@ -782,7 +782,7 @@ public class NoteTreeService {
     private String validateTitle(String rawTitle) {
         String title = StrUtil.trim(rawTitle);
         if (StrUtil.isBlank(title) || title.length() > 128) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "节点标题长度需在 1-128 个字符之间");
+            throw new BizException(ErrorCodeConstants.DOC_TITLE_LENGTH_INVALID);
         }
         return title;
     }
@@ -797,7 +797,7 @@ public class NoteTreeService {
     private String validateSlug(String rawSlug) {
         String slug = StrUtil.trim(rawSlug);
         if (StrUtil.isBlank(slug) || !DocConstants.SLUG_PATTERN.matcher(slug).matches()) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "节点路径标识需为 1-64 位字母、数字、短横线或下划线");
+            throw new BizException(ErrorCodeConstants.DOC_SLUG_FORMAT_INVALID);
         }
         return slug;
     }
@@ -820,11 +820,11 @@ public class NoteTreeService {
         try {
             long parsed = Long.parseLong(trimmed);
             if (parsed < 0L) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "父节点 ID 不合法");
+                throw new BizException(ErrorCodeConstants.PARENT_ID_INVALID);
             }
             return parsed;
         } catch (NumberFormatException ex) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "父节点 ID 格式不正确");
+            throw new BizException(ErrorCodeConstants.PARENT_ID_FORMAT_INVALID);
         }
     }
 
@@ -838,17 +838,17 @@ public class NoteTreeService {
     private String validateExternalUrl(String rawUrl) {
         String url = StrUtil.trim(rawUrl);
         if (StrUtil.isBlank(url) || url.length() > 512) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "外链地址不能为空且不超过 512 个字符");
+            throw new BizException(ErrorCodeConstants.LINK_URL_LENGTH_INVALID);
         }
         for (int i = 0; i < url.length(); i++) {
             char ch = url.charAt(i);
             if (Character.isWhitespace(ch) || Character.isISOControl(ch)) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "外链地址格式不合法");
+                throw new BizException(ErrorCodeConstants.LINK_URL_INVALID);
             }
         }
         String lower = url.toLowerCase(Locale.ROOT);
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "外链地址仅支持 http:// 或 https://");
+            throw new BizException(ErrorCodeConstants.LINK_URL_SCHEME_UNSUPPORTED);
         }
         try {
             URI uri = URI.create(url);
@@ -856,11 +856,11 @@ public class NoteTreeService {
             if (scheme == null
                     || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))
                     || StrUtil.isBlank(uri.getHost())) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "外链地址格式不合法");
+                throw new BizException(ErrorCodeConstants.LINK_URL_INVALID);
             }
             return url;
         } catch (IllegalArgumentException ex) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "外链地址格式不合法");
+            throw new BizException(ErrorCodeConstants.LINK_URL_INVALID);
         }
     }
 

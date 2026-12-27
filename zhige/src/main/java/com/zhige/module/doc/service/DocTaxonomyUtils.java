@@ -1,7 +1,7 @@
 package com.zhige.module.doc.service;
 
 import cn.hutool.core.util.StrUtil;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 
 import java.util.ArrayList;
@@ -49,7 +49,7 @@ public final class DocTaxonomyUtils {
         }
         String normalized = raw.trim();
         if (normalized.length() > MAX_CATEGORY_LENGTH) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "文章分类不能超过 " + MAX_CATEGORY_LENGTH + " 个字符");
+            throw new BizException(ErrorCodeConstants.DOC_CATEGORY_TOO_LONG);
         }
         return normalized;
     }
@@ -99,12 +99,12 @@ public final class DocTaxonomyUtils {
                 continue;
             }
             if (cleaned.length() > MAX_TAG_LENGTH) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "单个标签不能超过 " + MAX_TAG_LENGTH + " 个字符");
+                throw new BizException(ErrorCodeConstants.DOC_TAG_TOO_LONG);
             }
             String key = cleaned.toLowerCase(Locale.ROOT);
             if (!deduped.containsKey(key)) {
                 if (deduped.size() >= MAX_TAG_COUNT) {
-                    throw new BizException(ErrorCode.BAD_REQUEST, "文章标签最多支持 " + MAX_TAG_COUNT + " 个");
+                    throw new BizException(ErrorCodeConstants.DOC_TAG_COUNT_EXCEEDED);
                 }
                 deduped.put(key, cleaned);
             }

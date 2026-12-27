@@ -1,7 +1,7 @@
 package com.zhige.security;
 
 import cn.hutool.core.util.StrUtil;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.security.annotation.RateLimit;
 import com.zhige.security.annotation.RequireAdmin;
@@ -57,7 +57,7 @@ public class AuthInterceptor implements HandlerInterceptor {
             UserPrincipal principal = parseOptionalPrincipal(bearerToken, requiresAuth);
             if (principal != null) {
                 if (banService.isBanned(principal.userId())) {
-                    throw new BizException(ErrorCode.FORBIDDEN, "账号已被封禁");
+                    throw new BizException(ErrorCodeConstants.ACCOUNT_BANNED);
                 }
                 UserContext.set(principal);
             }
@@ -65,11 +65,11 @@ public class AuthInterceptor implements HandlerInterceptor {
 
         if (requiresAuth && UserContext.get() == null) {
             UserContext.clear();
-            throw new BizException(ErrorCode.UNAUTHORIZED);
+            throw new BizException(ErrorCodeConstants.UNAUTHORIZED);
         }
         if (requiresAdmin && !UserContext.get().isAdmin()) {
             UserContext.clear();
-            throw new BizException(ErrorCode.FORBIDDEN, "需要管理员权限");
+            throw new BizException(ErrorCodeConstants.ADMIN_PERMISSION_REQUIRED);
         }
 
         RateLimit rateLimit = AnnotatedElementUtils.findMergedAnnotation(handlerMethod.getMethod(), RateLimit.class);

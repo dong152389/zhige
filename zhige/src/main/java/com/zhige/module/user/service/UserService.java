@@ -2,7 +2,7 @@ package com.zhige.module.user.service;
 
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.digest.BCrypt;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.user.dto.ChangePasswordRequest;
 import com.zhige.module.user.dto.UpdateProfileRequest;
@@ -52,7 +52,7 @@ public class UserService {
 
         String nickname = StrUtil.trim(request.getNickname());
         if (StrUtil.isBlank(nickname)) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "昵称不能为空");
+            throw new BizException(ErrorCodeConstants.USER_NICKNAME_REQUIRED);
         }
         String bio = request.getBio() == null ? user.getBio() : StrUtil.trim(request.getBio());
         String avatarUrl = user.getAvatarUrl();
@@ -84,7 +84,7 @@ public class UserService {
     public void changePassword(Long userId, ChangePasswordRequest request) {
         SysUser user = requireUser(userId);
         if (!BCrypt.checkpw(request.getOldPassword(), user.getPasswordHash())) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "原密码不正确");
+            throw new BizException(ErrorCodeConstants.USER_OLD_PASSWORD_INCORRECT);
         }
 
         SysUser update = new SysUser();
@@ -105,7 +105,7 @@ public class UserService {
     private SysUser requireUser(Long userId) {
         SysUser user = sysUserMapper.selectById(userId);
         if (user == null) {
-            throw new BizException(ErrorCode.NOT_FOUND, "用户不存在");
+            throw new BizException(ErrorCodeConstants.USER_NOT_FOUND);
         }
         return user;
     }
@@ -126,7 +126,7 @@ public class UserService {
                 || lower.startsWith("https://")
                 || lower.startsWith("http://");
         if (!safe) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "头像地址格式不合法");
+            throw new BizException(ErrorCodeConstants.USER_AVATAR_URL_INVALID);
         }
         return url;
     }

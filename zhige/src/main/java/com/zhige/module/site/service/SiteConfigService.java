@@ -2,7 +2,7 @@ package com.zhige.module.site.service;
 
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.site.dto.UpdateSiteSettingsRequest;
 import com.zhige.module.site.entity.SysConfig;
@@ -180,14 +180,14 @@ public class SiteConfigService {
     public SiteInfoVO updateSiteSettings(UpdateSiteSettingsRequest request) {
         String title = StrUtil.trim(request.getTitle());
         if (StrUtil.isBlank(title) || title.length() > 64) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "站点名称长度需在 1 到 64 个字符之间");
+            throw new BizException(ErrorCodeConstants.SITE_TITLE_LENGTH_INVALID);
         }
         upsertConfig(KEY_SITE_TITLE, title);
 
         if (request.getTagline() != null) {
             String tagline = StrUtil.trim(request.getTagline());
             if (tagline.length() > 256) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "站点标语长度不能超过 256 个字符");
+                throw new BizException(ErrorCodeConstants.SITE_TAGLINE_TOO_LONG);
             }
             upsertConfig(KEY_SITE_TAGLINE, tagline);
         }
@@ -195,7 +195,7 @@ public class SiteConfigService {
         if (request.getUploadMaxImageMb() != null) {
             int maxImageMb = request.getUploadMaxImageMb();
             if (maxImageMb < 1 || maxImageMb > 100) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "upload.max_image_mb 需在 1 到 100 之间");
+                throw new BizException(ErrorCodeConstants.SITE_UPLOAD_MAX_IMAGE_MB_INVALID);
             }
             upsertConfig(KEY_UPLOAD_MAX_IMAGE_MB, String.valueOf(maxImageMb));
         }
@@ -205,7 +205,7 @@ public class SiteConfigService {
             try {
                 upsertConfig(KEY_SITE_NAV_LINKS, JSON_MAPPER.writeValueAsString(normalized));
             } catch (Exception ex) {
-                throw new BizException(ErrorCode.INTERNAL_ERROR, "顶栏外链配置序列化失败");
+                throw new BizException(ErrorCodeConstants.SITE_NAV_LINKS_SERIALIZE_FAILED);
             }
         }
 
@@ -221,20 +221,20 @@ public class SiteConfigService {
      */
     private List<SiteNavLinkVO> validateAndNormalizeNavLinks(List<SiteNavLinkVO> navLinks) {
         if (navLinks.size() > MAX_NAV_LINKS) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "顶栏外链最多支持 " + MAX_NAV_LINKS + " 个");
+            throw new BizException(ErrorCodeConstants.SITE_NAV_LINKS_TOO_MANY);
         }
         List<SiteNavLinkVO> normalized = new ArrayList<>(navLinks.size());
         for (SiteNavLinkVO item : navLinks) {
             if (item == null) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "顶栏外链项不能为空");
+                throw new BizException(ErrorCodeConstants.SITE_NAV_LINK_ITEM_REQUIRED);
             }
             String title = StrUtil.trim(item.getTitle());
             if (StrUtil.isBlank(title) || title.length() > MAX_NAV_LINK_TITLE_LENGTH) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "顶栏外链名称长度需在 1 到 " + MAX_NAV_LINK_TITLE_LENGTH + " 个字符之间");
+                throw new BizException(ErrorCodeConstants.SITE_NAV_LINK_TITLE_LENGTH_INVALID);
             }
             String url = StrUtil.trim(item.getUrl());
             if (!isSafeHttpUrl(url)) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "顶栏外链 URL 必须以 http:// 或 https:// 开头且不超过 " + MAX_NAV_LINK_URL_LENGTH + " 个字符");
+                throw new BizException(ErrorCodeConstants.SITE_NAV_LINK_URL_INVALID);
             }
             normalized.add(new SiteNavLinkVO(title, url));
         }

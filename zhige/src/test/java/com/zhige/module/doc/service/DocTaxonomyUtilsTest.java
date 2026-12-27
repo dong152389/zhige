@@ -1,6 +1,6 @@
 package com.zhige.module.doc.service;
 
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +26,7 @@ class DocTaxonomyUtilsTest {
         assertThatThrownBy(() -> DocTaxonomyUtils.normalizeCategory(tooLong))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.DOC_CATEGORY_TOO_LONG);
     }
 
     @Test
@@ -75,7 +75,7 @@ class DocTaxonomyUtilsTest {
                 .isInstanceOf(BizException.class)
                 .hasMessageContaining("10")
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.DOC_TAG_COUNT_EXCEEDED);
 
         String maxLenTag = "x".repeat(DocTaxonomyUtils.MAX_TAG_LENGTH);
         assertThat(DocTaxonomyUtils.serializeTags(List.of(maxLenTag))).isEqualTo(maxLenTag);
@@ -85,7 +85,7 @@ class DocTaxonomyUtilsTest {
                 .isInstanceOf(BizException.class)
                 .hasMessageContaining("24")
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.DOC_TAG_TOO_LONG);
     }
 
     @Test

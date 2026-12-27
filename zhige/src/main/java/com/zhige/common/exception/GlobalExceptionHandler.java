@@ -1,7 +1,9 @@
 package com.zhige.common.exception;
 
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.http.HttpStatus;
 import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.api.Result;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -37,10 +39,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BizException.class)
     public ResponseEntity<Result<Object>> handleBizException(BizException ex) {
         ErrorCode errorCode = ex.getErrorCode();
-        String message = StrUtil.blankToDefault(ex.getMessage(), errorCode.getMessage());
         return ResponseEntity
-                .status(errorCode.getHttpStatus())
-                .body(Result.fail(errorCode, message, ex.getData()));
+                .status(resolveHttpStatus(errorCode.getCode()))
+                .body(Result.fail(errorCode, ex.getData()));
     }
 
     /**
@@ -55,11 +56,12 @@ public class GlobalExceptionHandler {
                 .map(this::formatFieldError)
                 .collect(Collectors.joining("; "));
         if (StrUtil.isBlank(message)) {
-            message = ErrorCode.BAD_REQUEST.getMessage();
+            message = ErrorCodeConstants.BAD_REQUEST.getMsg();
         }
+        ErrorCode errorCode = ErrorCodeConstants.withMsg(ErrorCodeConstants.BAD_REQUEST, message);
         return ResponseEntity
-                .status(ErrorCode.BAD_REQUEST.getHttpStatus())
-                .body(Result.fail(ErrorCode.BAD_REQUEST, message));
+                .status(resolveHttpStatus(errorCode.getCode()))
+                .body(Result.fail(errorCode));
     }
 
     /**
@@ -75,11 +77,12 @@ public class GlobalExceptionHandler {
                 .filter(StrUtil::isNotBlank)
                 .collect(Collectors.joining("; "));
         if (StrUtil.isBlank(message)) {
-            message = ErrorCode.BAD_REQUEST.getMessage();
+            message = ErrorCodeConstants.BAD_REQUEST.getMsg();
         }
+        ErrorCode errorCode = ErrorCodeConstants.withMsg(ErrorCodeConstants.BAD_REQUEST, message);
         return ResponseEntity
-                .status(ErrorCode.BAD_REQUEST.getHttpStatus())
-                .body(Result.fail(ErrorCode.BAD_REQUEST, message));
+                .status(resolveHttpStatus(errorCode.getCode()))
+                .body(Result.fail(errorCode));
     }
 
     /**
@@ -91,9 +94,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Result<Void>> handleHttpMessageNotReadable(HttpMessageNotReadableException ex) {
         log.warn("HTTP 请求体格式错误: {}", ex.getMessage());
-        return ResponseEntity
-                .status(ErrorCode.BAD_REQUEST.getHttpStatus())
-                .body(Result.fail(ErrorCode.BAD_REQUEST, "请求体格式错误"));
+        return buildErrorResponse(ErrorCodeConstants.REQUEST_BODY_NOT_READABLE);
     }
 
     /**
@@ -104,9 +105,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<Result<Void>> handleMissingRequestParam(MissingServletRequestParameterException ex) {
-        return ResponseEntity
-                .status(ErrorCode.BAD_REQUEST.getHttpStatus())
-                .body(Result.fail(ErrorCode.BAD_REQUEST, "缺少必需参数: " + ex.getParameterName()));
+        return buildErrorResponse(ErrorCodeConstants.missingRequestParam(ex.getParameterName()));
     }
 
     /**
@@ -117,9 +116,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<Result<Void>> handleMethodArgumentTypeMismatch(MethodArgumentTypeMismatchException ex) {
-        return ResponseEntity
-                .status(ErrorCode.BAD_REQUEST.getHttpStatus())
-                .body(Result.fail(ErrorCode.BAD_REQUEST, "参数格式错误: " + ex.getName()));
+        return buildErrorResponse(ErrorCodeConstants.paramTypeMismatch(ex.getName()));
     }
 
     /**
@@ -131,9 +128,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Result<Void>> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex) {
         log.warn("上传文件大小超出限制: {}", ex.getMessage());
-        return ResponseEntity
-                .status(ErrorCode.BAD_REQUEST.getHttpStatus())
-                .body(Result.fail(ErrorCode.BAD_REQUEST, "上传文件大小超出限制"));
+        return buildErrorResponse(ErrorCodeConstants.UPLOAD_SIZE_EXCEEDED);
     }
 
     /**
@@ -144,9 +139,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(MissingServletRequestPartException.class)
     public ResponseEntity<Result<Void>> handleMissingServletRequestPart(MissingServletRequestPartException ex) {
-        return ResponseEntity
-                .status(ErrorCode.BAD_REQUEST.getHttpStatus())
-                .body(Result.fail(ErrorCode.BAD_REQUEST, "缺少必需上传文件: " + ex.getRequestPartName()));
+        return buildErrorResponse(ErrorCodeConstants.missingUploadPart(ex.getRequestPartName()));
     }
 
     /**
@@ -158,9 +151,44 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> handleGenericException(Exception ex) {
         log.error("服务端发生未处理异常", ex);
+        return buildErrorResponse(ErrorCodeConstants.INTERNAL_ERROR);
+    }
+
+    /**
+     * 根据错误码对象构建统一失败响应实体。
+     *
+     * @param errorCode 业务错误码对象
+     * @return 对应 HTTP 状态的失败响应实体
+     */
+    private ResponseEntity<Result<Void>> buildErrorResponse(ErrorCode errorCode) {
         return ResponseEntity
-                .status(ErrorCode.INTERNAL_ERROR.getHttpStatus())
-                .body(Result.fail(ErrorCode.INTERNAL_ERROR));
+                .status(resolveHttpStatus(errorCode.getCode()))
+                .body(Result.fail(errorCode));
+    }
+
+    /**
+     * 根据业务错误码的百位前缀映射对应的标准 HTTP 响应状态码。
+     * <p>
+     * 约定五位业务错误码的前三位为 HTTP 状态码（如 40001 对应 400、40401 对应 404、50000 对应 500），
+     * 标准 HTTP 状态码统一复用 Hutool 的 {@link HttpStatus} 常量。
+     *
+     * @param code 业务错误码
+     * @return 对应的标准 HTTP 响应状态码；无法映射时回退为 500
+     */
+    private int resolveHttpStatus(Integer code) {
+        if (code == null || code <= 0) {
+            return HttpStatus.HTTP_INTERNAL_ERROR;
+        }
+        int httpStatus = code / 100;
+        return switch (httpStatus) {
+            case HttpStatus.HTTP_BAD_REQUEST -> HttpStatus.HTTP_BAD_REQUEST;
+            case HttpStatus.HTTP_UNAUTHORIZED -> HttpStatus.HTTP_UNAUTHORIZED;
+            case HttpStatus.HTTP_FORBIDDEN -> HttpStatus.HTTP_FORBIDDEN;
+            case HttpStatus.HTTP_NOT_FOUND -> HttpStatus.HTTP_NOT_FOUND;
+            case HttpStatus.HTTP_TOO_MANY_REQUESTS -> HttpStatus.HTTP_TOO_MANY_REQUESTS;
+            case HttpStatus.HTTP_INTERNAL_ERROR -> HttpStatus.HTTP_INTERNAL_ERROR;
+            default -> HttpStatus.HTTP_INTERNAL_ERROR;
+        };
     }
 
     /**

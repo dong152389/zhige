@@ -1,7 +1,7 @@
 package com.zhige.module.auth.service;
 
 import cn.hutool.crypto.digest.BCrypt;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.auth.dto.LoginRequest;
 import com.zhige.module.auth.dto.LogoutRequest;
@@ -86,11 +86,11 @@ class AuthServiceTest {
                 .isInstanceOf(BizException.class)
                 .hasMessageContaining("封禁")
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.FORBIDDEN);
+                .isEqualTo(ErrorCodeConstants.ACCOUNT_BANNED);
     }
 
     @Test
-    void loginRejectsWrongPasswordWith40001() {
+    void loginRejectsWrongPasswordWith40007() {
         SysUser user = SysUser.builder()
                 .id(103L)
                 .username("admin")
@@ -102,7 +102,7 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.login(new LoginRequest("admin", "wrong-pass"), "127.0.0.1"))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.LOGIN_CREDENTIALS_INVALID);
     }
 
     @Test
@@ -136,7 +136,7 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.refresh(new RefreshRequest("bad-rt")))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.REFRESH_TOKEN_INVALID);
+                .isEqualTo(ErrorCodeConstants.REFRESH_TOKEN_INVALID);
     }
 
     @Test
@@ -148,7 +148,7 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.refresh(new RefreshRequest("rt-banned")))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.FORBIDDEN);
+                .isEqualTo(ErrorCodeConstants.ACCOUNT_BANNED);
         verify(refreshTokenService).revokeAllForUser(202L);
     }
 

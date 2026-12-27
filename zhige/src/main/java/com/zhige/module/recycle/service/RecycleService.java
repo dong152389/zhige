@@ -5,7 +5,7 @@ import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.entity.DocContent;
@@ -120,16 +120,16 @@ public class RecycleService {
     @Transactional(rollbackFor = Exception.class)
     public void restoreNode(RecycleActionRequest request) {
         if (request == null) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "请求参数不能为空");
+            throw new BizException(ErrorCodeConstants.RECYCLE_REQUEST_REQUIRED);
         }
         Long nodeId = parseItemId(request.getItemId());
 
         DocNode rootNode = docNodeMapper.selectById(nodeId);
         if (rootNode == null || rootNode.getDeletedTs() == null || rootNode.getDeletedTs() <= 0L) {
-            throw new BizException(ErrorCode.NOT_FOUND, "回收站中未找到该节点");
+            throw new BizException(ErrorCodeConstants.RECYCLE_NODE_NOT_FOUND);
         }
         if (!DocConstants.DELETE_SOURCE_DIRECT.equals(rootNode.getDeleteSource())) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "只能恢复主动删除的节点");
+            throw new BizException(ErrorCodeConstants.RECYCLE_RESTORE_DIRECT_ONLY);
         }
 
         long batchTs = rootNode.getDeletedTs();
@@ -205,7 +205,7 @@ public class RecycleService {
                 }
             }
         } catch (DuplicateKeyException ex) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "节点路径标识冲突，请重试");
+            throw new BizException(ErrorCodeConstants.RECYCLE_SLUG_CONFLICT);
         }
 
         afterCommitExecutor.execute(() -> {
@@ -227,10 +227,10 @@ public class RecycleService {
         Long nodeId = parseItemId(rawItemId);
         DocNode rootNode = docNodeMapper.selectById(nodeId);
         if (rootNode == null || rootNode.getDeletedTs() == null || rootNode.getDeletedTs() <= 0L) {
-            throw new BizException(ErrorCode.NOT_FOUND, "回收站中未找到该节点");
+            throw new BizException(ErrorCodeConstants.RECYCLE_NODE_NOT_FOUND);
         }
         if (!DocConstants.DELETE_SOURCE_DIRECT.equals(rootNode.getDeleteSource())) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "只能彻底删除主动删除的节点");
+            throw new BizException(ErrorCodeConstants.RECYCLE_PURGE_DIRECT_ONLY);
         }
 
         List<BatchNodeEntry> batch = collectSameBatchCascadeTree(rootNode, rootNode.getDeletedTs());
@@ -380,16 +380,16 @@ public class RecycleService {
      */
     private Long parseItemId(String rawItemId) {
         if (StrUtil.isBlank(rawItemId)) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "条目 ID 不能为空");
+            throw new BizException(ErrorCodeConstants.RECYCLE_ITEM_ID_REQUIRED);
         }
         try {
             long id = Long.parseLong(rawItemId.trim());
             if (id <= 0L) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "条目 ID 不合法");
+                throw new BizException(ErrorCodeConstants.RECYCLE_ITEM_ID_INVALID);
             }
             return id;
         } catch (NumberFormatException ex) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "条目 ID 格式不正确");
+            throw new BizException(ErrorCodeConstants.RECYCLE_ITEM_ID_FORMAT_INVALID);
         }
     }
 

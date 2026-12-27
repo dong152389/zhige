@@ -1,7 +1,7 @@
 package com.zhige.module.file.service;
 
 import cn.hutool.crypto.digest.DigestUtil;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.config.ZhigeProperties;
 import com.zhige.module.site.service.SiteConfigService;
@@ -104,7 +104,7 @@ class FileUploadServiceTest {
         assertThatThrownBy(() -> fileUploadService.uploadImage(42L, spoofed))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.IMAGE_FORMAT_UNSUPPORTED);
         verify(storageService, never()).putObject(anyString(), any(), anyString());
         verify(sysFileMapper, never()).insert(any(SysFile.class));
     }
@@ -120,7 +120,10 @@ class FileUploadServiceTest {
         assertThatThrownBy(() -> fileUploadService.uploadImage(42L, file))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .satisfies(errorCode -> {
+                    assertThat(errorCode.getCode()).isEqualTo(ErrorCodeConstants.IMAGE_SIZE_EXCEEDED.getCode());
+                    assertThat(errorCode.getMsg()).isEqualTo("图片大小不能超过 1MB");
+                });
         verify(storageService, never()).putObject(anyString(), any(), anyString());
         verify(sysFileMapper, never()).insert(any(SysFile.class));
     }
@@ -139,12 +142,12 @@ class FileUploadServiceTest {
         assertThatThrownBy(() -> local.putObject("../escape.png", VALID_PNG, "image/png"))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.STORAGE_ILLEGAL_PATH);
 
         assertThatThrownBy(() -> local.putObject("/abs.png", VALID_PNG, "image/png"))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.BAD_REQUEST);
+                .isEqualTo(ErrorCodeConstants.STORAGE_ILLEGAL_PATH);
 
         local.deleteObject("2026/12/test.png");
         assertThat(tempDir.resolve("2026/12/test.png")).doesNotExist();

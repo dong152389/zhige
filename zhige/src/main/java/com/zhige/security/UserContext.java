@@ -1,6 +1,6 @@
 package com.zhige.security;
 
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 
 /**
@@ -59,7 +59,7 @@ public final class UserContext {
     public static UserPrincipal requireUser() {
         UserPrincipal principal = HOLDER.get();
         if (principal == null) {
-            throw new BizException(ErrorCode.UNAUTHORIZED);
+            throw new BizException(ErrorCodeConstants.UNAUTHORIZED);
         }
         return principal;
     }

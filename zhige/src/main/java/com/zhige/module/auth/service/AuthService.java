@@ -3,7 +3,7 @@ package com.zhige.module.auth.service;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.digest.BCrypt;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.auth.dto.LoginRequest;
 import com.zhige.module.auth.dto.LogoutRequest;
@@ -56,7 +56,7 @@ public class AuthService {
                 .eq(SysUser::getEmail, accountLower)
                 .last("LIMIT 1"));
         if (user == null || !BCrypt.checkpw(request.getPassword(), user.getPasswordHash())) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "账号或密码错误");
+            throw new BizException(ErrorCodeConstants.LOGIN_CREDENTIALS_INVALID);
         }
         assertNotBanned(user);
         return issueTokens(user);
@@ -73,17 +73,17 @@ public class AuthService {
         String oldToken = StrUtil.trim(request.getRefreshToken());
         Long userId = refreshTokenService.getUserId(oldToken);
         if (userId == null) {
-            throw new BizException(ErrorCode.REFRESH_TOKEN_INVALID);
+            throw new BizException(ErrorCodeConstants.REFRESH_TOKEN_INVALID);
         }
 
         SysUser user = sysUserMapper.selectById(userId);
         if (user == null) {
             refreshTokenService.revoke(oldToken);
-            throw new BizException(ErrorCode.REFRESH_TOKEN_INVALID);
+            throw new BizException(ErrorCodeConstants.REFRESH_TOKEN_INVALID);
         }
         if (isUserBanned(user)) {
             refreshTokenService.revokeAllForUser(user.getId());
-            throw new BizException(ErrorCode.FORBIDDEN, "账号已被封禁");
+            throw new BizException(ErrorCodeConstants.ACCOUNT_BANNED);
         }
 
         String newRefreshToken = refreshTokenService.rotate(oldToken, user.getId());
@@ -132,7 +132,7 @@ public class AuthService {
      */
     private void assertNotBanned(SysUser user) {
         if (isUserBanned(user)) {
-            throw new BizException(ErrorCode.FORBIDDEN, "账号已被封禁");
+            throw new BizException(ErrorCodeConstants.ACCOUNT_BANNED);
         }
     }
 

@@ -1,6 +1,6 @@
 package com.zhige.module.file.service;
 
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 
 /**
@@ -30,7 +30,7 @@ public final class ImageMagicValidator {
      */
     public static DetectedImage detect(byte[] data) {
         if (data == null || data.length == 0) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "上传图片内容不能为空");
+            throw new BizException(ErrorCodeConstants.IMAGE_CONTENT_EMPTY);
         }
         if (matches(data, 0, PNG_MAGIC)) {
             return new DetectedImage("image/png", "png");
@@ -44,7 +44,7 @@ public final class ImageMagicValidator {
         if (data.length >= 12 && matches(data, 0, RIFF_MAGIC) && matches(data, 8, WEBP_MAGIC)) {
             return new DetectedImage("image/webp", "webp");
         }
-        throw new BizException(ErrorCode.BAD_REQUEST, "仅支持 PNG、JPEG、GIF、WEBP 图片格式（禁止 SVG 等非位图文件）");
+        throw new BizException(ErrorCodeConstants.IMAGE_FORMAT_UNSUPPORTED);
     }
 
     /**

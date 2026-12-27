@@ -1,6 +1,6 @@
 package com.zhige.module.doc.service;
 
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.doc.entity.DocContent;
@@ -96,14 +96,14 @@ class NoteReaderServiceTest {
     }
 
     @Test
-    void anonymousBlockedFromPrivateAndDraftNotesWith40401() {
+    void anonymousBlockedFromPrivateAndDraftNotesWith40406() {
         DocNode privatePublished = node(10L, 0L, "DOC", "PRIVATE", true, 0);
         when(docNodeMapper.selectOne(any())).thenReturn(privatePublished);
 
         assertThatThrownBy(() -> noteReaderService.getNoteBySlug("secret", false))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.NOT_FOUND);
+                .isEqualTo(ErrorCodeConstants.DOC_NOT_FOUND);
 
         DocNode publicDraft = node(11L, 0L, "DOC", "PUBLIC", false, 0);
         when(docNodeMapper.selectOne(any())).thenReturn(publicDraft);
@@ -111,7 +111,7 @@ class NoteReaderServiceTest {
         assertThatThrownBy(() -> noteReaderService.getNoteBySlug("draft", false))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.NOT_FOUND);
+                .isEqualTo(ErrorCodeConstants.DOC_NOT_FOUND);
     }
 
     @Test

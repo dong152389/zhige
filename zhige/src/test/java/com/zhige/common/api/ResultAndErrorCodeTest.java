@@ -2,7 +2,6 @@ package com.zhige.common.api;
 
 import com.zhige.common.exception.BizException;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 
 import java.util.Map;
 
@@ -30,18 +29,18 @@ class ResultAndErrorCodeTest {
     }
 
     @Test
-    void failUsesErrorCodeAndCustomMessage() {
-        Result<String> result = Result.fail(ErrorCode.BOOK_PASSWORD_REQUIRED, "请输入访问密码", "book-meta");
+    void failUsesErrorCodeMessageAndData() {
+        Result<String> result = Result.fail(ErrorCodeConstants.BOOK_PASSWORD_REQUIRED, "book-meta");
 
         assertThat(result.getCode()).isEqualTo(40302);
-        assertThat(result.getMessage()).isEqualTo("请输入访问密码");
+        assertThat(result.getMessage()).isEqualTo("访问密码凭证无效或已过期");
         assertThat(result.getData()).isEqualTo("book-meta");
         assertThat(result.getTimestamp()).isPositive();
     }
 
     @Test
-    void failWithRawCodeSetsFields() {
-        Result<Void> result = Result.fail(40001, "custom error");
+    void failWithCustomErrorCodeSetsFields() {
+        Result<Void> result = Result.fail(new ErrorCode(40001, "custom error"));
 
         assertThat(result.getCode()).isEqualTo(40001);
         assertThat(result.getMessage()).isEqualTo("custom error");
@@ -49,38 +48,32 @@ class ResultAndErrorCodeTest {
     }
 
     @Test
-    void allSpecErrorCodesAndHttpStatusesAreDefined() {
-        assertThat(ErrorCode.OK.getCode()).isEqualTo(0);
-        assertThat(ErrorCode.BAD_REQUEST.getCode()).isEqualTo(40001);
-        assertThat(ErrorCode.BAD_REQUEST.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(ErrorCode.UNAUTHORIZED.getCode()).isEqualTo(40101);
-        assertThat(ErrorCode.UNAUTHORIZED.getHttpStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(ErrorCode.REFRESH_TOKEN_INVALID.getCode()).isEqualTo(40102);
-        assertThat(ErrorCode.REFRESH_TOKEN_INVALID.getHttpStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(ErrorCode.FORBIDDEN.getCode()).isEqualTo(40301);
-        assertThat(ErrorCode.FORBIDDEN.getHttpStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(ErrorCode.BOOK_PASSWORD_REQUIRED.getCode()).isEqualTo(40302);
-        assertThat(ErrorCode.BOOK_PASSWORD_REQUIRED.getHttpStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(ErrorCode.REGISTRATION_DISABLED.getCode()).isEqualTo(40303);
-        assertThat(ErrorCode.REGISTRATION_DISABLED.getHttpStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(ErrorCode.NOT_FOUND.getCode()).isEqualTo(40401);
-        assertThat(ErrorCode.NOT_FOUND.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(ErrorCode.TOO_MANY_REQUESTS.getCode()).isEqualTo(42901);
-        assertThat(ErrorCode.TOO_MANY_REQUESTS.getHttpStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-        assertThat(ErrorCode.INTERNAL_ERROR.getCode()).isEqualTo(50000);
-        assertThat(ErrorCode.INTERNAL_ERROR.getHttpStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+    void allSpecErrorCodesAndMessagesAreDefined() {
+        assertThat(ErrorCodeConstants.OK.getCode()).isEqualTo(0);
+        assertThat(ErrorCodeConstants.OK.getMsg()).isEqualTo("ok");
+        assertThat(ErrorCodeConstants.BAD_REQUEST.getCode()).isEqualTo(40001);
+        assertThat(ErrorCodeConstants.UNAUTHORIZED.getCode()).isEqualTo(40101);
+        assertThat(ErrorCodeConstants.REFRESH_TOKEN_INVALID.getCode()).isEqualTo(40102);
+        assertThat(ErrorCodeConstants.FORBIDDEN.getCode()).isEqualTo(40301);
+        assertThat(ErrorCodeConstants.BOOK_PASSWORD_REQUIRED.getCode()).isEqualTo(40302);
+        assertThat(ErrorCodeConstants.REGISTRATION_DISABLED.getCode()).isEqualTo(40303);
+        assertThat(ErrorCodeConstants.ACCOUNT_BANNED.getCode()).isEqualTo(40304);
+        assertThat(ErrorCodeConstants.ADMIN_PERMISSION_REQUIRED.getCode()).isEqualTo(40305);
+        assertThat(ErrorCodeConstants.NOT_FOUND.getCode()).isEqualTo(40401);
+        assertThat(ErrorCodeConstants.TOO_MANY_REQUESTS.getCode()).isEqualTo(42901);
+        assertThat(ErrorCodeConstants.INTERNAL_ERROR.getCode()).isEqualTo(50000);
     }
 
     @Test
     void bizExceptionPreservesErrorCodeMessageAndData() {
-        BizException defaultEx = new BizException(ErrorCode.REGISTRATION_DISABLED);
-        assertThat(defaultEx.getErrorCode()).isEqualTo(ErrorCode.REGISTRATION_DISABLED);
-        assertThat(defaultEx.getMessage()).isEqualTo("REGISTRATION_DISABLED");
+        BizException defaultEx = new BizException(ErrorCodeConstants.REGISTRATION_DISABLED);
+        assertThat(defaultEx.getErrorCode()).isEqualTo(ErrorCodeConstants.REGISTRATION_DISABLED);
+        assertThat(defaultEx.getMessage()).isEqualTo("公开注册已关闭");
         assertThat(defaultEx.getData()).isNull();
 
-        BizException richEx = new BizException(ErrorCode.BOOK_PASSWORD_REQUIRED, "需要密码", Map.of("bookName", "测试库"));
-        assertThat(richEx.getErrorCode()).isEqualTo(ErrorCode.BOOK_PASSWORD_REQUIRED);
-        assertThat(richEx.getMessage()).isEqualTo("需要密码");
+        BizException richEx = new BizException(ErrorCodeConstants.BOOK_PASSWORD_REQUIRED, Map.of("bookName", "测试库"));
+        assertThat(richEx.getErrorCode()).isEqualTo(ErrorCodeConstants.BOOK_PASSWORD_REQUIRED);
+        assertThat(richEx.getMessage()).isEqualTo("访问密码凭证无效或已过期");
         assertThat(richEx.getData()).isEqualTo(Map.of("bookName", "测试库"));
     }
 }

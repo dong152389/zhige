@@ -1,6 +1,6 @@
 package com.zhige.common.exception;
 
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.api.Result;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
@@ -47,7 +47,7 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(get("/test/biz"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(40302))
-                .andExpect(jsonPath("$.message").value("请输入密码"))
+                .andExpect(jsonPath("$.message").value("访问密码凭证无效或已过期"))
                 .andExpect(jsonPath("$.data.slug").value("secret-book"))
                 .andExpect(jsonPath("$.timestamp").isNumber());
     }
@@ -68,7 +68,7 @@ class GlobalExceptionHandlerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{invalid-json"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(40001))
+                .andExpect(jsonPath("$.code").value(40002))
                 .andExpect(jsonPath("$.message").value("请求体格式错误"));
     }
 
@@ -81,7 +81,7 @@ class GlobalExceptionHandlerTest {
 
         assertThat(response.getStatusCode().value()).isEqualTo(400);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getCode()).isEqualTo(ErrorCode.BAD_REQUEST.getCode());
+        assertThat(response.getBody().getCode()).isEqualTo(ErrorCodeConstants.BAD_REQUEST.getCode());
         assertThat(response.getBody().getMessage()).isNotBlank();
     }
 
@@ -93,7 +93,7 @@ class GlobalExceptionHandlerTest {
 
         assertThat(response.getStatusCode().value()).isEqualTo(400);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getCode()).isEqualTo(ErrorCode.BAD_REQUEST.getCode());
+        assertThat(response.getBody().getCode()).isEqualTo(ErrorCodeConstants.UPLOAD_SIZE_EXCEEDED.getCode());
     }
 
     @Test
@@ -114,7 +114,7 @@ class GlobalExceptionHandlerTest {
 
         @GetMapping("/biz")
         Result<Void> biz() {
-            throw new BizException(ErrorCode.BOOK_PASSWORD_REQUIRED, "请输入密码", Map.of("slug", "secret-book"));
+            throw new BizException(ErrorCodeConstants.BOOK_PASSWORD_REQUIRED, Map.of("slug", "secret-book"));
         }
 
         @PostMapping("/validate")

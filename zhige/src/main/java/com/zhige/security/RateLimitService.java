@@ -1,7 +1,7 @@
 package com.zhige.security;
 
 import cn.hutool.core.util.StrUtil;
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -47,7 +47,7 @@ public class RateLimitService {
      * @param bucketKey     限流桶业务键名（不含 {@code rl:} 前缀）
      * @param maxRequests   单个时间窗口内允许的最大请求次数；小于等于 0 时跳过限流
      * @param windowSeconds 时间窗口长度（单位：秒）；小于等于 0 时跳过限流
-     * @throws BizException 当窗口内可用令牌不足时抛出 {@link ErrorCode#TOO_MANY_REQUESTS}
+     * @throws BizException 当窗口内可用令牌不足时抛出 {@link ErrorCodeConstants#TOO_MANY_REQUESTS}
      */
     public void checkAndConsume(String bucketKey, int maxRequests, int windowSeconds) {
         if (StrUtil.isBlank(bucketKey) || maxRequests <= 0 || windowSeconds <= 0) {
@@ -61,7 +61,7 @@ public class RateLimitService {
         boolean acquired = rateLimiter.tryAcquire(1);
         if (!acquired) {
             log.warn("接口请求触发限流：bucketKey={}, maxRequests={}, windowSeconds={}", bucketKey, maxRequests, windowSeconds);
-            throw new BizException(ErrorCode.TOO_MANY_REQUESTS);
+            throw new BizException(ErrorCodeConstants.TOO_MANY_REQUESTS);
         }
     }
 

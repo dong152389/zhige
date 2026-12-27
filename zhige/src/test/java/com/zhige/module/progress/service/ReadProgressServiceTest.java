@@ -1,6 +1,6 @@
 package com.zhige.module.progress.service;
 
-import com.zhige.common.api.ErrorCode;
+import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.module.doc.entity.DocNode;
 import com.zhige.module.doc.mapper.DocNodeMapper;
@@ -111,12 +111,12 @@ class ReadProgressServiceTest {
     }
 
     @Test
-    void upsertProgressRejectsMissingOrGroupNodeWith40401() {
+    void upsertProgressRejectsMissingOrGroupNodeWith40406() {
         when(docNodeMapper.selectOne(any())).thenReturn(null);
         assertThatThrownBy(() -> readProgressService.upsertProgress(100L, 999L, new UpsertReadProgressRequest(50, "")))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.NOT_FOUND);
+                .isEqualTo(ErrorCodeConstants.DOC_NOT_FOUND);
 
         DocNode groupNode = DocNode.builder()
                 .id(2L).parentId(0L).nodeType("GROUP").title("分组").deletedTs(0L).build();
@@ -124,7 +124,7 @@ class ReadProgressServiceTest {
         assertThatThrownBy(() -> readProgressService.upsertProgress(100L, 2L, new UpsertReadProgressRequest(50, "")))
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.NOT_FOUND);
+                .isEqualTo(ErrorCodeConstants.DOC_NOT_FOUND);
 
         verify(userReadProgressMapper, never()).insert(any(UserReadProgress.class));
         verify(userReadProgressMapper, never()).updateById(any(UserReadProgress.class));

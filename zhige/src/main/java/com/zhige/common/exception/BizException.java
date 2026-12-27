@@ -15,37 +15,24 @@ public class BizException extends RuntimeException {
     private final Object data;
 
     /**
-     * 使用错误码默认消息构造业务异常。
+     * 使用错误码及其提示信息构造业务异常。
      *
-     * @param errorCode 业务错误码枚举
+     * @param errorCode 业务错误码对象
      */
     public BizException(ErrorCode errorCode) {
-        super(errorCode.getMessage());
+        super(errorCode.getMsg());
         this.errorCode = errorCode;
         this.data = null;
     }
 
     /**
-     * 使用错误码和自定义消息构造业务异常。
+     * 使用错误码及其提示信息并附带附加数据构造业务异常。
      *
-     * @param errorCode 业务错误码枚举
-     * @param message   自定义错误提示信息
-     */
-    public BizException(ErrorCode errorCode, String message) {
-        super(message);
-        this.errorCode = errorCode;
-        this.data = null;
-    }
-
-    /**
-     * 使用错误码、自定义消息及附加数据构造业务异常。
-     *
-     * @param errorCode 业务错误码枚举
-     * @param message   自定义错误提示信息
+     * @param errorCode 业务错误码对象
      * @param data      随错误响应返回的附加数据
      */
-    public BizException(ErrorCode errorCode, String message, Object data) {
-        super(message);
+    public BizException(ErrorCode errorCode, Object data) {
+        super(errorCode.getMsg());
         this.errorCode = errorCode;
         this.data = data;
     }

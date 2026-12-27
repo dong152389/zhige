@@ -1,0 +1,97 @@
+package com.zhige.module.doc.service;
+
+import com.zhige.module.doc.vo.TocItemVO;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class MarkdownTocExtractorTest {
+
+    @Test
+    void extractTocParsesH2ToH4AndIgnoresFencedCodeBlocks() {
+        String md = """
+                # Page Title
+
+                ## Getting Started
+
+                ```markdown
+                ## Fake Heading In Backticks
+                ### Another Fake
+                ```
+
+                ~~~java
+                #### Fake In Tilde Fence
+                ~~~
+
+                ````md
+                ```
+                ## Still Inside Outer Fence
+                ```
+                ````
+
+                ### Install `CLI`
+                #### Step **One**
+                ##### Too Deep
+                ##NoSpaceHeading
+                """;
+
+        List<TocItemVO> toc = MarkdownTocExtractor.extractToc(md);
+
+        assertThat(toc).containsExactly(
+                TocItemVO.builder().id("getting-started").title("Getting Started").level(2).build(),
+                TocItemVO.builder().id("install-cli").title("Install CLI").level(3).build(),
+                TocItemVO.builder().id("step-one").title("Step One").level(4).build()
+        );
+    }
+
+    @Test
+    void extractTocDeduplicatesHeadingsWithNumberedSuffixes() {
+        String md = """
+                ## Setup
+                ## Setup
+                ## Setup-1
+                ## Setup
+                """;
+
+        List<TocItemVO> toc = MarkdownTocExtractor.extractToc(md);
+
+        assertThat(toc).extracting(TocItemVO::getId)
+                .containsExactly("setup", "setup-1", "setup-1-1", "setup-2");
+    }
+
+    @Test
+    void extractFirstH1IgnoresCodeBlocks() {
+        String md = """
+                ```bash
+                # comment inside script
+                ```
+                ## Subtitle
+                # 真实标题
+                # Second Title
+                """;
+
+        assertThat(MarkdownTocExtractor.extractFirstH1(md)).isEqualTo("真实标题");
+    }
+
+    @Test
+    void countWordsCountsCjkCharactersAndLatinWords() {
+        String md = """
+                # Spring Boot 4 实战
+
+                欢迎使用 **知阁**，支持 [Markdown](https://example.com/long/url) 与代码：
+
+                ```java
+                int answer = 42;
+                ```
+                """;
+
+        // Spring(1) Boot(2) 4(3) 实(4) 战(5)
+        // 欢(6) 迎(7) 使(8) 用(9) 知(10) 阁(11) 支(12) 持(13) Markdown(14) 与(15) 代(16) 码(17)
+        // int(18) answer(19) 42(20)
+        assertThat(MarkdownTocExtractor.countWords(md)).isEqualTo(20);
+        assertThat(MarkdownTocExtractor.countWords("   ")).isZero();
+        assertThat(MarkdownTocExtractor.countWords(null)).isZero();
+    }
+}

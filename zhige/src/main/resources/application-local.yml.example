@@ -1,0 +1,57 @@
+# Copy this file to application-local.yml (git-ignored) and fill in your local/remote middleware settings.
+# Run with: mvn spring-boot:run -Dspring-boot.run.profiles=local
+
+spring:
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/zhige?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+    username: root
+    password: your_mysql_password
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password:
+  mail:
+    host: smtp.example.com
+    port: 465
+    username:
+    password:
+
+zhige:
+  cors-allowed-origins:
+    - http://localhost:5173
+    - http://127.0.0.1:5173
+  mail:
+    # Keep false in local dev to log 6-digit verification codes to console
+    enabled: false
+    from: noreply@zhige.local
+  jwt:
+    # Replace with a strong random secret (>= 32 chars)
+    secret: replace-with-your-local-jwt-secret-at-least-32-chars
+  admin:
+    # Set init-enabled=true with a strong password to bootstrap an initial ADMIN when none exists
+    init-enabled: false
+    username: admin
+    email: admin@zhige.local
+    password: replace-with-strong-admin-password
+    nickname: 管理员
+  storage:
+    # local | s3
+    provider: local
+    public-base-url: /uploads
+    local:
+      root-dir: ./uploads
+    s3:
+      endpoint: http://127.0.0.1:9000
+      region: us-east-1
+      bucket: zhige
+      access-key:
+      secret-key:
+      path-style-access: true
+  search:
+    # mysql | meilisearch
+    provider: mysql
+    meilisearch:
+      url: http://127.0.0.1:7700
+      api-key:
+      index-name: zhige_docs

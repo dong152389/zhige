@@ -1,0 +1,140 @@
+name: zhige
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: zhige-mysql
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-zhige}
+      MYSQL_USER: ${MYSQL_USER:-zhige}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - zhige-net
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: zhige-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - zhige-net
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.12
+    container_name: zhige-meilisearch
+    restart: unless-stopped
+    environment:
+      MEILI_ENV: production
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - meili_data:/meili_data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:7700/health | grep -q available"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - zhige-net
+
+  zhige-backend:
+    build:
+      context: ..
+      dockerfile: deploy/backend.Dockerfile
+    container_name: zhige-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      meilisearch:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: 8080
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-zhige}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+      DB_USERNAME: ${MYSQL_USER:-zhige}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      ZHIGE_JWT_SECRET: ${ZHIGE_JWT_SECRET}
+      ZHIGE_CORS_ALLOWED_ORIGINS: ${ZHIGE_CORS_ALLOWED_ORIGINS:-http://localhost}
+      ZHIGE_SEARCH_PROVIDER: ${ZHIGE_SEARCH_PROVIDER:-meilisearch}
+      ZHIGE_MEILI_URL: http://meilisearch:7700
+      ZHIGE_MEILI_API_KEY: ${MEILI_MASTER_KEY}
+      ZHIGE_STORAGE_PROVIDER: ${ZHIGE_STORAGE_PROVIDER:-local}
+      ZHIGE_STORAGE_LOCAL_DIR: /data/uploads
+      ZHIGE_STORAGE_PUBLIC_BASE_URL: ${ZHIGE_STORAGE_PUBLIC_BASE_URL:-/uploads}
+      ZHIGE_S3_ENDPOINT: ${ZHIGE_S3_ENDPOINT:-}
+      ZHIGE_S3_REGION: ${ZHIGE_S3_REGION:-us-east-1}
+      ZHIGE_S3_BUCKET: ${ZHIGE_S3_BUCKET:-zhige}
+      ZHIGE_S3_ACCESS_KEY: ${ZHIGE_S3_ACCESS_KEY:-}
+      ZHIGE_S3_SECRET_KEY: ${ZHIGE_S3_SECRET_KEY:-}
+      ZHIGE_S3_PATH_STYLE_ACCESS: ${ZHIGE_S3_PATH_STYLE_ACCESS:-false}
+      ZHIGE_MAIL_ENABLED: ${ZHIGE_MAIL_ENABLED:-false}
+      ZHIGE_MAIL_FROM: ${ZHIGE_MAIL_FROM:-noreply@example.com}
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-smtp.example.com}
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-465}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
+      UPLOAD_MAX_IMAGE_MB: ${UPLOAD_MAX_IMAGE_MB:-10}
+    volumes:
+      - uploads_data:/data/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks:
+      - zhige-net
+
+  zhige-frontend:
+    build:
+      context: ..
+      dockerfile: deploy/frontend.Dockerfile
+    container_name: zhige-frontend
+    restart: unless-stopped
+    depends_on:
+      zhige-backend:
+        condition: service_healthy
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - uploads_data:/data/uploads:ro
+    networks:
+      - zhige-net
+
+volumes:
+  mysql_data:
+  redis_data:
+  meili_data:
+  uploads_data:
+
+networks:
+  zhige-net:
+    driver: bridge

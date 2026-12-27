@@ -1,0 +1,51 @@
+{
+  "name": "zhige-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "知阁（ZhiGe）多租户云端知识库平台前端 SPA",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "type-check": "vue-tsc --noEmit -p tsconfig.app.json"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/language-data": "^6.5.2",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@lezer/highlight": "^1.2.5",
+    "axios": "^1.8.4",
+    "codemirror": "^6.0.2",
+    "diff": "^10.0.1",
+    "dompurify": "^3.5.2",
+    "katex": "^0.19.2",
+    "lucide-vue-next": "^0.479.0",
+    "markdown-it": "^15.2.1",
+    "markdown-it-container": "^4.0.0",
+    "mermaid": "^13.0.0",
+    "naive-ui": "^2.41.0",
+    "pinia": "^3.0.1",
+    "shiki": "^4.8.2",
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@types/diff": "^7.0.2",
+    "@types/dompurify": "^3.0.5",
+    "@types/katex": "^0.16.8",
+    "@types/markdown-it": "^14.2.0",
+    "@types/markdown-it-container": "^4.0.1",
+    "@types/node": "^22.13.10",
+    "@vitejs/plugin-vue": "^5.2.3",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.5.3",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.1",
+    "vue-tsc": "^2.2.8"
+  }
+}

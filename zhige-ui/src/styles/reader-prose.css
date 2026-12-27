@@ -1,0 +1,681 @@
+/* ==========================================================================
+   知阁（ZhiGe）阅读端专属排版样式（reader-prose.css）
+   严格由 tokens.css CSS Variables 驱动，零组件库厚重感，适配编辑预览与阅读页共用
+   ========================================================================== */
+
+.reader-prose {
+  width: 100%;
+  max-width: var(--zg-prose-max-width);
+  color: var(--zg-text-primary);
+  font-family: var(--zg-font-sans);
+  font-size: 15.5px;
+  line-height: 1.78;
+  letter-spacing: -0.004em;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+}
+
+.reader-prose > :first-child {
+  margin-top: 0;
+}
+
+.reader-prose > :last-child {
+  margin-bottom: 0;
+}
+
+/* 标题体系与悬停锚点 */
+.reader-prose h1,
+.reader-prose h2,
+.reader-prose h3,
+.reader-prose h4 {
+  position: relative;
+  color: var(--zg-text-primary);
+  font-weight: 650;
+  letter-spacing: -0.022em;
+  scroll-margin-top: calc(var(--zg-header-height) + 28px);
+}
+
+.reader-prose h1 {
+  margin: 0 0 1rem;
+  font-size: clamp(1.85rem, 3vw, 2.2rem);
+  line-height: 1.24;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.reader-prose h2 {
+  margin: 2.75rem 0 0.95rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--zg-border-subtle);
+  font-size: 1.42rem;
+  line-height: 1.32;
+}
+
+.reader-prose h3 {
+  margin: 2rem 0 0.7rem;
+  font-size: 1.15rem;
+  line-height: 1.4;
+}
+
+.reader-prose h4 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.98rem;
+  line-height: 1.45;
+  color: var(--zg-text-primary);
+}
+
+.reader-prose .header-anchor,
+.reader-prose .zg-heading-anchor {
+  position: absolute;
+  left: -1.35em;
+  padding-right: 0.35em;
+  color: var(--zg-accent);
+  font-weight: 500;
+  text-decoration: none;
+  opacity: 0;
+  transform: translateX(3px);
+  transition: opacity 150ms var(--zg-ease), transform 150ms var(--zg-ease);
+}
+
+.reader-prose h2:hover .header-anchor,
+.reader-prose h3:hover .header-anchor,
+.reader-prose h4:hover .header-anchor,
+.reader-prose h2:hover .zg-heading-anchor,
+.reader-prose h3:hover .zg-heading-anchor,
+.reader-prose h4:hover .zg-heading-anchor,
+.reader-prose .header-anchor:focus-visible,
+.reader-prose .zg-heading-anchor:focus-visible {
+  opacity: 0.9;
+  transform: translateX(0);
+}
+
+/* 段落与强调 */
+.reader-prose p {
+  margin: 1rem 0;
+  color: var(--zg-text-secondary);
+}
+
+.reader-prose .lead {
+  margin-top: 0.25rem;
+  margin-bottom: 1.75rem;
+  font-size: 1.06rem;
+  line-height: 1.72;
+  color: var(--zg-text-muted);
+}
+
+.reader-prose strong {
+  font-weight: 600;
+  color: var(--zg-text-primary);
+}
+
+.reader-prose a:not(.header-anchor):not(.zg-heading-anchor) {
+  color: var(--zg-accent-text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--zg-accent-border);
+  text-underline-offset: 3px;
+  transition: color 140ms var(--zg-ease), text-decoration-color 140ms var(--zg-ease);
+}
+
+.reader-prose a:not(.header-anchor):not(.zg-heading-anchor):hover {
+  color: var(--zg-accent-hover);
+  text-decoration-color: currentColor;
+}
+
+/* 列表 */
+.reader-prose ul,
+.reader-prose ol {
+  margin: 0.9rem 0 1.15rem;
+  padding-left: 1.4rem;
+  color: var(--zg-text-secondary);
+}
+
+.reader-prose ul {
+  list-style-type: disc;
+}
+
+.reader-prose ol {
+  list-style-type: decimal;
+}
+
+.reader-prose li {
+  margin: 0.38rem 0;
+  padding-left: 0.2rem;
+}
+
+.reader-prose li::marker {
+  color: var(--zg-text-faint);
+}
+
+.reader-prose li > ul,
+.reader-prose li > ol {
+  margin: 0.35rem 0 0.5rem;
+}
+
+/* 分隔线 */
+.reader-prose hr {
+  margin: 2.25rem 0;
+  border: 0;
+  border-top: 1px solid var(--zg-border-default);
+}
+
+/* 行内代码与按键标记 */
+.reader-prose :not(pre) > code {
+  padding: 0.16em 0.42em;
+  border-radius: 6px;
+  border: 1px solid var(--zg-inline-code-border);
+  background-color: var(--zg-inline-code-bg);
+  color: var(--zg-inline-code-text);
+  font-family: var(--zg-font-mono);
+  font-size: 0.86em;
+  font-weight: 500;
+  white-space: break-spaces;
+}
+
+.reader-prose kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1em 0.42em;
+  border-radius: 5px;
+  border: 1px solid var(--zg-border-strong);
+  border-bottom-width: 2px;
+  background-color: var(--zg-bg-subtle);
+  color: var(--zg-text-secondary);
+  font-family: var(--zg-font-mono);
+  font-size: 0.78em;
+  line-height: 1.35;
+}
+
+/* 引用块 */
+.reader-prose blockquote {
+  margin: 1.35rem 0;
+  padding: 0.25rem 0 0.25rem 1.15rem;
+  border-left: 3px solid var(--zg-border-strong);
+  color: var(--zg-text-muted);
+}
+
+.reader-prose blockquote p {
+  margin: 0.45rem 0;
+  color: inherit;
+}
+
+/* 任务列表（- [ ] / - [x]） */
+.reader-prose ul.zg-task-list {
+  list-style: none;
+  padding-left: 0.25rem;
+}
+
+.reader-prose li.zg-task-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-left: 0;
+}
+
+.reader-prose li.zg-task-item > p {
+  margin: 0;
+  flex: 1;
+}
+
+.reader-prose .zg-task-checkbox {
+  margin-top: 0.42rem;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--zg-accent);
+  cursor: default;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   VuePress 风格高质感 Callout 容器 (::: tip / info / warning / danger / details)
+   ========================================================================== */
+.reader-prose .custom-block,
+.reader-prose .zg-callout {
+  margin: 1.5rem 0;
+  padding: 0.95rem 1.15rem;
+  border-radius: var(--zg-radius-lg);
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-subtle);
+  font-size: 0.94rem;
+  line-height: 1.68;
+  transition: var(--zg-theme-transition);
+}
+
+.reader-prose .custom-block-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.4rem;
+  font-size: 0.84rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.reader-prose .custom-block p,
+.reader-prose .zg-callout p {
+  margin: 0.35rem 0;
+  color: var(--zg-text-secondary);
+}
+
+.reader-prose .custom-block > :last-child,
+.reader-prose .zg-callout > :last-child {
+  margin-bottom: 0;
+}
+
+.reader-prose .custom-block.tip,
+.reader-prose .zg-callout-tip {
+  background-color: var(--zg-callout-tip-bg);
+  border-color: var(--zg-callout-tip-border);
+}
+.reader-prose .custom-block.tip .custom-block-title,
+.reader-prose .zg-callout-tip .custom-block-title {
+  color: var(--zg-callout-tip-title);
+}
+
+.reader-prose .custom-block.info,
+.reader-prose .zg-callout-info {
+  background-color: var(--zg-callout-info-bg);
+  border-color: var(--zg-callout-info-border);
+}
+.reader-prose .custom-block.info .custom-block-title,
+.reader-prose .zg-callout-info .custom-block-title {
+  color: var(--zg-callout-info-title);
+}
+
+.reader-prose .custom-block.warning,
+.reader-prose .zg-callout-warning {
+  background-color: var(--zg-callout-warning-bg);
+  border-color: var(--zg-callout-warning-border);
+}
+.reader-prose .custom-block.warning .custom-block-title,
+.reader-prose .zg-callout-warning .custom-block-title {
+  color: var(--zg-callout-warning-title);
+}
+
+.reader-prose .custom-block.danger,
+.reader-prose .zg-callout-danger {
+  background-color: var(--zg-callout-danger-bg);
+  border-color: var(--zg-callout-danger-border);
+}
+.reader-prose .custom-block.danger .custom-block-title,
+.reader-prose .zg-callout-danger .custom-block-title {
+  color: var(--zg-callout-danger-title);
+}
+
+.reader-prose details.custom-block.details,
+.reader-prose details.zg-details {
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--zg-callout-details-bg);
+  border-color: var(--zg-callout-details-border);
+}
+
+.reader-prose details.custom-block.details > summary,
+.reader-prose details.zg-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.85rem 1.1rem;
+  color: var(--zg-callout-details-title);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  transition: background-color 140ms var(--zg-ease);
+}
+
+.reader-prose details.custom-block.details > summary::-webkit-details-marker,
+.reader-prose details.zg-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reader-prose details.custom-block.details > summary::before,
+.reader-prose details.zg-details > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.75px solid currentColor;
+  border-bottom: 1.75px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 160ms var(--zg-ease);
+  opacity: 0.7;
+  margin-right: 2px;
+}
+
+.reader-prose details.custom-block.details[open] > summary::before,
+.reader-prose details.zg-details[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.reader-prose details.custom-block.details > summary:hover,
+.reader-prose details.zg-details > summary:hover {
+  background-color: var(--zg-bg-hover);
+}
+
+.reader-prose details.custom-block.details .details-body,
+.reader-prose details.zg-details .details-body {
+  padding: 0.75rem 1.1rem 0.95rem;
+  border-top: 1px solid var(--zg-border-subtle);
+}
+
+/* ==========================================================================
+   现代圆角代码块卡片
+   ========================================================================== */
+.reader-prose .code-card,
+.reader-prose .zg-code-card,
+.reader-prose .vp-code-block {
+  margin: 1.5rem 0;
+  border-radius: var(--zg-radius-lg);
+  border: 1px solid var(--zg-code-border);
+  background-color: var(--zg-code-bg);
+  overflow: hidden;
+  transition: var(--zg-theme-transition);
+}
+
+.reader-prose .zg-code-group-panel {
+  display: none;
+}
+
+.reader-prose .zg-code-group-panel.is-active {
+  display: block;
+}
+
+.reader-prose .code-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  height: 38px;
+  padding: 0 0.75rem 0 1rem;
+  background-color: var(--zg-code-header-bg);
+  border-bottom: 1px solid var(--zg-border-subtle);
+  font-family: var(--zg-font-mono);
+  font-size: 12px;
+  color: var(--zg-code-muted);
+}
+
+.reader-prose .code-card-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 100%;
+}
+
+.reader-prose .code-card-tab,
+.reader-prose .zg-code-group-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 0.65rem;
+  border: 0;
+  font-family: var(--zg-font-mono);
+  font-size: 12px;
+  color: var(--zg-code-muted);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 140ms var(--zg-ease);
+}
+
+.reader-prose .code-card-tab:hover,
+.reader-prose .zg-code-group-tab:hover {
+  color: var(--zg-text-primary);
+}
+
+.reader-prose .code-card-tab.is-active,
+.reader-prose .zg-code-group-tab.is-active {
+  color: var(--zg-accent-text);
+  font-weight: 500;
+}
+
+.reader-prose .code-card-tab.is-active::after,
+.reader-prose .zg-code-group-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 0.45rem;
+  right: 0.45rem;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background-color: var(--zg-accent);
+}
+
+.reader-prose .code-card-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 12px;
+  color: var(--zg-code-muted);
+  letter-spacing: 0.01em;
+}
+
+.reader-prose .code-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 26px;
+  padding: 0 0.55rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--zg-code-muted);
+  font-family: var(--zg-font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms var(--zg-ease), color 140ms var(--zg-ease),
+    border-color 140ms var(--zg-ease);
+}
+
+.reader-prose .code-copy-btn:hover {
+  background-color: var(--zg-bg-hover);
+  border-color: var(--zg-border-default);
+  color: var(--zg-text-primary);
+}
+
+.reader-prose .code-copy-btn.is-copied {
+  color: var(--zg-accent-text);
+  background-color: var(--zg-accent-soft);
+}
+
+.reader-prose pre {
+  margin: 0;
+  padding: 1rem 0;
+  overflow-x: auto;
+  background-color: var(--zg-code-bg);
+  color: var(--zg-code-text);
+  font-family: var(--zg-font-mono);
+  font-size: 13.25px;
+  line-height: 1.68;
+  tab-size: 2;
+}
+
+.reader-prose pre code {
+  display: block;
+  min-width: max-content;
+  font-family: inherit;
+  font-size: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+}
+
+.reader-prose .code-line {
+  display: flex;
+  padding: 0 1.15rem;
+}
+
+.reader-prose .code-line.is-highlighted,
+.reader-prose .code-line.zg-line-highlight {
+  background-color: var(--zg-code-line-highlight);
+  box-shadow: inset 2px 0 0 var(--zg-accent);
+}
+
+.reader-prose .code-line-content {
+  flex: 1;
+  white-space: pre;
+}
+
+/* Shiki 双主题 CSS 变量驱动（无闪屏秒切亮暗） */
+.reader-prose .shiki-tok {
+  color: var(--shiki-light, var(--zg-code-text));
+}
+
+.dark .reader-prose .shiki-tok {
+  color: var(--shiki-dark, var(--zg-code-text));
+}
+
+.reader-prose .code-line-num {
+  width: 2.25rem;
+  flex-shrink: 0;
+  margin-right: 0.9rem;
+  color: var(--zg-text-faint);
+  text-align: right;
+  user-select: none;
+  opacity: 0.72;
+}
+
+/* 代码轻着色 token */
+.reader-prose .tok-kw { color: var(--zg-syn-kw); font-weight: 500; }
+.reader-prose .tok-str { color: var(--zg-syn-str); }
+.reader-prose .tok-fn { color: var(--zg-syn-fn); }
+.reader-prose .tok-type { color: var(--zg-syn-type); }
+.reader-prose .tok-num { color: var(--zg-syn-num); }
+.reader-prose .tok-cmt { color: var(--zg-syn-cmt); font-style: italic; }
+.reader-prose .tok-prop { color: var(--zg-syn-prop); }
+
+/* 表格 */
+.reader-prose .table-wrap {
+  margin: 1.5rem 0;
+  overflow-x: auto;
+  border: 1px solid var(--zg-border-default);
+  border-radius: var(--zg-radius-lg);
+}
+
+.reader-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  text-align: left;
+}
+
+.reader-prose thead {
+  background-color: var(--zg-bg-subtle);
+}
+
+.reader-prose th {
+  padding: 0.7rem 0.95rem;
+  border-bottom: 1px solid var(--zg-border-default);
+  color: var(--zg-text-primary);
+  font-weight: 600;
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+
+.reader-prose td {
+  padding: 0.7rem 0.95rem;
+  border-bottom: 1px solid var(--zg-border-subtle);
+  color: var(--zg-text-secondary);
+}
+
+.reader-prose tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.reader-prose tbody tr:hover {
+  background-color: var(--zg-bg-hover);
+}
+
+/* 图片 */
+.reader-prose img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.5rem auto;
+  border-radius: var(--zg-radius-lg);
+  border: 1px solid var(--zg-border-default);
+}
+
+/* Mermaid 图表卡片 */
+.reader-prose .zg-mermaid {
+  margin: 1.5rem 0;
+  padding: 1.25rem;
+  border-radius: var(--zg-radius-lg);
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-subtle);
+  overflow-x: auto;
+  transition: var(--zg-theme-transition);
+}
+
+.reader-prose .zg-mermaid-canvas {
+  display: flex;
+  justify-content: center;
+  min-height: 60px;
+}
+
+.reader-prose .zg-mermaid-canvas svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.reader-prose .zg-mermaid-loading {
+  padding: 0.75rem 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--zg-text-faint);
+}
+
+.reader-prose .zg-mermaid-error {
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--zg-radius-md);
+  border: 1px solid var(--zg-callout-danger-border);
+  background-color: var(--zg-callout-danger-bg);
+  font-size: 12.5px;
+}
+
+.reader-prose .zg-mermaid-error-title {
+  font-weight: 600;
+  color: var(--zg-callout-danger-title);
+}
+
+.reader-prose .zg-mermaid-error-msg {
+  margin-top: 0.25rem;
+  font-family: var(--zg-font-mono);
+  font-size: 12px;
+  color: var(--zg-text-secondary);
+}
+
+/* KaTeX 块级公式 */
+.reader-prose .zg-math-block {
+  margin: 1.4rem 0;
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border-radius: var(--zg-radius-lg);
+  background-color: var(--zg-bg-subtle);
+  border: 1px solid var(--zg-border-subtle);
+  text-align: center;
+}
+
+.reader-prose .katex-display {
+  margin: 0.2rem 0;
+}
+
+@media (max-width: 768px) {
+  .reader-prose {
+    font-size: 15px;
+    line-height: 1.74;
+  }
+
+  .reader-prose .header-anchor,
+  .reader-prose .zg-heading-anchor {
+    position: static;
+    opacity: 0.45;
+    margin-right: 0.25em;
+    transform: none;
+  }
+}

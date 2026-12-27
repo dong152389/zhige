@@ -1,0 +1,44 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.openidea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+!.vscode/extensions.json
+.settings/
+.project
+.classpath
+
+# Java / Maven
+zhige/target/
+*.class
+*.log
+hs_err_pid*
+
+# Node / Frontend
+zhige-ui/node_modules/
+zhige-ui/dist/
+zhige-ui/dist-ssr/
+zhige-ui/*.local
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Local secrets & environment configs
+.env
+.env.*
+!.env.example
+deploy/.env
+deploy/.env.*
+!deploy/.env.example
+zhige/src/main/resources/application-local.yml
+zhige/src/main/resources/application-local.yaml
+
+# Local file uploads & temp data
+uploads/
+zhige/uploads/
+tmp/
+*.tmp

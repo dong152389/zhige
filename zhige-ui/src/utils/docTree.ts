@@ -1,0 +1,233 @@
+import type { DocTreeNode, DropPosition } from '@/types/doc'
+
+export const MAX_TREE_DEPTH = 4
+export const ROOT_PARENT_ID = '0'
+
+export interface NodeLocation {
+  node: DocTreeNode
+  parent: DocTreeNode | null
+  siblings: DocTreeNode[]
+  index: number
+}
+
+export interface DropValidationResult {
+  allowed: boolean
+  reason?: string
+  targetParentId?: string
+  targetIndex?: number
+  isNoOp?: boolean
+}
+
+export interface TreeStats {
+  total: number
+  docs: number
+  groups: number
+  links: number
+  publishedDocs: number
+}
+
+export function normalizeParentId(parentId?: string | null): string {
+  const trimmed = parentId?.trim() ?? ''
+  return trimmed === '' ? ROOT_PARENT_ID : trimmed
+}
+
+/** 查找节点及其父节点、同级数组与当前下标 */
+export function findNodeLocation(
+  nodes: DocTreeNode[],
+  targetId: string,
+  parent: DocTreeNode | null = null,
+): NodeLocation | null {
+  for (let i = 0; i < nodes.length; i += 1) {
+    const node = nodes[i]
+    if (!node) continue
+    if (node.id === targetId) {
+      return { node, parent, siblings: nodes, index: i }
+    }
+    if (node.children?.length) {
+      const found = findNodeLocation(node.children, targetId, node)
+      if (found) return found
+    }
+  }
+  return null
+}
+
+/** 查找指定节点 */
+export function findNodeById(nodes: DocTreeNode[], targetId: string): DocTreeNode | null {
+  return findNodeLocation(nodes, targetId)?.node ?? null
+}
+
+/** 计算子树相对高度（叶子节点高度为 1） */
+export function getSubtreeHeight(node: DocTreeNode): number {
+  if (!node.children || node.children.length === 0) {
+    return 1
+  }
+  let maxChildHeight = 0
+  for (const child of node.children) {
+    const height = getSubtreeHeight(child)
+    if (height > maxChildHeight) {
+      maxChildHeight = height
+    }
+  }
+  return 1 + maxChildHeight
+}
+
+/** 判断 candidateId 是否是 ancestor 自身或其后代 */
+export function isSelfOrDescendant(ancestor: DocTreeNode, candidateId: string): boolean {
+  if (ancestor.id === candidateId) return true
+  if (!ancestor.children?.length) return false
+  return ancestor.children.some((child) => isSelfOrDescendant(child, candidateId))
+}
+
+/** 收集节点所有祖先 ID（用于自动展开） */
+export function collectAncestorIds(
+  nodes: DocTreeNode[],
+  targetId: string,
+  path: string[] = [],
+): string[] | null {
+  for (const node of nodes) {
+    if (node.id === targetId) {
+      return path
+    }
+    if (node.children?.length) {
+      const found = collectAncestorIds(node.children, targetId, [...path, node.id])
+      if (found) return found
+    }
+  }
+  return null
+}
+
+/** 收集所有拥有子节点的节点 ID（或全部 GROUP 节点） */
+export function collectExpandableIds(nodes: DocTreeNode[]): string[] {
+  const ids: string[] = []
+  const visit = (list: DocTreeNode[]) => {
+    for (const node of list) {
+      if (node.children?.length || node.nodeType === 'GROUP') {
+        ids.push(node.id)
+      }
+      if (node.children?.length) {
+        visit(node.children)
+      }
+    }
+  }
+  visit(nodes)
+  return ids
+}
+
+/** 统计目录树各类型节点数量 */
+export function countTreeNodes(nodes: DocTreeNode[]): TreeStats {
+  const stats: TreeStats = {
+    total: 0,
+    docs: 0,
+    groups: 0,
+    links: 0,
+    publishedDocs: 0,
+  }
+  const visit = (list: DocTreeNode[]) => {
+    for (const node of list) {
+      stats.total += 1
+      if (node.nodeType === 'DOC') {
+        stats.docs += 1
+        if (node.isPublished) stats.publishedDocs += 1
+      } else if (node.nodeType === 'GROUP') {
+        stats.groups += 1
+      } else if (node.nodeType === 'LINK') {
+        stats.links += 1
+      }
+      if (node.children?.length) {
+        visit(node.children)
+      }
+    }
+  }
+  visit(nodes)
+  return stats
+}
+
+/** 计算拖放合法性与精确的后端 move 参数（targetIndex 基于移除源节点后的同级索引） */
+export function validateTreeDrop(
+  nodes: DocTreeNode[],
+  draggedId: string,
+  targetId: string,
+  position: DropPosition,
+): DropValidationResult {
+  const draggedLoc = findNodeLocation(nodes, draggedId)
+  const targetLoc = findNodeLocation(nodes, targetId)
+  if (!draggedLoc || !targetLoc) {
+    return { allowed: false, reason: '节点已变更，请刷新' }
+  }
+
+  const draggedNode = draggedLoc.node
+  const targetNode = targetLoc.node
+
+  if (draggedNode.id === targetNode.id) {
+    return { allowed: false, isNoOp: true, reason: '不能移动到自身' }
+  }
+
+  if (isSelfOrDescendant(draggedNode, targetNode.id)) {
+    return { allowed: false, reason: '不能移入自身子孙节点' }
+  }
+
+  const subtreeHeight = getSubtreeHeight(draggedNode)
+  const draggedParentId = normalizeParentId(draggedNode.parentId)
+
+  if (position === 'inside') {
+    if (targetNode.nodeType === 'LINK') {
+      return { allowed: false, reason: '外链不可作为父级' }
+    }
+    if (targetNode.depth + subtreeHeight > MAX_TREE_DEPTH) {
+      return { allowed: false, reason: `超过最大 ${MAX_TREE_DEPTH} 级` }
+    }
+
+    const children = targetNode.children ?? []
+    const isSameParent = draggedParentId === targetNode.id
+    const targetIndex = isSameParent ? Math.max(0, children.length - 1) : children.length
+    const isNoOp = isSameParent && draggedLoc.index === children.length - 1
+
+    return {
+      allowed: true,
+      targetParentId: targetNode.id,
+      targetIndex,
+      isNoOp,
+    }
+  }
+
+  // before 或 after：与 targetNode 同级
+  const targetParentDepth = targetLoc.parent ? targetLoc.parent.depth : 0
+  if (targetParentDepth + subtreeHeight > MAX_TREE_DEPTH) {
+    return { allowed: false, reason: `超过最大 ${MAX_TREE_DEPTH} 级` }
+  }
+
+  const targetParentId = targetLoc.parent ? targetLoc.parent.id : ROOT_PARENT_ID
+  const rawIndex = position === 'before' ? targetLoc.index : targetLoc.index + 1
+  const isSameParent = draggedParentId === targetParentId
+  const adjustedIndex = isSameParent && draggedLoc.index < rawIndex ? rawIndex - 1 : rawIndex
+  const isNoOp = isSameParent && adjustedIndex === draggedLoc.index
+
+  return {
+    allowed: true,
+    targetParentId,
+    targetIndex: Math.max(0, adjustedIndex),
+    isNoOp,
+  }
+}
+
+/** 计算拖放到根目录末尾时的参数 */
+export function validateDropToRootEnd(
+  nodes: DocTreeNode[],
+  draggedId: string,
+): DropValidationResult {
+  const draggedLoc = findNodeLocation(nodes, draggedId)
+  if (!draggedLoc) {
+    return { allowed: false, reason: '节点已变更，请刷新' }
+  }
+  const draggedParentId = normalizeParentId(draggedLoc.node.parentId)
+  const isAlreadyRoot = draggedParentId === ROOT_PARENT_ID
+  const targetIndex = isAlreadyRoot ? Math.max(0, nodes.length - 1) : nodes.length
+  const isNoOp = isAlreadyRoot && draggedLoc.index === nodes.length - 1
+
+  return {
+    allowed: true,
+    targetParentId: ROOT_PARENT_ID,
+    targetIndex,
+    isNoOp,
+  }
+}

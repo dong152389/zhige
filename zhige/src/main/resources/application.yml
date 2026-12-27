@@ -1,0 +1,71 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: zhige-backend
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/zhige?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:123456}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 5s
+  mail:
+    host: ${SPRING_MAIL_HOST:smtp.example.com}
+    port: ${SPRING_MAIL_PORT:465}
+    username: ${SPRING_MAIL_USERNAME:}
+    password: ${SPRING_MAIL_PASSWORD:}
+    default-encoding: UTF-8
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 25MB
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: assign_id
+
+zhige:
+  app-name: 知阁
+  cors-allowed-origins: ${ZHIGE_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+  mail:
+    enabled: ${ZHIGE_MAIL_ENABLED:false}
+    from: ${ZHIGE_MAIL_FROM:noreply@zhige.local}
+    code-ttl-seconds: 300
+  jwt:
+    secret: ${ZHIGE_JWT_SECRET:zhige-dev-secret-change-me-in-production-min-32-chars}
+    access-token-expire-minutes: 30
+    refresh-token-expire-days: 7
+    book-access-token-expire-hours: 24
+  admin:
+    init-enabled: ${ZHIGE_ADMIN_INIT_ENABLED:false}
+    username: ${ZHIGE_ADMIN_USERNAME:admin}
+    email: ${ZHIGE_ADMIN_EMAIL:admin@zhige.local}
+    password: ${ZHIGE_ADMIN_PASSWORD:}
+    nickname: ${ZHIGE_ADMIN_NICKNAME:管理员}
+  storage:
+    provider: ${ZHIGE_STORAGE_PROVIDER:local}
+    public-base-url: ${ZHIGE_STORAGE_PUBLIC_BASE_URL:/uploads}
+    local:
+      root-dir: ${ZHIGE_STORAGE_LOCAL_DIR:./uploads}
+    s3:
+      endpoint: ${ZHIGE_S3_ENDPOINT:}
+      region: ${ZHIGE_S3_REGION:us-east-1}
+      bucket: ${ZHIGE_S3_BUCKET:zhige}
+      access-key: ${ZHIGE_S3_ACCESS_KEY:}
+      secret-key: ${ZHIGE_S3_SECRET_KEY:}
+      path-style-access: ${ZHIGE_S3_PATH_STYLE_ACCESS:false}
+  search:
+    provider: ${ZHIGE_SEARCH_PROVIDER:mysql}
+    meilisearch:
+      url: ${ZHIGE_MEILI_URL:http://127.0.0.1:7700}
+      api-key: ${ZHIGE_MEILI_API_KEY:}
+      index-name: ${ZHIGE_MEILI_INDEX:zhige_docs}

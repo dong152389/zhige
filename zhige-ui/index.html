@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>知阁 · 现代云端知识库平台</title>
+    <meta
+      name="description"
+      content="知阁（ZhiGe）是面向公众开放注册的多租户云端知识库平台，提供高质感现代技术文档阅读与在线 Markdown 写作体验。"
+    />
+    <script>
+      // 首屏防闪烁：在样式挂载前同步解析本地主题偏好
+      (function () {
+        try {
+          var pref = localStorage.getItem('zhige-theme') || 'system';
+          var isDark =
+            pref === 'dark' ||
+            (pref === 'system' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (isDark) document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
+    <meta name="naive-ui-style" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -15,6 +15,14 @@ public final class DocConstants {
             NODE_TYPE_LINK
     );
 
+    public static final String VISIBILITY_PUBLIC = "PUBLIC";
+    public static final String VISIBILITY_PRIVATE = "PRIVATE";
+
+    public static final Set<String> ALLOWED_VISIBILITIES = Set.of(
+            VISIBILITY_PUBLIC,
+            VISIBILITY_PRIVATE
+    );
+
     public static final String DELETE_SOURCE_DIRECT = "DIRECT";
     public static final String DELETE_SOURCE_CASCADE = "CASCADE";
 
@@ -23,6 +31,8 @@ public final class DocConstants {
     public static final int SORT_STEP = 10;
     public static final int MAX_VERSION_COUNT = 50;
     public static final long MAX_MARKDOWN_IMPORT_BYTES = 5L * 1024 * 1024;
+    public static final int DEFAULT_EXCERPT_LENGTH = 160;
+    public static final int MAX_EXCERPT_LENGTH = 280;
 
     public static final Pattern SLUG_PATTERN = Pattern.compile("^[a-zA-Z0-9_-]{1,64}$");
 

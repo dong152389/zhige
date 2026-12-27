@@ -24,9 +24,6 @@ public class DocVersion {
     @TableField("doc_id")
     private Long docId;
 
-    @TableField("book_id")
-    private Long bookId;
-
     @TableField("version_no")
     private Integer versionNo;
 

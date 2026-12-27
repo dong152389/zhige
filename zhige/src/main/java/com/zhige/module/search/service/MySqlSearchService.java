@@ -4,6 +4,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhige.common.util.SqlLikeUtils;
+import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.search.mapper.SearchMapper;
 import com.zhige.module.search.model.SearchDocIndex;
 import com.zhige.module.search.model.SearchDocRow;
@@ -33,12 +34,7 @@ public class MySqlSearchService implements SearchService {
     }
 
     @Override
-    public void deleteDocsByBook(Long bookId) {
-        // No-op in MySQL fallback mode.
-    }
-
-    @Override
-    public SearchResultVO searchPlaza(String query, int page, int size) {
+    public SearchResultVO search(String query, boolean includePrivate, int page, int size) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 50);
         String trimmedQuery = StrUtil.trimToEmpty(query);
@@ -46,29 +42,10 @@ public class MySqlSearchService implements SearchService {
             return SearchResultVO.empty("", safePage, safeSize);
         }
 
-        Page<SearchDocRow> resultPage = searchMapper.searchPlazaDocs(
+        Page<SearchDocRow> resultPage = searchMapper.searchDocs(
                 new Page<>(safePage, safeSize),
-                SqlLikeUtils.escape(trimmedQuery)
-        );
-        return toResultVO(trimmedQuery, safePage, safeSize, resultPage);
-    }
-
-    @Override
-    public SearchResultVO searchBook(Long bookId, String query, int page, int size) {
-        if (bookId == null) {
-            throw new IllegalArgumentException("bookId must not be null for in-book search");
-        }
-        int safePage = Math.max(page, 1);
-        int safeSize = Math.min(Math.max(size, 1), 50);
-        String trimmedQuery = StrUtil.trimToEmpty(query);
-        if (trimmedQuery.isEmpty()) {
-            return SearchResultVO.empty("", safePage, safeSize);
-        }
-
-        Page<SearchDocRow> resultPage = searchMapper.searchBookDocs(
-                new Page<>(safePage, safeSize),
-                bookId,
-                SqlLikeUtils.escape(trimmedQuery)
+                SqlLikeUtils.escape(trimmedQuery),
+                includePrivate
         );
         return toResultVO(trimmedQuery, safePage, safeSize, resultPage);
     }
@@ -90,13 +67,10 @@ public class MySqlSearchService implements SearchService {
                     String plainText = MarkdownPlainTextExtractor.toPlainText(row.getPublishedContent());
                     return SearchHitVO.builder()
                             .docId(row.getDocId() == null ? "" : String.valueOf(row.getDocId()))
-                            .bookId(row.getBookId() == null ? "" : String.valueOf(row.getBookId()))
-                            .ownerUsername(StrUtil.nullToEmpty(row.getOwnerUsername()))
-                            .bookSlug(StrUtil.nullToEmpty(row.getBookSlug()))
-                            .bookName(StrUtil.nullToEmpty(row.getBookName()))
-                            .docSlug(StrUtil.nullToEmpty(row.getDocSlug()))
+                            .slug(StrUtil.nullToEmpty(row.getDocSlug()))
                             .title(StrUtil.nullToEmpty(row.getTitle()))
                             .snippet(MarkdownPlainTextExtractor.extractSnippet(plainText, query))
+                            .visibility(StrUtil.blankToDefault(row.getVisibility(), DocConstants.VISIBILITY_PUBLIC))
                             .updatedAt(row.getUpdatedAt())
                             .build();
                 })

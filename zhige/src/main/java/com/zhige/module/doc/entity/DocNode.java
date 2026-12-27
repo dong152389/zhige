@@ -21,9 +21,6 @@ public class DocNode {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
-    @TableField("book_id")
-    private Long bookId;
-
     @TableField("parent_id")
     private Long parentId;
 
@@ -36,6 +33,8 @@ public class DocNode {
 
     @TableField("external_url")
     private String externalUrl;
+
+    private String visibility;
 
     @TableField("sort_order")
     private Integer sortOrder;
@@ -53,6 +52,8 @@ public class DocNode {
 
     @TableField("word_count")
     private Integer wordCount;
+
+    private String excerpt;
 
     @TableField("last_published_at")
     private LocalDateTime lastPublishedAt;

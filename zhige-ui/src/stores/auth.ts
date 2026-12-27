@@ -14,7 +14,6 @@ import { ErrorCode, type AuthTokenPair } from '@/types/api'
 import type {
   AuthTokenResponse,
   LoginPayload,
-  RegisterPayload,
   UserProfile,
 } from '@/types/auth'
 
@@ -145,12 +144,6 @@ export const useAuthStore = defineStore('auth', () => {
     return session.user
   }
 
-  async function register(payload: RegisterPayload): Promise<UserProfile> {
-    const session = await authApi.register(payload)
-    setAuthSession(session)
-    return session.user
-  }
-
   async function logout(): Promise<void> {
     const tokenToRevoke = refreshToken.value ?? undefined
     try {
@@ -175,7 +168,6 @@ export const useAuthStore = defineStore('auth', () => {
     setUser,
     fetchMe,
     login,
-    register,
     logout,
     clearSession,
   }

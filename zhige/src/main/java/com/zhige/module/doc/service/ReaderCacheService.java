@@ -1,10 +1,10 @@
 package com.zhige.module.doc.service;
 
 import cn.hutool.core.util.StrUtil;
-import com.zhige.module.doc.event.BookTreeChangedEvent;
-import com.zhige.module.doc.event.DocDeletedEvent;
-import com.zhige.module.doc.event.DocPublishedEvent;
-import com.zhige.module.doc.vo.PublicDocTreeNodeVO;
+import com.zhige.module.doc.event.NoteDeletedEvent;
+import com.zhige.module.doc.event.NotePublishedEvent;
+import com.zhige.module.doc.event.TreeChangedEvent;
+import com.zhige.module.doc.vo.NoteTreeNodeVO;
 import com.zhige.module.doc.vo.TocItemVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,12 +23,12 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 public class ReaderCacheService {
 
-    static final String TREE_KEY_PREFIX = "reader:tree:";
-    static final String DOC_KEY_PREFIX = "reader:doc:";
+    static final String PUBLIC_TREE_KEY = "site:tree:public";
+    static final String DOC_KEY_PREFIX = "site:doc:";
     static final Duration CACHE_TTL = Duration.ofMinutes(5);
 
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
-    private static final TypeReference<List<PublicDocTreeNodeVO>> TREE_TYPE = new TypeReference<>() {};
+    private static final TypeReference<List<NoteTreeNodeVO>> TREE_TYPE = new TypeReference<>() {};
 
     private final StringRedisTemplate redisTemplate;
 
@@ -39,26 +39,22 @@ public class ReaderCacheService {
         }
     }
 
-    public List<PublicDocTreeNodeVO> getOrLoadTree(Long bookId, Supplier<List<PublicDocTreeNodeVO>> loader) {
-        if (bookId == null) {
-            return loader.get();
-        }
-        String key = treeKey(bookId);
+    public List<NoteTreeNodeVO> getOrLoadPublicTree(Supplier<List<NoteTreeNodeVO>> loader) {
         try {
-            String cached = redisTemplate.opsForValue().get(key);
+            String cached = redisTemplate.opsForValue().get(PUBLIC_TREE_KEY);
             if (StrUtil.isNotEmpty(cached)) {
                 return JSON_MAPPER.readValue(cached, TREE_TYPE);
             }
         } catch (Exception ex) {
-            log.warn("Failed to read reader tree cache for book {}: {}", bookId, ex.getMessage());
+            log.warn("Failed to read public tree cache: {}", ex.getMessage());
         }
 
-        List<PublicDocTreeNodeVO> loaded = loader.get();
-        List<PublicDocTreeNodeVO> safeLoaded = loaded == null ? List.of() : loaded;
+        List<NoteTreeNodeVO> loaded = loader.get();
+        List<NoteTreeNodeVO> safeLoaded = loaded == null ? List.of() : loaded;
         try {
-            redisTemplate.opsForValue().set(key, JSON_MAPPER.writeValueAsString(safeLoaded), CACHE_TTL);
+            redisTemplate.opsForValue().set(PUBLIC_TREE_KEY, JSON_MAPPER.writeValueAsString(safeLoaded), CACHE_TTL);
         } catch (Exception ex) {
-            log.warn("Failed to write reader tree cache for book {}: {}", bookId, ex.getMessage());
+            log.warn("Failed to write public tree cache: {}", ex.getMessage());
         }
         return safeLoaded;
     }
@@ -87,11 +83,8 @@ public class ReaderCacheService {
         return safeLoaded;
     }
 
-    public void evictTree(Long bookId) {
-        if (bookId == null) {
-            return;
-        }
-        safeDelete(treeKey(bookId));
+    public void evictPublicTree() {
+        safeDelete(PUBLIC_TREE_KEY);
     }
 
     public void evictDoc(Long docId) {
@@ -102,29 +95,29 @@ public class ReaderCacheService {
     }
 
     @EventListener
-    public void onDocPublished(DocPublishedEvent event) {
+    public void onNotePublished(NotePublishedEvent event) {
         if (event == null) {
             return;
         }
-        evictTree(event.bookId());
+        evictPublicTree();
         evictDoc(event.docId());
     }
 
     @EventListener
-    public void onDocDeleted(DocDeletedEvent event) {
+    public void onNoteDeleted(NoteDeletedEvent event) {
         if (event == null) {
             return;
         }
-        evictTree(event.bookId());
+        evictPublicTree();
         evictDoc(event.docId());
     }
 
     @EventListener
-    public void onBookTreeChanged(BookTreeChangedEvent event) {
+    public void onTreeChanged(TreeChangedEvent event) {
         if (event == null) {
             return;
         }
-        evictTree(event.bookId());
+        evictPublicTree();
     }
 
     private void safeDelete(String key) {
@@ -133,10 +126,6 @@ public class ReaderCacheService {
         } catch (Exception ex) {
             log.warn("Failed to evict reader cache key {}: {}", key, ex.getMessage());
         }
-    }
-
-    static String treeKey(Long bookId) {
-        return TREE_KEY_PREFIX + bookId;
     }
 
     static String docKey(Long docId) {

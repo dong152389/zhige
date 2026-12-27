@@ -8,13 +8,8 @@ import { ErrorCode, type ApiResult, type AuthTokenPair } from '@/types/api'
 
 const ACCESS_TOKEN_KEY = 'zhige-access-token'
 const REFRESH_TOKEN_KEY = 'zhige-refresh-token'
-const BOOK_ACCESS_TOKEN_PREFIX = 'zhige-book-token:'
 
 export interface RequestOptions extends AxiosRequestConfig {
-  /** 可选：显式指定加密知识库访问令牌 */
-  bookAccessToken?: string
-  /** 可选：加密知识库标识（username/bookSlug 或 bookId），用于自动读取已缓存令牌 */
-  bookAccessKey?: string
   /** 跳过自动携带 AccessToken */
   skipAuth?: boolean
   /** 跳过 401 自动刷新（如刷新接口本身） */
@@ -23,8 +18,6 @@ export interface RequestOptions extends AxiosRequestConfig {
 
 interface RetriableRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean
-  bookAccessToken?: string
-  bookAccessKey?: string
   skipAuth?: boolean
   skipAuthRefresh?: boolean
 }
@@ -66,30 +59,18 @@ export function clearAuthTokens(): void {
   localStorage.removeItem(REFRESH_TOKEN_KEY)
 }
 
-export function getBookAccessToken(bookKey: string): string | null {
-  return sessionStorage.getItem(`${BOOK_ACCESS_TOKEN_PREFIX}${bookKey}`)
-}
-
-export function setBookAccessToken(bookKey: string, token: string): void {
-  sessionStorage.setItem(`${BOOK_ACCESS_TOKEN_PREFIX}${bookKey}`, token)
-}
-
-export function clearBookAccessToken(bookKey: string): void {
-  sessionStorage.removeItem(`${BOOK_ACCESS_TOKEN_PREFIX}${bookKey}`)
-}
-
 type AuthExpiredListener = () => void
 type TokensRefreshedListener = (tokens: AuthTokenPair) => void
 
 let authExpiredListener: AuthExpiredListener | null = null
 let tokensRefreshedListener: TokensRefreshedListener | null = null
 
-/** 供 M1 auth store 注册令牌彻底失效回调 */
+/** 注册令牌彻底失效回调 */
 export function onAuthExpired(listener: AuthExpiredListener): void {
   authExpiredListener = listener
 }
 
-/** 供 auth store 同步单飞刷新后的新双 Token */
+/** 同步单飞刷新后的新双 Token */
 export function onTokensRefreshed(listener: TokensRefreshedListener): void {
   tokensRefreshedListener = listener
 }
@@ -103,8 +84,7 @@ const axiosInstance: AxiosInstance = axios.create({
 })
 
 /**
- * 单飞 401 刷新骨架（M1 /api/auth/refresh 就绪后自动闭环生效）
- * 并发请求遇到 401 时复用同一个 Promise，避免重复刷新吊销令牌。
+ * 单飞 401 刷新：并发请求遇到 401 时复用同一个 Promise，避免重复刷新吊销令牌。
  */
 let refreshPromise: Promise<string> | null = null
 
@@ -159,14 +139,6 @@ axiosInstance.interceptors.request.use((config: RetriableRequestConfig) => {
       config.headers.set('Authorization', `Bearer ${accessToken}`)
     }
   }
-
-  const bookToken =
-    config.bookAccessToken ??
-    (config.bookAccessKey ? getBookAccessToken(config.bookAccessKey) : null)
-  if (bookToken) {
-    config.headers.set('X-Book-Access-Token', bookToken)
-  }
-
   return config
 })
 
@@ -181,8 +153,6 @@ function shouldSkipRefreshUrl(url?: string): boolean {
   return (
     url.includes('/auth/refresh') ||
     url.includes('/auth/login') ||
-    url.includes('/auth/register') ||
-    url.includes('/auth/send-code') ||
     url.includes('/auth/logout')
   )
 }

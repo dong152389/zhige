@@ -14,12 +14,9 @@ import java.time.LocalDateTime;
 public class SearchHitVO {
 
     private String docId;
-    private String bookId;
-    private String ownerUsername;
-    private String bookSlug;
-    private String bookName;
-    private String docSlug;
+    private String slug;
     private String title;
     private String snippet;
+    private String visibility;
     private LocalDateTime updatedAt;
 }

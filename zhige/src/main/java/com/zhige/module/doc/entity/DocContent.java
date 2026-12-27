@@ -21,9 +21,6 @@ public class DocContent {
     @TableId(value = "doc_id", type = IdType.INPUT)
     private Long docId;
 
-    @TableField("book_id")
-    private Long bookId;
-
     @TableField("draft_content")
     private String draftContent;
 

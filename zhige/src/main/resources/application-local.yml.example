@@ -11,20 +11,11 @@ spring:
       host: 127.0.0.1
       port: 6379
       password:
-  mail:
-    host: smtp.example.com
-    port: 465
-    username:
-    password:
 
 zhige:
   cors-allowed-origins:
     - http://localhost:5173
     - http://127.0.0.1:5173
-  mail:
-    # Keep false in local dev to log 6-digit verification codes to console
-    enabled: false
-    from: noreply@zhige.local
   jwt:
     # Replace with a strong random secret (>= 32 chars)
     secret: replace-with-your-local-jwt-secret-at-least-32-chars

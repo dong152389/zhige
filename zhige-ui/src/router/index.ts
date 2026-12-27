@@ -1,121 +1,60 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { toastWarning } from '@/utils/feedback'
-
-declare module 'vue-router' {
-  interface RouteMeta {
-    title?: string
-    requiresAuth?: boolean
-    requiresAdmin?: boolean
-    guestOnly?: boolean
-  }
-}
+import { useSiteStore } from '@/stores/site'
 
 const routes: RouteRecordRaw[] = [
-  // 发现广场与个人主页
   {
     path: '/',
-    name: 'plaza-home',
-    component: () => import('@/views/plaza/PlazaHomeView.vue'),
-    meta: { title: '发现广场' },
+    name: 'home',
+    component: () => import('@/views/HomeView.vue'),
+    meta: { title: '首页' },
   },
   {
-    path: '/@:username',
-    name: 'user-profile',
-    component: () => import('@/views/plaza/UserProfileView.vue'),
-    meta: { title: '作者主页' },
+    path: '/notes',
+    name: 'notes-index',
+    component: () => import('@/views/NoteView.vue'),
+    meta: { title: '笔记' },
   },
-
-  // 认证
+  {
+    path: '/notes/:slug',
+    name: 'note-detail',
+    component: () => import('@/views/NoteView.vue'),
+    meta: { title: '笔记' },
+  },
   {
     path: '/login',
     name: 'login',
-    component: () => import('@/views/auth/LoginView.vue'),
-    meta: { title: '登录', guestOnly: true },
+    component: () => import('@/views/LoginView.vue'),
+    meta: { title: '站长登录', guestOnly: true },
   },
   {
-    path: '/register',
-    name: 'register',
-    component: () => import('@/views/auth/RegisterView.vue'),
-    meta: { title: '注册账号', guestOnly: true },
-  },
-
-  // 知识库阅读端（现代 VuePress 三栏骨架）
-  {
-    path: '/@:username/:bookSlug',
-    name: 'reader-book',
-    component: () => import('@/views/reader/ReaderView.vue'),
-    meta: { title: '知识库阅读' },
-  },
-  {
-    path: '/@:username/:bookSlug/:docSlug',
-    name: 'reader-doc',
-    component: () => import('@/views/reader/ReaderView.vue'),
-    meta: { title: '文档阅读' },
-  },
-
-  // 个人工作台
-  {
-    path: '/workspace',
-    name: 'workspace-home',
-    component: () => import('@/views/workspace/WorkspaceHomeView.vue'),
-    meta: { title: '个人工作台', requiresAuth: true },
-  },
-  {
-    path: '/workspace/starred',
-    name: 'workspace-starred',
-    component: () => import('@/views/workspace/StarredBooksView.vue'),
-    meta: { title: '我的收藏', requiresAuth: true },
-  },
-  {
-    path: '/workspace/recycle',
-    name: 'workspace-recycle',
-    component: () => import('@/views/workspace/RecycleBinView.vue'),
+    path: '/recycle',
+    name: 'recycle',
+    component: () => import('@/views/RecycleView.vue'),
     meta: { title: '回收站', requiresAuth: true },
   },
   {
-    path: '/workspace/settings',
-    name: 'workspace-settings',
-    component: () => import('@/views/workspace/SettingsView.vue'),
-    meta: { title: '账号设置', requiresAuth: true },
+    path: '/settings',
+    name: 'settings',
+    component: () => import('@/views/SettingsView.vue'),
+    meta: { title: '站点与账号设置', requiresAuth: true },
   },
-  {
-    path: '/workspace/books/:bookId',
-    name: 'workspace-book',
-    component: () => import('@/views/workspace/BookManageView.vue'),
-    meta: { title: '知识库管理', requiresAuth: true },
-  },
-  {
-    path: '/workspace/books/:bookId/docs/:docId/edit',
-    name: 'doc-editor',
-    component: () => import('@/views/editor/DocEditorView.vue'),
-    meta: { title: '文档编辑器', requiresAuth: true },
-  },
-
-  // 超管后台
-  {
-    path: '/admin',
-    name: 'admin',
-    component: () => import('@/views/admin/AdminView.vue'),
-    meta: { title: '平台治理后台', requiresAuth: true, requiresAdmin: true },
-  },
-
-  // 404 兜底
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
-    component: () => import('@/views/plaza/NotFoundView.vue'),
-    meta: { title: '页面不存在' },
+    component: () => import('@/views/NotFoundView.vue'),
+    meta: { title: '页面未找到' },
   },
 ]
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
-  scrollBehavior(to, _from, savedPosition) {
+  scrollBehavior(to, from, savedPosition) {
     if (savedPosition) return savedPosition
-    if (to.hash) {
-      return { el: to.hash, top: 80, behavior: 'smooth' }
+    if (to.hash) return { el: to.hash, behavior: 'smooth' }
+    if (to.path === from.path && to.query.edit !== from.query.edit) {
+      return false
     }
     return { top: 0 }
   },
@@ -123,11 +62,8 @@ const router = createRouter({
 
 router.beforeEach(async (to) => {
   const authStore = useAuthStore()
-  const needsSessionCheck =
-    Boolean(to.meta.requiresAuth || to.meta.requiresAdmin || to.meta.guestOnly) &&
-    Boolean(authStore.accessToken || authStore.refreshToken)
 
-  if (needsSessionCheck && !authStore.initialized) {
+  if ((authStore.accessToken || authStore.refreshToken) && !authStore.initialized) {
     await authStore.fetchMe()
   }
 
@@ -138,21 +74,24 @@ router.beforeEach(async (to) => {
     }
   }
 
-  if (to.meta.requiresAdmin && !authStore.isAdmin) {
-    toastWarning('仅平台管理员可访问治理后台')
-    return { name: 'plaza-home' }
-  }
-
   if (to.meta.guestOnly && authStore.isAuthenticated) {
-    return { name: 'workspace-home' }
+    return { path: '/notes' }
   }
 
   return true
 })
 
 router.afterEach((to) => {
-  const pageTitle = to.meta.title
-  document.title = pageTitle ? `${pageTitle} · 知阁` : '知阁 · 现代云端知识库平台'
+  const siteStore = useSiteStore()
+  const siteTitle = siteStore.site.title || '知阁'
+  const pageTitle = typeof to.meta.title === 'string' ? to.meta.title : ''
+  if (to.name === 'home') {
+    document.title = `${siteTitle} · 个人笔记与技术博客`
+  } else if (to.name === 'note-detail') {
+    document.title = siteTitle
+  } else {
+    document.title = pageTitle ? `${pageTitle} · ${siteTitle}` : siteTitle
+  }
 })
 
 export default router

@@ -10,9 +10,6 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class RecycleActionRequest {
 
-    @NotBlank(message = "条目类型不能为空")
-    private String itemType;
-
     @NotBlank(message = "条目 ID 不能为空")
     private String itemId;
 }

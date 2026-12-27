@@ -3,14 +3,10 @@ package com.zhige.module.user.service;
 import cn.hutool.crypto.digest.BCrypt;
 import com.zhige.common.api.ErrorCode;
 import com.zhige.common.exception.BizException;
-import com.zhige.module.kb.constant.KbConstants;
-import com.zhige.module.kb.entity.KbBook;
-import com.zhige.module.kb.mapper.KbBookMapper;
 import com.zhige.module.user.dto.ChangePasswordRequest;
 import com.zhige.module.user.dto.UpdateProfileRequest;
 import com.zhige.module.user.entity.SysUser;
 import com.zhige.module.user.mapper.SysUserMapper;
-import com.zhige.module.user.vo.PublicUserProfileVO;
 import com.zhige.module.user.vo.UserProfileVO;
 import com.zhige.security.RefreshTokenService;
 import org.junit.jupiter.api.Test;
@@ -18,8 +14,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,9 +27,6 @@ class UserServiceTest {
 
     @Mock
     private SysUserMapper sysUserMapper;
-
-    @Mock
-    private KbBookMapper kbBookMapper;
 
     @Mock
     private RefreshTokenService refreshTokenService;
@@ -86,70 +77,35 @@ class UserServiceTest {
 
     @Test
     void updateProfileAcceptsValidRelativeOrHttpsAvatar() {
-        SysUser user = SysUser.builder().id(10L).username("alice").nickname("old").avatarUrl("").bio("").role("USER").status(1).build();
+        SysUser user = SysUser.builder().id(10L).username("admin").nickname("old").avatarUrl("").bio("").role("ADMIN").status(1).build();
         when(sysUserMapper.selectById(10L)).thenReturn(user);
 
-        UserProfileVO vo = userService.updateProfile(10L, new UpdateProfileRequest("Alice", "Hello", "/uploads/2026/12/a.png"));
+        UserProfileVO vo = userService.updateProfile(10L, new UpdateProfileRequest("站长", "Hello", "/uploads/2026/12/a.png"));
 
         assertThat(vo.getId()).isEqualTo("10");
-        assertThat(vo.getNickname()).isEqualTo("Alice");
+        assertThat(vo.getNickname()).isEqualTo("站长");
         assertThat(vo.getAvatarUrl()).isEqualTo("/uploads/2026/12/a.png");
     }
 
     @Test
-    void getPublicProfileReturnsNotFoundWhenMissingOrBanned() {
-        when(sysUserMapper.selectOne(any())).thenReturn(null);
-        assertThatThrownBy(() -> userService.getPublicProfile("ghost"))
-                .isInstanceOf(BizException.class)
-                .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.NOT_FOUND);
-
-        SysUser banned = SysUser.builder().id(20L).username("bad").status(0).build();
-        when(sysUserMapper.selectOne(any())).thenReturn(banned);
-        assertThatThrownBy(() -> userService.getPublicProfile("bad"))
-                .isInstanceOf(BizException.class)
-                .extracting(ex -> ((BizException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.NOT_FOUND);
-    }
-
-    @Test
-    void getPublicProfileReturnsPublicFieldsOnly() {
-        SysUser active = SysUser.builder()
-                .id(1882900001234567892L)
-                .username("alice")
-                .email("secret@example.com")
-                .nickname("Alice")
+    void getCurrentUserProfileReturnsStringIdAndOmitsPassword() {
+        SysUser user = SysUser.builder()
+                .id(1882900001234567890L)
+                .username("admin")
+                .email("admin@zhige.local")
+                .passwordHash("secret-hash")
+                .nickname("站长")
+                .avatarUrl("")
                 .bio("Writer")
-                .avatarUrl("/uploads/a.png")
+                .role("ADMIN")
                 .status(1)
                 .build();
-        when(sysUserMapper.selectOne(any())).thenReturn(active);
-        when(kbBookMapper.selectList(any())).thenReturn(List.of(
-                KbBook.builder()
-                        .id(5001L)
-                        .ownerId(active.getId())
-                        .slug("spring-guide")
-                        .name("Spring Guide")
-                        .description("Notes")
-                        .coverUrl("/uploads/cover.png")
-                        .category("TECH")
-                        .visibility(KbConstants.VISIBILITY_PUBLIC)
-                        .auditStatus(KbConstants.AUDIT_STATUS_NORMAL)
-                        .likeCount(12)
-                        .starCount(5)
-                        .deletedTs(0L)
-                        .build()
-        ));
+        when(sysUserMapper.selectById(1882900001234567890L)).thenReturn(user);
 
-        PublicUserProfileVO vo = userService.getPublicProfile("alice");
+        UserProfileVO vo = userService.getCurrentUserProfile(1882900001234567890L);
 
-        assertThat(vo.getId()).isEqualTo("1882900001234567892");
-        assertThat(vo.getUsername()).isEqualTo("alice");
-        assertThat(vo.getPublicBookCount()).isEqualTo(1L);
-        assertThat(vo.getBooks()).hasSize(1);
-        assertThat(vo.getBooks().getFirst().getId()).isEqualTo("5001");
-        assertThat(vo.getBooks().getFirst().getSlug()).isEqualTo("spring-guide");
-        assertThat(vo.getBooks().getFirst().getLikeCount()).isEqualTo(12);
-        assertThat(vo.getBooks().getFirst().getStarCount()).isEqualTo(5);
+        assertThat(vo.getId()).isEqualTo("1882900001234567890");
+        assertThat(vo.getUsername()).isEqualTo("admin");
+        assertThat(vo.getRole()).isEqualTo("ADMIN");
     }
 }

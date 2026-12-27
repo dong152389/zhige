@@ -5,7 +5,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.digest.DigestUtil;
 import com.zhige.common.api.ErrorCode;
 import com.zhige.common.exception.BizException;
-import com.zhige.module.admin.service.SysConfigService;
+import com.zhige.module.site.service.SiteConfigService;
 import com.zhige.module.file.entity.SysFile;
 import com.zhige.module.file.mapper.SysFileMapper;
 import com.zhige.module.file.vo.FileUploadVO;
@@ -27,14 +27,14 @@ public class FileUploadService {
 
     private final StorageService storageService;
     private final SysFileMapper sysFileMapper;
-    private final SysConfigService sysConfigService;
+    private final SiteConfigService siteConfigService;
 
     public FileUploadVO uploadImage(Long userId, MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new BizException(ErrorCode.BAD_REQUEST, "上传图片不能为空");
         }
 
-        int maxImageMb = sysConfigService.getMaxImageMb();
+        int maxImageMb = siteConfigService.getMaxImageMb();
         long maxBytes = maxImageMb * 1024L * 1024L;
         if (file.getSize() > maxBytes) {
             throw new BizException(ErrorCode.BAD_REQUEST, "图片大小不能超过 " + maxImageMb + "MB");

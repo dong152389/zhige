@@ -3,8 +3,7 @@ package com.zhige.module.recycle.controller;
 import com.zhige.common.api.Result;
 import com.zhige.module.recycle.dto.RecycleActionRequest;
 import com.zhige.module.recycle.service.RecycleService;
-import com.zhige.module.recycle.vo.RecycleBinVO;
-import com.zhige.security.UserContext;
+import com.zhige.module.recycle.vo.RecycleNodeVO;
 import com.zhige.security.annotation.RequireAuth;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +15,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/recycle")
 @RequireAuth
@@ -25,22 +26,19 @@ public class RecycleController {
     private final RecycleService recycleService;
 
     @GetMapping
-    public Result<RecycleBinVO> getRecycleBin() {
-        return Result.ok(recycleService.getRecycleBin(UserContext.requireUserId()));
+    public Result<List<RecycleNodeVO>> getRecycleNodes() {
+        return Result.ok(recycleService.getRecycleNodes());
     }
 
     @PostMapping("/restore")
     public Result<Void> restore(@Valid @RequestBody RecycleActionRequest request) {
-        recycleService.restore(UserContext.requireUserId(), request);
+        recycleService.restoreNode(request);
         return Result.ok();
     }
 
     @DeleteMapping("/purge")
-    public Result<Void> purge(
-            @RequestParam String itemType,
-            @RequestParam String itemId
-    ) {
-        recycleService.purge(UserContext.requireUserId(), itemType, itemId);
+    public Result<Void> purge(@RequestParam String itemId) {
+        recycleService.purgeNode(itemId);
         return Result.ok();
     }
 }

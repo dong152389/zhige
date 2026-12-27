@@ -3,16 +3,20 @@ withDefaults(
   defineProps<{
     size?: number
     showLabel?: boolean
+    label?: string
+    showSubtitle?: boolean
   }>(),
   {
     size: 24,
     showLabel: false,
+    label: '知阁',
+    showSubtitle: false,
   },
 )
 </script>
 
 <template>
-  <span class="inline-flex items-center gap-2 select-none">
+  <span class="inline-flex items-center gap-2 select-none min-w-0">
     <svg
       :width="size"
       :height="size"
@@ -44,9 +48,16 @@ withDefaults(
         stroke-linejoin="round"
       />
     </svg>
-    <span v-if="showLabel" class="inline-flex items-baseline gap-1.5">
-      <span class="text-[15.5px] font-semibold tracking-tight text-ink-primary">知阁</span>
-      <span class="hidden text-[11px] font-medium tracking-wide text-ink-faint sm:inline">ZhiGe</span>
+    <span v-if="showLabel" class="inline-flex items-baseline gap-1.5 min-w-0">
+      <span class="truncate text-[15.5px] font-semibold tracking-tight text-ink-primary">
+        {{ label }}
+      </span>
+      <span
+        v-if="showSubtitle"
+        class="hidden text-[11px] font-medium tracking-wide text-ink-faint sm:inline"
+      >
+        ZhiGe
+      </span>
     </span>
   </span>
 </template>

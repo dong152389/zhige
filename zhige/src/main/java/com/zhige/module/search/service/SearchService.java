@@ -9,9 +9,5 @@ public interface SearchService {
 
     void deleteDoc(Long docId);
 
-    void deleteDocsByBook(Long bookId);
-
-    SearchResultVO searchPlaza(String query, int page, int size);
-
-    SearchResultVO searchBook(Long bookId, String query, int page, int size);
+    SearchResultVO search(String query, boolean includePrivate, int page, int size);
 }

@@ -64,6 +64,25 @@ public final class MarkdownPlainTextExtractor {
         return extractSnippet(plainText, query, DEFAULT_SNIPPET_LENGTH);
     }
 
+    public static String extractExcerpt(String markdown, int targetLength, int maxLength) {
+        String plain = toPlainText(markdown);
+        if (plain.isEmpty()) {
+            return "";
+        }
+        int safeMax = Math.max(1, maxLength);
+        int safeTarget = Math.min(Math.max(1, targetLength), safeMax);
+        if (plain.length() <= safeTarget) {
+            return plain;
+        }
+        int cutLimit = Math.max(1, safeTarget - 3);
+        int end = trimToBoundaryEnd(plain, cutLimit);
+        if (end <= 0) {
+            end = cutLimit;
+        }
+        String candidate = plain.substring(0, end).trim() + "...";
+        return candidate.length() > safeMax ? candidate.substring(0, safeMax) : candidate;
+    }
+
     public static String extractSnippet(String plainText, String query, int maxLength) {
         if (StrUtil.isBlank(plainText)) {
             return "";

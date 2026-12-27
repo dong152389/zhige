@@ -2,24 +2,18 @@ package com.zhige.module.user.service;
 
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.digest.BCrypt;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhige.common.api.ErrorCode;
 import com.zhige.common.exception.BizException;
-import com.zhige.module.kb.constant.KbConstants;
-import com.zhige.module.kb.entity.KbBook;
-import com.zhige.module.kb.mapper.KbBookMapper;
 import com.zhige.module.user.dto.ChangePasswordRequest;
 import com.zhige.module.user.dto.UpdateProfileRequest;
 import com.zhige.module.user.entity.SysUser;
 import com.zhige.module.user.mapper.SysUserMapper;
-import com.zhige.module.user.vo.PublicUserProfileVO;
 import com.zhige.module.user.vo.UserProfileVO;
 import com.zhige.security.RefreshTokenService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import java.util.Locale;
 
 @Service
@@ -27,7 +21,6 @@ import java.util.Locale;
 public class UserService {
 
     private final SysUserMapper sysUserMapper;
-    private final KbBookMapper kbBookMapper;
     private final RefreshTokenService refreshTokenService;
 
     public UserProfileVO getCurrentUserProfile(Long userId) {
@@ -75,29 +68,6 @@ public class UserService {
         sysUserMapper.updateById(update);
 
         refreshTokenService.revokeAllForUser(userId);
-    }
-
-    public PublicUserProfileVO getPublicProfile(String username) {
-        if (StrUtil.isBlank(username)) {
-            throw new BizException(ErrorCode.NOT_FOUND, "用户不存在");
-        }
-        SysUser user = sysUserMapper.selectOne(new LambdaQueryWrapper<SysUser>()
-                .eq(SysUser::getUsername, username.trim())
-                .last("LIMIT 1"));
-        if (user == null || !Integer.valueOf(1).equals(user.getStatus())) {
-            throw new BizException(ErrorCode.NOT_FOUND, "用户不存在");
-        }
-        List<KbBook> publicBooks = kbBookMapper.selectList(new LambdaQueryWrapper<KbBook>()
-                .eq(KbBook::getOwnerId, user.getId())
-                .eq(KbBook::getVisibility, KbConstants.VISIBILITY_PUBLIC)
-                .eq(KbBook::getAuditStatus, KbConstants.AUDIT_STATUS_NORMAL)
-                .eq(KbBook::getDeletedTs, 0L)
-                .orderByDesc(KbBook::getUpdatedAt)
-                .orderByDesc(KbBook::getId));
-        List<PublicUserProfileVO.PublicBookSummary> summaries = publicBooks == null
-                ? List.of()
-                : publicBooks.stream().map(PublicUserProfileVO.PublicBookSummary::fromEntity).toList();
-        return PublicUserProfileVO.fromEntity(user, summaries);
     }
 
     private SysUser requireUser(Long userId) {

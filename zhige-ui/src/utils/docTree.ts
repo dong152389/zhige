@@ -1,12 +1,12 @@
-import type { DocTreeNode, DropPosition } from '@/types/doc'
+import type { DropPosition, NoteTreeNode } from '@/types/note'
 
 export const MAX_TREE_DEPTH = 4
 export const ROOT_PARENT_ID = '0'
 
 export interface NodeLocation {
-  node: DocTreeNode
-  parent: DocTreeNode | null
-  siblings: DocTreeNode[]
+  node: NoteTreeNode
+  parent: NoteTreeNode | null
+  siblings: NoteTreeNode[]
   index: number
 }
 
@@ -33,9 +33,9 @@ export function normalizeParentId(parentId?: string | null): string {
 
 /** 查找节点及其父节点、同级数组与当前下标 */
 export function findNodeLocation(
-  nodes: DocTreeNode[],
+  nodes: NoteTreeNode[],
   targetId: string,
-  parent: DocTreeNode | null = null,
+  parent: NoteTreeNode | null = null,
 ): NodeLocation | null {
   for (let i = 0; i < nodes.length; i += 1) {
     const node = nodes[i]
@@ -52,12 +52,40 @@ export function findNodeLocation(
 }
 
 /** 查找指定节点 */
-export function findNodeById(nodes: DocTreeNode[], targetId: string): DocTreeNode | null {
+export function findNodeById(nodes: NoteTreeNode[], targetId: string): NoteTreeNode | null {
   return findNodeLocation(nodes, targetId)?.node ?? null
 }
 
+/** 按 slug 查找节点 */
+export function findNodeBySlug(nodes: NoteTreeNode[], slug: string): NoteTreeNode | null {
+  for (const node of nodes) {
+    if (node.nodeType === 'DOC' && node.slug === slug) {
+      return node
+    }
+    if (node.children?.length) {
+      const found = findNodeBySlug(node.children, slug)
+      if (found) return found
+    }
+  }
+  return null
+}
+
+/** 查找目录树中第一篇可读 DOC 节点的 slug */
+export function findFirstDocSlug(nodes: NoteTreeNode[]): string | null {
+  for (const node of nodes) {
+    if (node.nodeType === 'DOC' && node.readable && node.slug) {
+      return node.slug
+    }
+    if (node.children?.length) {
+      const found = findFirstDocSlug(node.children)
+      if (found) return found
+    }
+  }
+  return null
+}
+
 /** 计算子树相对高度（叶子节点高度为 1） */
-export function getSubtreeHeight(node: DocTreeNode): number {
+export function getSubtreeHeight(node: NoteTreeNode): number {
   if (!node.children || node.children.length === 0) {
     return 1
   }
@@ -72,7 +100,7 @@ export function getSubtreeHeight(node: DocTreeNode): number {
 }
 
 /** 判断 candidateId 是否是 ancestor 自身或其后代 */
-export function isSelfOrDescendant(ancestor: DocTreeNode, candidateId: string): boolean {
+export function isSelfOrDescendant(ancestor: NoteTreeNode, candidateId: string): boolean {
   if (ancestor.id === candidateId) return true
   if (!ancestor.children?.length) return false
   return ancestor.children.some((child) => isSelfOrDescendant(child, candidateId))
@@ -80,7 +108,7 @@ export function isSelfOrDescendant(ancestor: DocTreeNode, candidateId: string): 
 
 /** 收集节点所有祖先 ID（用于自动展开） */
 export function collectAncestorIds(
-  nodes: DocTreeNode[],
+  nodes: NoteTreeNode[],
   targetId: string,
   path: string[] = [],
 ): string[] | null {
@@ -97,9 +125,9 @@ export function collectAncestorIds(
 }
 
 /** 收集所有拥有子节点的节点 ID（或全部 GROUP 节点） */
-export function collectExpandableIds(nodes: DocTreeNode[]): string[] {
+export function collectExpandableIds(nodes: NoteTreeNode[]): string[] {
   const ids: string[] = []
-  const visit = (list: DocTreeNode[]) => {
+  const visit = (list: NoteTreeNode[]) => {
     for (const node of list) {
       if (node.children?.length || node.nodeType === 'GROUP') {
         ids.push(node.id)
@@ -114,7 +142,7 @@ export function collectExpandableIds(nodes: DocTreeNode[]): string[] {
 }
 
 /** 统计目录树各类型节点数量 */
-export function countTreeNodes(nodes: DocTreeNode[]): TreeStats {
+export function countTreeNodes(nodes: NoteTreeNode[]): TreeStats {
   const stats: TreeStats = {
     total: 0,
     docs: 0,
@@ -122,7 +150,7 @@ export function countTreeNodes(nodes: DocTreeNode[]): TreeStats {
     links: 0,
     publishedDocs: 0,
   }
-  const visit = (list: DocTreeNode[]) => {
+  const visit = (list: NoteTreeNode[]) => {
     for (const node of list) {
       stats.total += 1
       if (node.nodeType === 'DOC') {
@@ -144,7 +172,7 @@ export function countTreeNodes(nodes: DocTreeNode[]): TreeStats {
 
 /** 计算拖放合法性与精确的后端 move 参数（targetIndex 基于移除源节点后的同级索引） */
 export function validateTreeDrop(
-  nodes: DocTreeNode[],
+  nodes: NoteTreeNode[],
   draggedId: string,
   targetId: string,
   position: DropPosition,
@@ -212,7 +240,7 @@ export function validateTreeDrop(
 
 /** 计算拖放到根目录末尾时的参数 */
 export function validateDropToRootEnd(
-  nodes: DocTreeNode[],
+  nodes: NoteTreeNode[],
   draggedId: string,
 ): DropValidationResult {
   const draggedLoc = findNodeLocation(nodes, draggedId)

@@ -14,12 +14,9 @@ import java.time.LocalDateTime;
 public class SearchDocRow {
 
     private Long docId;
-    private Long bookId;
-    private String ownerUsername;
-    private String bookSlug;
-    private String bookName;
     private String docSlug;
     private String title;
+    private String visibility;
     private String publishedContent;
     private LocalDateTime updatedAt;
 }

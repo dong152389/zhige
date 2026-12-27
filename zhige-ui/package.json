@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "知阁（ZhiGe）多租户云端知识库平台前端 SPA",
+  "description": "知阁（ZhiGe）极简个人笔记与技术博客前端 SPA",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

@@ -1,0 +1,26 @@
+package com.zhige.module.site.vo;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class RecentDocVO {
+
+    private String id;
+    private String slug;
+    private String title;
+    private String excerpt;
+    private String visibility;
+    private List<String> parentPath;
+    private int wordCount;
+    private LocalDateTime lastPublishedAt;
+    private LocalDateTime updatedAt;
+}

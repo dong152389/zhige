@@ -12,21 +12,15 @@ import com.zhige.module.doc.entity.DocContent;
 import com.zhige.module.doc.entity.DocNode;
 import com.zhige.module.doc.entity.DocVersion;
 import com.zhige.module.doc.event.AfterCommitExecutor;
-import com.zhige.module.doc.event.BookTreeChangedEvent;
-import com.zhige.module.doc.event.DocPublishedEvent;
+import com.zhige.module.doc.event.NotePublishedEvent;
+import com.zhige.module.doc.event.TreeChangedEvent;
 import com.zhige.module.doc.mapper.DocContentMapper;
 import com.zhige.module.doc.mapper.DocNodeMapper;
 import com.zhige.module.doc.mapper.DocVersionMapper;
-import com.zhige.module.kb.entity.KbBook;
-import com.zhige.module.kb.entity.KbInteraction;
-import com.zhige.module.kb.mapper.KbBookMapper;
-import com.zhige.module.kb.mapper.KbInteractionMapper;
+import com.zhige.module.doc.service.NoteReaderService;
 import com.zhige.module.recycle.constant.RecycleConstants;
 import com.zhige.module.recycle.dto.RecycleActionRequest;
-import com.zhige.module.recycle.vo.RecycleBinVO;
-import com.zhige.module.recycle.vo.RecycleBookVO;
 import com.zhige.module.recycle.vo.RecycleNodeVO;
-import com.zhige.module.search.event.BookSearchSyncEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
@@ -42,9 +36,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -54,88 +46,38 @@ public class RecycleService {
 
     private static final int MAX_SLUG_LENGTH = 64;
 
-    private final KbBookMapper kbBookMapper;
-    private final KbInteractionMapper kbInteractionMapper;
     private final DocNodeMapper docNodeMapper;
     private final DocContentMapper docContentMapper;
     private final DocVersionMapper docVersionMapper;
     private final AfterCommitExecutor afterCommitExecutor;
     private final ApplicationEventPublisher eventPublisher;
 
-    public RecycleBinVO getRecycleBin(Long userId) {
-        List<KbBook> deletedBooks = kbBookMapper.selectList(new LambdaQueryWrapper<KbBook>()
-                .eq(KbBook::getOwnerId, userId)
-                .gt(KbBook::getDeletedTs, 0L)
-                .orderByDesc(KbBook::getDeletedTs)
-                .orderByDesc(KbBook::getId));
-
-        List<RecycleBookVO> bookVOs = new ArrayList<>();
-        if (CollUtil.isNotEmpty(deletedBooks)) {
-            for (KbBook book : deletedBooks) {
-                long deletedTs = book.getDeletedTs() == null ? 0L : book.getDeletedTs();
-                bookVOs.add(RecycleBookVO.builder()
-                        .id(String.valueOf(book.getId()))
-                        .slug(book.getSlug())
-                        .name(book.getName())
-                        .description(StrUtil.nullToEmpty(book.getDescription()))
-                        .visibility(book.getVisibility())
-                        .deletedAt(toLocalDateTime(deletedTs))
-                        .expiresAt(toLocalDateTime(deletedTs + RecycleConstants.RETENTION_MILLIS))
-                        .build());
-            }
-        }
-
-        List<KbBook> activeBooks = kbBookMapper.selectList(new LambdaQueryWrapper<KbBook>()
-                .select(KbBook::getId, KbBook::getName)
-                .eq(KbBook::getOwnerId, userId)
-                .eq(KbBook::getDeletedTs, 0L));
-        if (CollUtil.isEmpty(activeBooks)) {
-            return RecycleBinVO.builder()
-                    .books(bookVOs)
-                    .nodes(List.of())
-                    .build();
-        }
-
-        Map<Long, String> activeBookNameMap = new HashMap<>(activeBooks.size());
-        List<Long> activeBookIds = new ArrayList<>(activeBooks.size());
-        for (KbBook activeBook : activeBooks) {
-            if (activeBook.getId() != null) {
-                activeBookIds.add(activeBook.getId());
-                activeBookNameMap.put(activeBook.getId(), StrUtil.nullToEmpty(activeBook.getName()));
-            }
-        }
-
+    public List<RecycleNodeVO> getRecycleNodes() {
         List<DocNode> directNodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
-                .in(DocNode::getBookId, activeBookIds)
                 .eq(DocNode::getDeleteSource, DocConstants.DELETE_SOURCE_DIRECT)
                 .gt(DocNode::getDeletedTs, 0L)
                 .orderByDesc(DocNode::getDeletedTs)
                 .orderByDesc(DocNode::getId));
 
         if (CollUtil.isEmpty(directNodes)) {
-            return RecycleBinVO.builder()
-                    .books(bookVOs)
-                    .nodes(List.of())
-                    .build();
+            return List.of();
         }
 
-        // Load only lightweight tree metadata for CASCADE nodes to compute same-batch descendant counts.
+        // Load only lightweight metadata for CASCADE nodes to compute same-batch descendant counts.
         List<DocNode> cascadeNodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
-                .select(DocNode::getId, DocNode::getBookId, DocNode::getParentId, DocNode::getDeletedTs)
-                .in(DocNode::getBookId, activeBookIds)
+                .select(DocNode::getId, DocNode::getParentId, DocNode::getDeletedTs)
                 .eq(DocNode::getDeleteSource, DocConstants.DELETE_SOURCE_CASCADE)
                 .gt(DocNode::getDeletedTs, 0L));
 
-        Map<BatchKey, Map<Long, List<DocNode>>> cascadeChildrenByBatch = new HashMap<>();
+        Map<Long, Map<Long, List<DocNode>>> cascadeChildrenByBatch = new HashMap<>();
         if (CollUtil.isNotEmpty(cascadeNodes)) {
             for (DocNode cascade : cascadeNodes) {
-                if (cascade.getBookId() == null || cascade.getDeletedTs() == null) {
+                if (cascade.getDeletedTs() == null) {
                     continue;
                 }
-                BatchKey key = new BatchKey(cascade.getBookId(), cascade.getDeletedTs());
                 long parentId = cascade.getParentId() == null ? DocConstants.ROOT_PARENT_ID : cascade.getParentId();
                 cascadeChildrenByBatch
-                        .computeIfAbsent(key, ignored -> new HashMap<>())
+                        .computeIfAbsent(cascade.getDeletedTs(), ignored -> new HashMap<>())
                         .computeIfAbsent(parentId, ignored -> new ArrayList<>())
                         .add(cascade);
             }
@@ -144,142 +86,30 @@ public class RecycleService {
         List<RecycleNodeVO> nodeVOs = new ArrayList<>(directNodes.size());
         for (DocNode direct : directNodes) {
             long deletedTs = direct.getDeletedTs() == null ? 0L : direct.getDeletedTs();
-            BatchKey batchKey = new BatchKey(direct.getBookId(), deletedTs);
-            Map<Long, List<DocNode>> childrenMap = cascadeChildrenByBatch.getOrDefault(batchKey, Map.of());
+            Map<Long, List<DocNode>> childrenMap = cascadeChildrenByBatch.getOrDefault(deletedTs, Map.of());
             int childCount = countCascadeDescendants(direct.getId(), childrenMap);
 
             nodeVOs.add(RecycleNodeVO.builder()
                     .id(String.valueOf(direct.getId()))
-                    .bookId(String.valueOf(direct.getBookId()))
-                    .bookName(activeBookNameMap.getOrDefault(direct.getBookId(), ""))
                     .nodeType(direct.getNodeType())
                     .title(direct.getTitle())
                     .slug(direct.getSlug())
+                    .visibility(NoteReaderService.effectiveVisibility(direct))
                     .childCount(childCount)
                     .deletedAt(toLocalDateTime(deletedTs))
                     .expiresAt(toLocalDateTime(deletedTs + RecycleConstants.RETENTION_MILLIS))
                     .build());
         }
-
-        return RecycleBinVO.builder()
-                .books(bookVOs)
-                .nodes(nodeVOs)
-                .build();
+        return nodeVOs;
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void restore(Long userId, RecycleActionRequest request) {
+    public void restoreNode(RecycleActionRequest request) {
         if (request == null) {
             throw new BizException(ErrorCode.BAD_REQUEST, "请求参数不能为空");
         }
-        String itemType = normalizeItemType(request.getItemType());
-        Long itemId = parseItemId(request.getItemId());
+        Long nodeId = parseItemId(request.getItemId());
 
-        if (RecycleConstants.ITEM_TYPE_BOOK.equals(itemType)) {
-            restoreBook(userId, itemId);
-        } else {
-            restoreNode(userId, itemId);
-        }
-    }
-
-    @Transactional(rollbackFor = Exception.class)
-    public void purge(Long userId, String rawItemType, String rawItemId) {
-        String itemType = normalizeItemType(rawItemType);
-        Long itemId = parseItemId(rawItemId);
-
-        if (RecycleConstants.ITEM_TYPE_BOOK.equals(itemType)) {
-            purgeBook(userId, itemId);
-        } else {
-            purgeNode(userId, itemId);
-        }
-    }
-
-    @Transactional(rollbackFor = Exception.class)
-    public int purgeExpiredItems(long cutoffTs) {
-        int purgedCount = 0;
-
-        List<KbBook> expiredBooks = kbBookMapper.selectList(new LambdaQueryWrapper<KbBook>()
-                .select(KbBook::getId)
-                .gt(KbBook::getDeletedTs, 0L)
-                .lt(KbBook::getDeletedTs, cutoffTs));
-
-        Set<Long> purgedBookIds = new HashSet<>();
-        if (CollUtil.isNotEmpty(expiredBooks)) {
-            for (KbBook book : expiredBooks) {
-                if (book.getId() != null) {
-                    purgedBookIds.add(book.getId());
-                }
-            }
-        }
-
-        if (!purgedBookIds.isEmpty()) {
-            docVersionMapper.delete(new LambdaQueryWrapper<DocVersion>().in(DocVersion::getBookId, purgedBookIds));
-            docContentMapper.delete(new LambdaQueryWrapper<DocContent>().in(DocContent::getBookId, purgedBookIds));
-            docNodeMapper.delete(new LambdaQueryWrapper<DocNode>().in(DocNode::getBookId, purgedBookIds));
-            kbInteractionMapper.delete(new LambdaQueryWrapper<KbInteraction>().in(KbInteraction::getBookId, purgedBookIds));
-            kbBookMapper.delete(new LambdaQueryWrapper<KbBook>().in(KbBook::getId, purgedBookIds));
-            purgedCount += purgedBookIds.size();
-        }
-
-        List<DocNode> expiredNodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
-                .select(DocNode::getId, DocNode::getBookId)
-                .gt(DocNode::getDeletedTs, 0L)
-                .lt(DocNode::getDeletedTs, cutoffTs));
-
-        List<Long> expiredNodeIds = new ArrayList<>();
-        if (CollUtil.isNotEmpty(expiredNodes)) {
-            for (DocNode node : expiredNodes) {
-                if (node.getId() != null && !purgedBookIds.contains(node.getBookId())) {
-                    expiredNodeIds.add(node.getId());
-                }
-            }
-        }
-
-        if (!expiredNodeIds.isEmpty()) {
-            docVersionMapper.delete(new LambdaQueryWrapper<DocVersion>().in(DocVersion::getDocId, expiredNodeIds));
-            docContentMapper.delete(new LambdaQueryWrapper<DocContent>().in(DocContent::getDocId, expiredNodeIds));
-            docNodeMapper.delete(new LambdaQueryWrapper<DocNode>().in(DocNode::getId, expiredNodeIds));
-            purgedCount += expiredNodeIds.size();
-        }
-
-        return purgedCount;
-    }
-
-    private void restoreBook(Long userId, Long bookId) {
-        KbBook book = kbBookMapper.selectById(bookId);
-        if (book == null) {
-            throw new BizException(ErrorCode.NOT_FOUND, "知识库不存在");
-        }
-        if (!Objects.equals(userId, book.getOwnerId())) {
-            throw new BizException(ErrorCode.FORBIDDEN, "无权操作该知识库");
-        }
-        if (book.getDeletedTs() == null || book.getDeletedTs() <= 0L) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "该知识库不在回收站中");
-        }
-
-        String restoredSlug = resolveCollisionFreeSlug(
-                book.getSlug(),
-                candidate -> activeBookSlugExists(userId, candidate)
-        );
-
-        try {
-            // Do NOT touch any deleted doc_node rows so historically deleted docs remain in recycle bin.
-            kbBookMapper.update(null, new LambdaUpdateWrapper<KbBook>()
-                    .eq(KbBook::getId, bookId)
-                    .gt(KbBook::getDeletedTs, 0L)
-                    .set(KbBook::getDeletedTs, 0L)
-                    .set(KbBook::getSlug, restoredSlug));
-        } catch (DuplicateKeyException ex) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "知识库路径标识冲突，请重试");
-        }
-
-        afterCommitExecutor.execute(() -> {
-            eventPublisher.publishEvent(new BookTreeChangedEvent(bookId));
-            eventPublisher.publishEvent(new BookSearchSyncEvent(bookId, false));
-        });
-    }
-
-    private void restoreNode(Long userId, Long nodeId) {
         DocNode rootNode = docNodeMapper.selectById(nodeId);
         if (rootNode == null || rootNode.getDeletedTs() == null || rootNode.getDeletedTs() <= 0L) {
             throw new BizException(ErrorCode.NOT_FOUND, "回收站中未找到该节点");
@@ -288,20 +118,8 @@ public class RecycleService {
             throw new BizException(ErrorCode.BAD_REQUEST, "只能恢复主动删除的节点");
         }
 
-        Long bookId = rootNode.getBookId();
-        KbBook book = kbBookMapper.selectById(bookId);
-        if (book == null) {
-            throw new BizException(ErrorCode.NOT_FOUND, "所属知识库不存在");
-        }
-        if (!Objects.equals(userId, book.getOwnerId())) {
-            throw new BizException(ErrorCode.FORBIDDEN, "无权操作该知识库");
-        }
-        if (book.getDeletedTs() == null || book.getDeletedTs() > 0L) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "请先恢复所属知识库");
-        }
-
         long batchTs = rootNode.getDeletedTs();
-        List<BatchNodeEntry> restoreBatch = collectSameBatchCascadeTree(rootNode, bookId, batchTs);
+        List<BatchNodeEntry> restoreBatch = collectSameBatchCascadeTree(rootNode, batchTs);
         int subtreeHeight = 0;
         for (BatchNodeEntry entry : restoreBatch) {
             if (entry.relativeDepth() > subtreeHeight) {
@@ -310,7 +128,6 @@ public class RecycleService {
         }
 
         List<DocNode> activeNodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
-                .eq(DocNode::getBookId, bookId)
                 .eq(DocNode::getDeletedTs, 0L));
         Map<Long, DocNode> activeNodeMap = new HashMap<>();
         Set<String> usedSlugs = new HashSet<>();
@@ -357,7 +174,6 @@ public class RecycleService {
 
                 LambdaUpdateWrapper<DocNode> uw = new LambdaUpdateWrapper<DocNode>()
                         .eq(DocNode::getId, target.getId())
-                        .eq(DocNode::getBookId, bookId)
                         .eq(DocNode::getDeletedTs, batchTs)
                         .set(DocNode::getDeletedTs, 0L)
                         .set(DocNode::getDeleteSource, null)
@@ -379,33 +195,16 @@ public class RecycleService {
         }
 
         afterCommitExecutor.execute(() -> {
-            eventPublisher.publishEvent(new BookTreeChangedEvent(bookId));
+            eventPublisher.publishEvent(new TreeChangedEvent());
             for (Long docId : restoredPublishedDocIds) {
-                eventPublisher.publishEvent(new DocPublishedEvent(bookId, docId));
+                eventPublisher.publishEvent(new NotePublishedEvent(docId));
             }
         });
     }
 
-    private void purgeBook(Long userId, Long bookId) {
-        KbBook book = kbBookMapper.selectById(bookId);
-        if (book == null) {
-            throw new BizException(ErrorCode.NOT_FOUND, "知识库不存在");
-        }
-        if (!Objects.equals(userId, book.getOwnerId())) {
-            throw new BizException(ErrorCode.FORBIDDEN, "无权操作该知识库");
-        }
-        if (book.getDeletedTs() == null || book.getDeletedTs() <= 0L) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "只能彻底删除回收站中的知识库");
-        }
-
-        docVersionMapper.delete(new LambdaQueryWrapper<DocVersion>().eq(DocVersion::getBookId, bookId));
-        docContentMapper.delete(new LambdaQueryWrapper<DocContent>().eq(DocContent::getBookId, bookId));
-        docNodeMapper.delete(new LambdaQueryWrapper<DocNode>().eq(DocNode::getBookId, bookId));
-        kbInteractionMapper.delete(new LambdaQueryWrapper<KbInteraction>().eq(KbInteraction::getBookId, bookId));
-        kbBookMapper.deleteById(bookId);
-    }
-
-    private void purgeNode(Long userId, Long nodeId) {
+    @Transactional(rollbackFor = Exception.class)
+    public void purgeNode(String rawItemId) {
+        Long nodeId = parseItemId(rawItemId);
         DocNode rootNode = docNodeMapper.selectById(nodeId);
         if (rootNode == null || rootNode.getDeletedTs() == null || rootNode.getDeletedTs() <= 0L) {
             throw new BizException(ErrorCode.NOT_FOUND, "回收站中未找到该节点");
@@ -414,16 +213,7 @@ public class RecycleService {
             throw new BizException(ErrorCode.BAD_REQUEST, "只能彻底删除主动删除的节点");
         }
 
-        Long bookId = rootNode.getBookId();
-        KbBook book = kbBookMapper.selectById(bookId);
-        if (book == null) {
-            throw new BizException(ErrorCode.NOT_FOUND, "所属知识库不存在");
-        }
-        if (!Objects.equals(userId, book.getOwnerId())) {
-            throw new BizException(ErrorCode.FORBIDDEN, "无权操作该知识库");
-        }
-
-        List<BatchNodeEntry> batch = collectSameBatchCascadeTree(rootNode, bookId, rootNode.getDeletedTs());
+        List<BatchNodeEntry> batch = collectSameBatchCascadeTree(rootNode, rootNode.getDeletedTs());
         List<Long> targetIds = batch.stream().map(entry -> entry.node().getId()).toList();
 
         docVersionMapper.delete(new LambdaQueryWrapper<DocVersion>().in(DocVersion::getDocId, targetIds));
@@ -431,10 +221,36 @@ public class RecycleService {
         docNodeMapper.delete(new LambdaQueryWrapper<DocNode>().in(DocNode::getId, targetIds));
     }
 
-    private List<BatchNodeEntry> collectSameBatchCascadeTree(DocNode rootNode, Long bookId, long batchTs) {
-        // Query strictly same bookId + same deletedTs + CASCADE so DIRECT or other-batch rows are NEVER included.
+    @Transactional(rollbackFor = Exception.class)
+    public int purgeExpiredItems(long cutoffTs) {
+        List<DocNode> expiredNodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
+                .select(DocNode::getId)
+                .gt(DocNode::getDeletedTs, 0L)
+                .lt(DocNode::getDeletedTs, cutoffTs));
+
+        if (CollUtil.isEmpty(expiredNodes)) {
+            return 0;
+        }
+
+        List<Long> expiredNodeIds = new ArrayList<>(expiredNodes.size());
+        for (DocNode node : expiredNodes) {
+            if (node.getId() != null) {
+                expiredNodeIds.add(node.getId());
+            }
+        }
+        if (expiredNodeIds.isEmpty()) {
+            return 0;
+        }
+
+        docVersionMapper.delete(new LambdaQueryWrapper<DocVersion>().in(DocVersion::getDocId, expiredNodeIds));
+        docContentMapper.delete(new LambdaQueryWrapper<DocContent>().in(DocContent::getDocId, expiredNodeIds));
+        docNodeMapper.delete(new LambdaQueryWrapper<DocNode>().in(DocNode::getId, expiredNodeIds));
+        return expiredNodeIds.size();
+    }
+
+    private List<BatchNodeEntry> collectSameBatchCascadeTree(DocNode rootNode, long batchTs) {
+        // Strictly match same deletedTs + CASCADE so historically DIRECT-deleted or other-batch rows are NEVER touched.
         List<DocNode> cascadeCandidates = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
-                .eq(DocNode::getBookId, bookId)
                 .eq(DocNode::getDeletedTs, batchTs)
                 .eq(DocNode::getDeleteSource, DocConstants.DELETE_SOURCE_CASCADE));
 
@@ -488,14 +304,6 @@ public class RecycleService {
         return count;
     }
 
-    private boolean activeBookSlugExists(Long ownerId, String slug) {
-        Long count = kbBookMapper.selectCount(new LambdaQueryWrapper<KbBook>()
-                .eq(KbBook::getOwnerId, ownerId)
-                .eq(KbBook::getSlug, slug)
-                .eq(KbBook::getDeletedTs, 0L));
-        return count != null && count > 0;
-    }
-
     private String resolveCollisionFreeSlug(String originalSlug, Predicate<String> existsCheck) {
         String base = StrUtil.blankToDefault(StrUtil.trim(originalSlug), "item");
         if (!existsCheck.test(base)) {
@@ -516,18 +324,6 @@ public class RecycleService {
         return prefix + fallbackSuffix;
     }
 
-    private String normalizeItemType(String rawItemType) {
-        if (StrUtil.isBlank(rawItemType)) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "条目类型不能为空");
-        }
-        String normalized = rawItemType.trim().toUpperCase(Locale.ROOT);
-        if (!RecycleConstants.ITEM_TYPE_BOOK.equals(normalized)
-                && !RecycleConstants.ITEM_TYPE_NODE.equals(normalized)) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "itemType 只能为 BOOK 或 NODE");
-        }
-        return normalized;
-    }
-
     private Long parseItemId(String rawItemId) {
         if (StrUtil.isBlank(rawItemId)) {
             throw new BizException(ErrorCode.BAD_REQUEST, "条目 ID 不能为空");
@@ -545,9 +341,6 @@ public class RecycleService {
 
     private LocalDateTime toLocalDateTime(long epochMillis) {
         return LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMillis), ZoneId.systemDefault());
-    }
-
-    private record BatchKey(Long bookId, Long deletedTs) {
     }
 
     private record BatchNodeEntry(DocNode node, int relativeDepth) {

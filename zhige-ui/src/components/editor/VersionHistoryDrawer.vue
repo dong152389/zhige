@@ -11,9 +11,9 @@ import {
 } from 'naive-ui'
 import { diffLines } from 'diff'
 import { History, RotateCcw } from 'lucide-vue-next'
-import { getDocVersion, listDocVersions, restoreDocVersion } from '@/api/docEdit'
+import { getNoteVersion, listNoteVersions, restoreNoteVersion } from '@/api/notes'
 import { ApiError } from '@/api/http'
-import type { DocDraft, DocVersionDetail, DocVersionSummary } from '@/types/doc'
+import type { NoteDraft, NoteVersionDetail, NoteVersionSummary } from '@/types/note'
 import { toastError, toastSuccess } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
 
@@ -27,20 +27,20 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:show', value: boolean): void
-  (e: 'restored', draft: DocDraft): void
+  (e: 'restored', draft: NoteDraft): void
 }>()
 
 const dialog = useDialog()
 
 const loadingList = ref(false)
 const listError = ref('')
-const versions = ref<DocVersionSummary[]>([])
+const versions = ref<NoteVersionSummary[]>([])
 
 const selectedVersionId = ref<string | null>(null)
 const loadingDetail = ref(false)
 const detailError = ref('')
-const versionCache = new Map<string, DocVersionDetail>()
-const selectedDetail = ref<DocVersionDetail | null>(null)
+const versionCache = new Map<string, NoteVersionDetail>()
+const selectedDetail = ref<NoteVersionDetail | null>(null)
 const restoring = ref(false)
 const onlyChanges = ref(false)
 
@@ -127,7 +127,7 @@ async function fetchVersionDetail(versionId: string): Promise<void> {
 
   loadingDetail.value = true
   try {
-    const detail = await getDocVersion(props.docId, versionId)
+    const detail = await getNoteVersion(props.docId, versionId)
     versionCache.set(versionId, detail)
     if (selectedVersionId.value === versionId) {
       selectedDetail.value = detail
@@ -151,7 +151,7 @@ async function loadVersions(): Promise<void> {
   selectedDetail.value = null
   detailError.value = ''
   try {
-    const list = await listDocVersions(props.docId)
+    const list = await listNoteVersions(props.docId)
     versions.value = list
     if (list.length > 0) {
       await fetchVersionDetail(list[0]!.id)
@@ -179,7 +179,7 @@ function confirmRestore(): void {
     onPositiveClick: async () => {
       restoring.value = true
       try {
-        const updatedDraft = await restoreDocVersion(props.docId, detail.id)
+        const updatedDraft = await restoreNoteVersion(props.docId, detail.id)
         toastSuccess(`已将 v${detail.versionNo} 回滚至当前草稿`)
         emit('restored', updatedDraft)
         emit('update:show', false)

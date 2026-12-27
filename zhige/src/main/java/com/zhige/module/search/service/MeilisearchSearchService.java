@@ -2,6 +2,7 @@ package com.zhige.module.search.service;
 
 import cn.hutool.core.util.StrUtil;
 import com.zhige.config.ZhigeProperties;
+import com.zhige.module.doc.constant.DocConstants;
 import com.zhige.module.search.model.SearchDocIndex;
 import com.zhige.module.search.vo.SearchHitVO;
 import com.zhige.module.search.vo.SearchResultVO;
@@ -31,9 +32,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @ConditionalOnProperty(prefix = "zhige.search", name = "provider", havingValue = "meilisearch")
 public class MeilisearchSearchService implements SearchService {
 
-    public static final String PLAZA_FILTER = "visibility = \"PUBLIC\" AND showInPlaza = true AND auditStatus = \"NORMAL\"";
-    private static final List<String> FILTERABLE_ATTRIBUTES = List.of("bookId", "visibility", "showInPlaza", "auditStatus");
-    private static final List<String> SEARCHABLE_ATTRIBUTES = List.of("title", "plainText", "bookName");
+    public static final String PUBLIC_FILTER = "visibility = \"PUBLIC\" AND isPublished = true";
+    public static final String AUTHENTICATED_FILTER = "isPublished = true";
+
+    private static final List<String> FILTERABLE_ATTRIBUTES = List.of("visibility", "isPublished");
+    private static final List<String> SEARCHABLE_ATTRIBUTES = List.of("title", "plainText");
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
 
     private final RestClient restClient;
@@ -92,31 +95,9 @@ public class MeilisearchSearchService implements SearchService {
     }
 
     @Override
-    public void deleteDocsByBook(Long bookId) {
-        if (bookId == null) {
-            return;
-        }
-        ensureIndexSettings();
-        Map<String, Object> body = Map.of("filter", bookFilter(bookId));
-        restClient.post()
-                .uri("/indexes/{indexName}/documents/delete", indexName)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(JSON_MAPPER.writeValueAsString(body))
-                .retrieve()
-                .toBodilessEntity();
-    }
-
-    @Override
-    public SearchResultVO searchPlaza(String query, int page, int size) {
-        return executeSearch(query, PLAZA_FILTER, page, size);
-    }
-
-    @Override
-    public SearchResultVO searchBook(Long bookId, String query, int page, int size) {
-        if (bookId == null) {
-            throw new IllegalArgumentException("bookId must not be null for in-book search");
-        }
-        return executeSearch(query, bookFilter(bookId), page, size);
+    public SearchResultVO search(String query, boolean includePrivate, int page, int size) {
+        String filter = includePrivate ? AUTHENTICATED_FILTER : PUBLIC_FILTER;
+        return executeSearch(query, filter, page, size);
     }
 
     private SearchResultVO executeSearch(String query, String filter, int page, int size) {
@@ -160,13 +141,13 @@ public class MeilisearchSearchService implements SearchService {
                 long updatedAtTs = item.path("updatedAtTs").asLong(0L);
                 hits.add(SearchHitVO.builder()
                         .docId(item.path("docId").asString(""))
-                        .bookId(item.path("bookId").asString(""))
-                        .ownerUsername(item.path("ownerUsername").asString(""))
-                        .bookSlug(item.path("bookSlug").asString(""))
-                        .bookName(item.path("bookName").asString(""))
-                        .docSlug(item.path("docSlug").asString(""))
+                        .slug(item.path("docSlug").asString(""))
                         .title(item.path("title").asString(""))
                         .snippet(MarkdownPlainTextExtractor.extractSnippet(plainText, trimmedQuery))
+                        .visibility(StrUtil.blankToDefault(
+                                item.path("visibility").asString(""),
+                                DocConstants.VISIBILITY_PUBLIC
+                        ))
                         .updatedAt(updatedAtTs > 0L ? toLocalDateTime(updatedAtTs) : null)
                         .build());
             }
@@ -201,10 +182,6 @@ public class MeilisearchSearchService implements SearchService {
             indexConfigured.set(true);
             log.debug("Configured Meilisearch index settings for '{}'", indexName);
         }
-    }
-
-    private String bookFilter(Long bookId) {
-        return "bookId = \"" + bookId + "\"";
     }
 
     private LocalDateTime toLocalDateTime(long epochMillis) {

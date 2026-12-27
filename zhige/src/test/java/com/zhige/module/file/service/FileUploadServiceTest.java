@@ -4,7 +4,7 @@ import cn.hutool.crypto.digest.DigestUtil;
 import com.zhige.common.api.ErrorCode;
 import com.zhige.common.exception.BizException;
 import com.zhige.config.ZhigeProperties;
-import com.zhige.module.admin.service.SysConfigService;
+import com.zhige.module.site.service.SiteConfigService;
 import com.zhige.module.file.entity.SysFile;
 import com.zhige.module.file.mapper.SysFileMapper;
 import com.zhige.module.file.vo.FileUploadVO;
@@ -50,14 +50,14 @@ class FileUploadServiceTest {
     private SysFileMapper sysFileMapper;
 
     @Mock
-    private SysConfigService sysConfigService;
+    private SiteConfigService siteConfigService;
 
     @InjectMocks
     private FileUploadService fileUploadService;
 
     @Test
     void uploadValidImageStoresWithSafeKeyAndRecordsSysFile() {
-        when(sysConfigService.getMaxImageMb()).thenReturn(10);
+        when(siteConfigService.getMaxImageMb()).thenReturn(10);
         when(storageService.getStorageType()).thenReturn(StorageService.STORAGE_TYPE_LOCAL);
         when(storageService.putObject(anyString(), eq(VALID_PNG), eq("image/png")))
                 .thenAnswer(inv -> "/uploads/" + inv.getArgument(0));
@@ -93,7 +93,7 @@ class FileUploadServiceTest {
 
     @Test
     void uploadRejectsSpoofedSvgAsPng() {
-        when(sysConfigService.getMaxImageMb()).thenReturn(10);
+        when(siteConfigService.getMaxImageMb()).thenReturn(10);
         MockMultipartFile spoofed = new MockMultipartFile(
                 "file",
                 "icon.png",
@@ -111,7 +111,7 @@ class FileUploadServiceTest {
 
     @Test
     void uploadRejectsOversizeFile() {
-        when(sysConfigService.getMaxImageMb()).thenReturn(1);
+        when(siteConfigService.getMaxImageMb()).thenReturn(1);
         byte[] oversize = new byte[1024 * 1024 + 1];
         System.arraycopy(VALID_PNG, 0, oversize, 0, VALID_PNG.length);
 

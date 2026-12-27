@@ -12,18 +12,10 @@ public class ZhigeProperties {
 
     private String appName = "知阁";
     private List<String> corsAllowedOrigins = new ArrayList<>(List.of("http://localhost:5173"));
-    private Mail mail = new Mail();
     private Jwt jwt = new Jwt();
     private Admin admin = new Admin();
     private Storage storage = new Storage();
     private Search search = new Search();
-
-    @Data
-    public static class Mail {
-        private boolean enabled = false;
-        private String from = "noreply@zhige.local";
-        private long codeTtlSeconds = 300;
-    }
 
     @Data
     public static class Jwt {

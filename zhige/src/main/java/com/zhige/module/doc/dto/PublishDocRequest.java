@@ -12,4 +12,6 @@ public class PublishDocRequest {
 
     @Size(max = 256, message = "发布备注不能超过 256 个字符")
     private String changeLog;
+
+    private String visibility;
 }

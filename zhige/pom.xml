@@ -22,6 +22,7 @@
         <mybatis-plus.version>3.5.19</mybatis-plus.version>
         <lombok.version>1.18.48</lombok.version>
         <hutool.version>5.8.48</hutool.version>
+        <redisson.version>4.9.0</redisson.version>
         <aws-sdk.version>2.61.6</aws-sdk.version>
     </properties>
 
@@ -50,6 +51,22 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.redisson</groupId>
+            <artifactId>redisson-spring-boot-starter</artifactId>
+            <version>${redisson.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.redisson</groupId>
+                    <artifactId>redisson-spring-data-42</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.redisson</groupId>
+            <artifactId>redisson-spring-data-40</artifactId>
+            <version>${redisson.version}</version>
         </dependency>
 
         <!-- Database & ORM -->

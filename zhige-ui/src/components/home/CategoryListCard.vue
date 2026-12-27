@@ -1,6 +1,11 @@
 <script setup lang="ts">
+/**
+ * 首页右侧文章分类导航卡片组件。
+ * 展示全部文章入口及各分类文章数量，支持点击切换或再次点击取消分类筛选。
+ */
 import { Layers } from 'lucide-vue-next'
 import type { TaxonomyCount } from '@/types/site'
+import { getHueStyle } from '@/utils/palette'
 import { isTaxonomyEqual } from '@/utils/taxonomy'
 
 withDefaults(
@@ -19,6 +24,12 @@ const emit = defineEmits<{
   (e: 'select', category: string): void
 }>()
 
+/**
+ * 切换分类选中状态；若点击当前已激活分类则向外发出空串以取消筛选。
+ *
+ * @param name 被点击的分类名称
+ * @param active 当前分类是否处于激活状态
+ */
 function handleSelect(name: string, active: boolean): void {
   emit('select', active ? '' : name)
 }
@@ -49,12 +60,12 @@ function handleSelect(name: string, active: boolean): void {
         <!-- 全部文章 -->
         <button
           type="button"
-          class="cl-row"
+          class="cl-row is-all"
           :class="{ 'is-active': !activeCategory }"
           :aria-pressed="!activeCategory"
           @click="emit('select', '')"
         >
-          <span class="flex min-w-0 items-center gap-2">
+          <span class="flex min-w-0 items-center gap-2.5">
             <span class="cl-dot" aria-hidden="true" />
             <span class="truncate">全部文章</span>
           </span>
@@ -69,11 +80,12 @@ function handleSelect(name: string, active: boolean): void {
             <button
               type="button"
               class="cl-row"
+              :style="getHueStyle(cat.name)"
               :class="{ 'is-active': isTaxonomyEqual(cat.name, activeCategory) }"
               :aria-pressed="isTaxonomyEqual(cat.name, activeCategory)"
               @click="handleSelect(cat.name, isTaxonomyEqual(cat.name, activeCategory))"
             >
-              <span class="flex min-w-0 items-center gap-2">
+              <span class="flex min-w-0 items-center gap-2.5">
                 <span class="cl-dot" aria-hidden="true" />
                 <span class="truncate">{{ cat.name }}</span>
               </span>
@@ -134,17 +146,22 @@ function handleSelect(name: string, active: boolean): void {
 }
 
 .cl-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 999px;
-  background-color: var(--zg-border-strong);
+  background-color: var(--zg-item-solid, var(--zg-accent));
   flex-shrink: 0;
-  opacity: 0.45;
-  transform: scale(0.75);
+  opacity: 0.85;
   transition:
     background-color 150ms var(--zg-ease),
     opacity 150ms var(--zg-ease),
-    transform 150ms var(--zg-ease);
+    transform 150ms var(--zg-ease),
+    box-shadow 150ms var(--zg-ease);
+}
+
+.cl-row.is-all:not(.is-active) .cl-dot {
+  background-color: var(--zg-border-strong);
+  opacity: 0.55;
 }
 
 .cl-row:hover {
@@ -153,24 +170,26 @@ function handleSelect(name: string, active: boolean): void {
 }
 
 .cl-row:hover .cl-dot {
-  opacity: 0.7;
+  opacity: 1;
+  transform: scale(1.08);
 }
 
 .cl-row:focus-visible {
-  outline: 2px solid var(--zg-accent);
+  outline: 2px solid var(--zg-item-solid, var(--zg-accent));
   outline-offset: -2px;
 }
 
 .cl-row.is-active {
-  background-color: var(--zg-accent-soft);
-  color: var(--zg-accent-text);
+  background-color: var(--zg-item-bg, var(--zg-accent-soft));
+  color: var(--zg-item-text, var(--zg-accent-text));
   font-weight: 600;
 }
 
 .cl-row.is-active .cl-dot {
-  background-color: var(--zg-accent);
+  background-color: var(--zg-item-solid, var(--zg-accent));
   opacity: 1;
-  transform: scale(1);
+  transform: scale(1.08);
+  box-shadow: 0 0 0 3px var(--zg-item-bg, var(--zg-accent-soft));
 }
 
 .cl-count {
@@ -192,7 +211,7 @@ function handleSelect(name: string, active: boolean): void {
 }
 
 .cl-row.is-active .cl-count {
-  background-color: var(--zg-accent-soft-hover);
-  color: var(--zg-accent-text);
+  background-color: var(--zg-item-bg-hover, var(--zg-accent-soft-hover));
+  color: var(--zg-item-text, var(--zg-accent-text));
 }
 </style>

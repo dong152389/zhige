@@ -27,12 +27,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+/**
+ * 基于 Meilisearch HTTP API 的全文检索实现，当 {@code zhige.search.provider=meilisearch} 时启用。
+ */
 @Slf4j
 @Service
 @ConditionalOnProperty(prefix = "zhige.search", name = "provider", havingValue = "meilisearch")
 public class MeilisearchSearchService implements SearchService {
 
+    /** 未登录访客强制注入的公开文档过滤表达式。 */
     public static final String PUBLIC_FILTER = "visibility = \"PUBLIC\" AND isPublished = true";
+    /** 登录态站长检索使用的已发布文档过滤表达式。 */
     public static final String AUTHENTICATED_FILTER = "isPublished = true";
 
     private static final List<String> FILTERABLE_ATTRIBUTES = List.of("visibility", "isPublished");
@@ -43,6 +48,11 @@ public class MeilisearchSearchService implements SearchService {
     private final String indexName;
     private final AtomicBoolean indexConfigured = new AtomicBoolean(false);
 
+    /**
+     * 根据系统配置初始化 Meilisearch {@link RestClient} 与索引名称。
+     *
+     * @param properties 知阁全局配置属性
+     */
     @Autowired
     public MeilisearchSearchService(ZhigeProperties properties) {
         ZhigeProperties.Search.Meilisearch cfg = properties.getSearch().getMeilisearch();
@@ -62,11 +72,22 @@ public class MeilisearchSearchService implements SearchService {
         this.restClient = builder.build();
     }
 
+    /**
+     * 供测试注入自定义 {@link RestClient} 的构造方法。
+     *
+     * @param restClient HTTP 客户端实例
+     * @param indexName  Meilisearch 索引名称
+     */
     public MeilisearchSearchService(RestClient restClient, String indexName) {
         this.restClient = restClient;
         this.indexName = StrUtil.blankToDefault(indexName, "zhige_docs").trim();
     }
 
+    /**
+     * 新增或更新单篇文档在 Meilisearch 中的索引记录。
+     *
+     * @param doc 文档索引模型；为空或缺少 {@code docId} 时直接忽略
+     */
     @Override
     public void upsertDoc(SearchDocIndex doc) {
         if (doc == null || StrUtil.isBlank(doc.getDocId())) {
@@ -82,6 +103,11 @@ public class MeilisearchSearchService implements SearchService {
                 .toBodilessEntity();
     }
 
+    /**
+     * 从 Meilisearch 索引中删除指定文档记录。
+     *
+     * @param docId 文档节点 ID；为空时直接忽略
+     */
     @Override
     public void deleteDoc(Long docId) {
         if (docId == null) {
@@ -94,12 +120,30 @@ public class MeilisearchSearchService implements SearchService {
                 .toBodilessEntity();
     }
 
+    /**
+     * 执行 Meilisearch 检索并根据登录态强制注入公开或登录可见性过滤表达式。
+     *
+     * @param query          检索关键词
+     * @param includePrivate 是否允许检索私密文档
+     * @param page           页码（从 1 开始）
+     * @param size           每页条数
+     * @return 检索结果分页视图对象
+     */
     @Override
     public SearchResultVO search(String query, boolean includePrivate, int page, int size) {
         String filter = includePrivate ? AUTHENTICATED_FILTER : PUBLIC_FILTER;
         return executeSearch(query, filter, page, size);
     }
 
+    /**
+     * 向 Meilisearch 发送检索请求并将返回 JSON 映射为标准视图对象。
+     *
+     * @param query  检索关键词
+     * @param filter Meilisearch 过滤表达式
+     * @param page   页码
+     * @param size   每页条数
+     * @return 检索结果分页视图对象
+     */
     private SearchResultVO executeSearch(String query, String filter, int page, int size) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 50);
@@ -162,6 +206,9 @@ public class MeilisearchSearchService implements SearchService {
                 .build();
     }
 
+    /**
+     * 幂等初始化 Meilisearch 索引的可过滤字段与可检索字段配置。
+     */
     private void ensureIndexSettings() {
         if (indexConfigured.get()) {
             return;
@@ -180,10 +227,16 @@ public class MeilisearchSearchService implements SearchService {
                     .retrieve()
                     .toBodilessEntity();
             indexConfigured.set(true);
-            log.debug("Configured Meilisearch index settings for '{}'", indexName);
+            log.debug("已完成 Meilisearch 索引 '{}' 的配置初始化", indexName);
         }
     }
 
+    /**
+     * 将毫秒级时间戳转换为系统默认时区的 {@link LocalDateTime}。
+     *
+     * @param epochMillis 毫秒级 Unix 时间戳
+     * @return 对应的本地日期时间对象
+     */
     private LocalDateTime toLocalDateTime(long epochMillis) {
         return LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMillis), ZoneId.systemDefault());
     }

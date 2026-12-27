@@ -5,6 +5,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 站点顶栏自定义外链视图对象。
+ */
 @Data
 @Builder
 @NoArgsConstructor

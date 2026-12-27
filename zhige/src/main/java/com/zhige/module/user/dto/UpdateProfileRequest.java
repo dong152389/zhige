@@ -6,6 +6,9 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 更新用户个人资料请求 DTO。
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

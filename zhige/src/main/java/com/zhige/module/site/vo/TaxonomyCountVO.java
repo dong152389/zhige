@@ -5,6 +5,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 文章分类或标签的聚合计数视图对象。
+ */
 @Data
 @Builder
 @NoArgsConstructor

@@ -1,3 +1,4 @@
+/** 账号角色枚举（普通用户或站长管理员） */
 export type UserRole = 'USER' | 'ADMIN'
 
 /** 当前登录站长账号信息 */

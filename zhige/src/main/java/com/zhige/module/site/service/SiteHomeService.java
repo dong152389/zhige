@@ -31,6 +31,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+/**
+ * 首页数据聚合业务服务，严格遵循冷热分离原则（仅读取 {@code doc_node} 元数据，绝不联查正文表）。
+ */
 @Service
 @RequiredArgsConstructor
 public class SiteHomeService {
@@ -57,7 +60,10 @@ public class SiteHomeService {
     private final NoteReaderService noteReaderService;
 
     /**
-     * Cold/hot separated home aggregation: reads only doc_node (never JOINs doc_content).
+     * 冷热分离的首页聚合查询：仅读取 {@code doc_node}，绝不联查 {@code doc_content}。
+     *
+     * @param authenticated 当前请求是否已登录（决定是否包含私密文档与草稿）
+     * @return 首页完整聚合视图对象
      */
     public HomeVO getHome(boolean authenticated) {
         SiteInfoVO site = siteConfigService.getSiteInfo();
@@ -125,7 +131,13 @@ public class SiteHomeService {
     }
 
     /**
-     * Cold/hot separated section doc listing: reads only doc_node (never JOINs doc_content).
+     * 冷热分离的专题栏目文档列表查询：仅读取 {@code doc_node}，绝不联查 {@code doc_content}。
+     *
+     * @param sectionId     顶层栏目节点 ID
+     * @param subGroupId    可选的子分组节点 ID
+     * @param limit         返回条目上限（裁剪至 {@code [1, MAX_SECTION_DOCS_LIMIT]}）
+     * @param authenticated 当前请求是否已登录
+     * @return 专题文档卡片视图列表
      */
     public List<ShowcaseDocVO> listSectionDocs(Long sectionId, Long subGroupId, int limit, boolean authenticated) {
         if (sectionId == null) {
@@ -180,7 +192,14 @@ public class SiteHomeService {
     }
 
     /**
-     * Cold/hot separated filtered article pagination: reads only doc_node (never JOINs doc_content).
+     * 冷热分离的首页文章筛选分页查询：仅读取 {@code doc_node}，绝不联查 {@code doc_content}。
+     *
+     * @param category      可选的文章分类筛选条件
+     * @param tag           可选的标签筛选条件
+     * @param page          页码（从 1 开始）
+     * @param size          每页条数（限制在 {@code [1, MAX_ARTICLES_PAGE_SIZE]}）
+     * @param authenticated 当前请求是否已登录
+     * @return 最新文章分页视图对象
      */
     public PageVO<RecentDocVO> listHomeArticles(
             String category,
@@ -240,6 +259,12 @@ public class SiteHomeService {
         return PageVO.of(records, total, safePage, safeSize);
     }
 
+    /**
+     * 统计候选已发布文档中各文章分类的出现次数并按数量降序、名称升序排列。
+     *
+     * @param candidates 已发布且当前可见的文档候选列表
+     * @return 分类计数视图列表
+     */
     private List<TaxonomyCountVO> aggregateArticleCategories(List<RecentCandidate> candidates) {
         Map<String, Integer> counts = new HashMap<>();
         for (RecentCandidate candidate : candidates) {
@@ -260,6 +285,12 @@ public class SiteHomeService {
         return result;
     }
 
+    /**
+     * 聚合候选文档的标签词云，忽略大小写归并计数并保留最高频写法，按数量降序截取前 {@link #MAX_TAG_CLOUD_SIZE} 个。
+     *
+     * @param candidates 已发布且当前可见的文档候选列表
+     * @return 标签计数视图列表
+     */
     private List<TaxonomyCountVO> aggregateTagCloud(List<RecentCandidate> candidates) {
         Map<String, TagAccumulator> byLowerKey = new HashMap<>();
         for (RecentCandidate candidate : candidates) {
@@ -291,6 +322,12 @@ public class SiteHomeService {
         return result;
     }
 
+    /**
+     * 将文档候选记录转换为首页最新文章视图对象。
+     *
+     * @param candidate 文档树节点、原始实体及祖先路径封装
+     * @return 首页文章卡片视图对象
+     */
     private RecentDocVO toRecentDocVO(RecentCandidate candidate) {
         NoteTreeNodeVO treeNode = candidate.node();
         DocNode entity = candidate.entity();
@@ -311,6 +348,12 @@ public class SiteHomeService {
                 .build();
     }
 
+    /**
+     * 深度优先查找可见目录树中第一篇可读文档的 slug。
+     *
+     * @param nodes 可见目录树节点列表
+     * @return 首个可读文档 slug，不存在时返回 {@code null}
+     */
     private String findFirstReadableDocSlug(List<NoteTreeNodeVO> nodes) {
         if (CollUtil.isEmpty(nodes)) {
             return null;
@@ -327,6 +370,12 @@ public class SiteHomeService {
         return null;
     }
 
+    /**
+     * 深度优先查找指定子树下第一篇已发布且可读文档的 slug。
+     *
+     * @param node 起始目录树节点
+     * @return 首个已发布可读文档 slug，不存在时返回 {@code null}
+     */
     private String findFirstPublishedDocSlug(NoteTreeNodeVO node) {
         if (node == null) {
             return null;
@@ -345,6 +394,12 @@ public class SiteHomeService {
         return null;
     }
 
+    /**
+     * 递归统计指定节点子树下的已发布且可读文档总数。
+     *
+     * @param node 起始目录树节点
+     * @return 已发布可读文档数量
+     */
     private int countPublishedDocs(NoteTreeNodeVO node) {
         if (node == null) {
             return 0;
@@ -358,6 +413,14 @@ public class SiteHomeService {
         return count;
     }
 
+    /**
+     * 递归收集可见目录树中所有已发布且可读的文档节点及其祖先标题路径。
+     *
+     * @param nodes     当前层级的目录树节点列表
+     * @param ancestors 祖先节点标题路径
+     * @param nodeById  节点 ID 到实体对象的映射
+     * @param out       输出候选列表
+     */
     private void collectPublishedCandidates(
             List<NoteTreeNodeVO> nodes,
             List<String> ancestors,
@@ -381,6 +444,15 @@ public class SiteHomeService {
         }
     }
 
+    /**
+     * 构建首页顶层栏目对应的专题展板视图对象，按子分组轮询挑选最具代表性的精选文档。
+     *
+     * @param root         顶层栏目树节点
+     * @param docCount     栏目下已发布可读文档总数
+     * @param firstDocSlug 栏目下首篇已发布文档 slug
+     * @param nodeById     节点 ID 到实体的映射
+     * @return 首页专题展板视图对象
+     */
     private HomeShowcaseSectionVO buildShowcaseSection(
             NoteTreeNodeVO root,
             int docCount,
@@ -472,6 +544,13 @@ public class SiteHomeService {
                 .build();
     }
 
+    /**
+     * 生成顶层栏目的子项预览文案（优先取子分组标题，否则取直接子文档标题，以 {@code " / "} 连接）。
+     *
+     * @param root      顶层栏目节点
+     * @param subGroups 已收集的子分组视图列表
+     * @return 预览文案字符串
+     */
     private String buildSubPreview(NoteTreeNodeVO root, List<ShowcaseSubGroupVO> subGroups) {
         List<String> titles = new ArrayList<>(MAX_SUB_PREVIEW_ITEMS);
         if (!subGroups.isEmpty()) {
@@ -499,6 +578,14 @@ public class SiteHomeService {
         return String.join(" / ", titles);
     }
 
+    /**
+     * 按深度优先顺序收集指定顶层栏目下的专题文档卡片，并记录所属直接子分组信息。
+     *
+     * @param sectionNode 顶层栏目节点
+     * @param nodeById    节点 ID 到实体的映射
+     * @param out         输出文档视图列表
+     * @param limit       最大收集数量
+     */
     private void collectSectionShowcaseDocsDfs(
             NoteTreeNodeVO sectionNode,
             Map<Long, DocNode> nodeById,
@@ -536,6 +623,16 @@ public class SiteHomeService {
         }
     }
 
+    /**
+     * 深度优先收集指定子树下符合条件的专题文档卡片并达到上限后提前终止。
+     *
+     * @param node          当前遍历节点
+     * @param subGroupId    归属子分组 ID（无子分组时为空串）
+     * @param subGroupTitle 归属子分组标题（无子分组时为空串）
+     * @param nodeById      节点 ID 到实体的映射
+     * @param out           输出文档视图列表
+     * @param limit         最大收集数量
+     */
     private void collectShowcaseDocs(
             NoteTreeNodeVO node,
             String subGroupId,
@@ -563,6 +660,15 @@ public class SiteHomeService {
         }
     }
 
+    /**
+     * 将目录树节点与文档元数据组装为首页专题文档卡片视图对象。
+     *
+     * @param treeNode      目录树节点
+     * @param entity        原始文档节点实体（可为 {@code null}）
+     * @param subGroupId    所属子分组 ID
+     * @param subGroupTitle 所属子分组标题
+     * @return 专题文档卡片视图对象
+     */
     private ShowcaseDocVO toShowcaseDocVO(
             NoteTreeNodeVO treeNode,
             DocNode entity,
@@ -582,6 +688,12 @@ public class SiteHomeService {
                 .build();
     }
 
+    /**
+     * 判断节点是否可作为栏目下的子分组展板标签（分组节点或包含子节点的文档节点）。
+     *
+     * @param node 目录树节点
+     * @return 若可作为子分组则返回 {@code true}
+     */
     private static boolean isSubGroupCandidate(NoteTreeNodeVO node) {
         if (node == null) {
             return false;
@@ -590,6 +702,12 @@ public class SiteHomeService {
                 || (DocConstants.NODE_TYPE_DOC.equals(node.getNodeType()) && CollUtil.isNotEmpty(node.getChildren()));
     }
 
+    /**
+     * 判断节点是否为已发布且当前用户可读的文档节点。
+     *
+     * @param node 目录树节点
+     * @return 若满足条件则返回 {@code true}
+     */
     private static boolean isPublishedReadableDoc(NoteTreeNodeVO node) {
         return node != null
                 && DocConstants.NODE_TYPE_DOC.equals(node.getNodeType())
@@ -597,15 +715,28 @@ public class SiteHomeService {
                 && node.isReadable();
     }
 
+    /**
+     * 标签大小写归并累计器，记录总频次并选取出现次数最多的显示名称。
+     */
     private static final class TagAccumulator {
         private int totalCount;
         private final Map<String, Integer> casingCounts = new LinkedHashMap<>();
 
+        /**
+         * 记录一次标签出现并累计其具体大小写形式的频次。
+         *
+         * @param casing 原始大小写标签文本
+         */
         private void record(String casing) {
             totalCount++;
             casingCounts.merge(casing, 1, Integer::sum);
         }
 
+        /**
+         * 解析出现频次最高的规范显示名称。
+         *
+         * @return 最高频的原始大小写标签文本
+         */
         private String resolveDisplayName() {
             String bestName = "";
             int bestCount = -1;
@@ -619,6 +750,12 @@ public class SiteHomeService {
         }
     }
 
+    /**
+     * 安全解析字符串形式的节点 ID 为长整型；空值或非法格式返回 {@code 0L}。
+     *
+     * @param id 字符串 ID
+     * @return 解析后的长整型 ID，失败时返回 {@code 0L}
+     */
     private static long parseLongSafe(String id) {
         if (StrUtil.isBlank(id)) {
             return 0L;
@@ -630,6 +767,13 @@ public class SiteHomeService {
         }
     }
 
+    /**
+     * 首页最新文章与分类标签聚合使用的内部候选记录。
+     *
+     * @param node       可见目录树节点
+     * @param entity     对应的数据库节点实体
+     * @param parentPath 祖先节点标题路径列表
+     */
     private record RecentCandidate(NoteTreeNodeVO node, DocNode entity, List<String> parentPath) {
     }
 }

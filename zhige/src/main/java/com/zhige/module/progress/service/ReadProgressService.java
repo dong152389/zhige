@@ -28,6 +28,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * 阅读进度业务服务，负责记录单篇阅读百分比与锚点，并按冷热分离原则汇总全局及栏目阅读进度。
+ */
 @Service
 @RequiredArgsConstructor
 public class ReadProgressService {
@@ -48,6 +51,15 @@ public class ReadProgressService {
     private final UserReadProgressMapper userReadProgressMapper;
     private final DocNodeMapper docNodeMapper;
 
+    /**
+     * 新增或合并更新指定用户对某篇文档的阅读进度；阅读百分比取历史最大值，阅读次数在冷却时间后递增。
+     *
+     * @param userId 用户 ID
+     * @param docId  文档节点 ID
+     * @param req    阅读进度上报参数
+     * @return 保存后的单篇阅读进度项视图对象
+     * @throws BizException 当未登录、文档不存在或参数越界时抛出
+     */
     @Transactional(rollbackFor = Exception.class)
     public ReadProgressItemVO upsertProgress(Long userId, Long docId, UpsertReadProgressRequest req) {
         if (userId == null) {
@@ -117,7 +129,11 @@ public class ReadProgressService {
     }
 
     /**
-     * Cold/hot separated reading progress summary: reads only doc_node and user_read_progress.
+     * 计算冷热分离的阅读进度摘要：仅查询 {@code doc_node} 与 {@code user_read_progress}，不关联正文表。
+     *
+     * @param userId 用户 ID
+     * @return 阅读统计摘要、最近阅读列表与顶层栏目进度列表
+     * @throws BizException 当用户未登录时抛出
      */
     public ReadProgressSummaryVO getSummary(Long userId) {
         if (userId == null) {
@@ -204,6 +220,13 @@ public class ReadProgressService {
                 .build();
     }
 
+    /**
+     * 构建顶层分组栏目的阅读进度列表，按最近阅读时间倒序截取前 {@link #MAX_SECTION_PROGRESS} 个。
+     *
+     * @param childrenByParent 按父节点 ID 分组且已排序的子节点映射
+     * @param progressByDocId  按文档 ID 索引的用户阅读进度映射
+     * @return 顶层栏目阅读进度视图列表
+     */
     private List<SectionProgressVO> buildSectionProgress(
             Map<Long, List<DocNode>> childrenByParent,
             Map<Long, UserReadProgress> progressByDocId
@@ -266,6 +289,14 @@ public class ReadProgressService {
         return result;
     }
 
+    /**
+     * 深度优先收集指定节点子树下的所有已发布文档节点。
+     *
+     * @param current          当前遍历的节点
+     * @param childrenByParent 按父节点 ID 分组的子节点映射
+     * @param visiting         已访问节点 ID 集合，用于防止异常环路导致死循环
+     * @param out              收集已发布文档的输出列表
+     */
     private void collectPublishedDocs(
             DocNode current,
             Map<Long, List<DocNode>> childrenByParent,
@@ -283,6 +314,12 @@ public class ReadProgressService {
         }
     }
 
+    /**
+     * 解析指定文档所属顶层栏目的标题；若文档直接位于根层级则返回空字符串。
+     *
+     * @param docNode 文档节点实体
+     * @return 顶层祖先节点标题，无顶层栏目时返回空字符串
+     */
     private String resolveSectionTitle(DocNode docNode) {
         long parentId = docNode.getParentId() == null ? DocConstants.ROOT_PARENT_ID : docNode.getParentId();
         if (parentId == DocConstants.ROOT_PARENT_ID) {
@@ -305,6 +342,13 @@ public class ReadProgressService {
         return StrUtil.nullToEmpty(rootAncestor.getTitle());
     }
 
+    /**
+     * 沿父节点指针向上回溯查找节点所属的顶层根节点，并使用 visited 集合避免环路死循环。
+     *
+     * @param node     起始节点
+     * @param nodeById 节点 ID 到实体的映射
+     * @return 顶层祖先节点，若父节点缺失则返回当前可达最高节点
+     */
     private DocNode findRootAncestor(DocNode node, Map<Long, DocNode> nodeById) {
         DocNode current = node;
         Set<Long> visited = new HashSet<>();
@@ -322,6 +366,11 @@ public class ReadProgressService {
         return current;
     }
 
+    /**
+     * 加载所有未删除的 {@code doc_node} 元数据并按排序值与 ID 升序返回。
+     *
+     * @return 活跃目录节点列表，无数据时返回空列表
+     */
     private List<DocNode> loadAllActiveNodes() {
         List<DocNode> nodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
                 .eq(DocNode::getDeletedTs, 0L)
@@ -330,6 +379,14 @@ public class ReadProgressService {
         return CollUtil.isEmpty(nodes) ? List.of() : nodes;
     }
 
+    /**
+     * 将阅读进度实体与对应文档元数据组装为视图对象。
+     *
+     * @param progress     阅读进度实体
+     * @param docNode      文档节点实体
+     * @param sectionTitle 所属顶层栏目标题
+     * @return 单篇阅读进度视图对象
+     */
     private ReadProgressItemVO toItemVO(UserReadProgress progress, DocNode docNode, String sectionTitle) {
         return ReadProgressItemVO.builder()
                 .docId(String.valueOf(docNode.getId()))
@@ -343,6 +400,12 @@ public class ReadProgressService {
                 .build();
     }
 
+    /**
+     * 将阅读百分比裁剪到 {@code [0, 100]} 区间内，空值视为 0。
+     *
+     * @param value 原始进度百分比
+     * @return 规范化后的进度百分比
+     */
     private static int clampPercent(Integer value) {
         if (value == null) {
             return 0;
@@ -350,6 +413,13 @@ public class ReadProgressService {
         return Math.min(100, Math.max(0, value));
     }
 
+    /**
+     * 用于栏目进度排序的内部候选记录。
+     *
+     * @param vo           栏目阅读进度视图对象
+     * @param latestReadAt 该栏目下最近一次阅读时间
+     * @param sectionId    栏目节点 ID（时间相同时作为次级排序键）
+     */
     private record SectionProgressCandidate(SectionProgressVO vo, LocalDateTime latestReadAt, long sectionId) {
     }
 }

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 站点与账号设置视图组件。
+ * 提供站点基本信息、单图上传上限、顶栏自定义安全外链、站长资料头像以及修改密码三大配置表单。
+ */
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -51,23 +55,40 @@ const siteRules: FormRules = {
   tagline: [{ max: 160, message: '标语最多 160 个字符', trigger: ['blur', 'input'] }],
 }
 
+/** 新增一条空白的顶栏自定义外链配置行（不超过上限数量）。 */
 function addNavLink(): void {
   if (siteForm.navLinks.length >= MAX_NAV_LINKS) return
   siteForm.navLinks.push({ title: '', url: '' })
   navLinkErrors.value.push('')
 }
 
+/**
+ * 移除指定索引位置的顶栏自定义外链配置行。
+ *
+ * @param index 待删除外链的数组索引
+ */
 function removeNavLink(index: number): void {
   siteForm.navLinks.splice(index, 1)
   navLinkErrors.value.splice(index, 1)
 }
 
+/**
+ * 清除指定外链行当前的校验错误提示。
+ *
+ * @param index 目标外链的数组索引
+ */
 function clearNavLinkError(index: number): void {
   if (navLinkErrors.value[index]) {
     navLinkErrors.value[index] = ''
   }
 }
 
+/**
+ * 校验输入地址是否为合法的 http 或 https 协议 URL。
+ *
+ * @param raw 原始 URL 字符串
+ * @returns 地址合法时返回 true
+ */
 function isValidHttpUrl(raw: string): boolean {
   if (!isSafeExternalUrl(raw)) return false
   try {
@@ -78,6 +99,11 @@ function isValidHttpUrl(raw: string): boolean {
   }
 }
 
+/**
+ * 校验并清洗全部顶栏自定义外链，若存在错误则写入行级错误数组。
+ *
+ * @returns 校验通过时返回清洗后的外链列表，否则返回 null
+ */
 function validateNavLinks(): SiteNavLink[] | null {
   const errors: string[] = []
   const cleaned: SiteNavLink[] = []
@@ -105,6 +131,11 @@ function validateNavLinks(): SiteNavLink[] | null {
   return hasError ? null : cleaned
 }
 
+/**
+ * 校验并保存站点基础设置与顶栏外链配置。
+ *
+ * @returns 异步保存完成后的 Promise
+ */
 async function handleSaveSite(): Promise<void> {
   try {
     await siteFormRef.value?.validate()
@@ -163,10 +194,17 @@ const profileRules: FormRules = {
   bio: [{ max: 200, message: '简介最多 200 个字符', trigger: ['blur', 'input'] }],
 }
 
+/** 触发隐藏的站长头像文件选择器。 */
 function triggerAvatarUpload(): void {
   avatarInputRef.value?.click()
 }
 
+/**
+ * 处理头像图片选择事件，前端拦截 SVG 后上传并回填预览 URL。
+ *
+ * @param event 原生 file input change 事件
+ * @returns 异步上传完成后的 Promise
+ */
 async function handleAvatarChange(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement | null
   const file = input?.files?.[0]
@@ -190,6 +228,11 @@ async function handleAvatarChange(event: Event): Promise<void> {
   }
 }
 
+/**
+ * 校验并保存站长昵称、简介与头像资料，并同步更新站点展示信息。
+ *
+ * @returns 异步保存完成后的 Promise
+ */
 async function handleSaveProfile(): Promise<void> {
   try {
     await profileFormRef.value?.validate()
@@ -246,6 +289,11 @@ const pwdRules: FormRules = {
   ],
 }
 
+/**
+ * 校验并提交修改密码请求，成功后注销当前会话并跳转至登录页。
+ *
+ * @returns 异步提交完成后的 Promise
+ */
 async function handleChangePassword(): Promise<void> {
   try {
     await pwdFormRef.value?.validate()

@@ -22,6 +22,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+/**
+ * 站点配置与首页聚合接口控制器，提供站点信息读取与更新、首页导览与文章筛选分页能力。
+ */
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
@@ -30,22 +33,46 @@ public class SiteController {
     private final SiteConfigService siteConfigService;
     private final SiteHomeService siteHomeService;
 
+    /**
+     * 获取当前站点的公开配置与站长展示信息。
+     *
+     * @return 站点信息视图对象
+     */
     @GetMapping("/site/info")
     public Result<SiteInfoVO> getSiteInfo() {
         return Result.ok(siteConfigService.getSiteInfo());
     }
 
+    /**
+     * 更新站点名称、标语、上传大小上限及顶栏自定义外链配置。
+     *
+     * @param request 站点设置更新请求体
+     * @return 更新后的站点信息视图对象
+     */
     @RequireAuth
     @PutMapping("/site/settings")
     public Result<SiteInfoVO> updateSiteSettings(@Valid @RequestBody UpdateSiteSettingsRequest request) {
         return Result.ok(siteConfigService.updateSiteSettings(request));
     }
 
+    /**
+     * 获取首页聚合数据，包括站点信息、顶层栏目导览、专题展板、分类标签统计及最新文章列表。
+     *
+     * @return 首页聚合视图对象
+     */
     @GetMapping("/home")
     public Result<HomeVO> getHome() {
         return Result.ok(siteHomeService.getHome(UserContext.getUserId() != null));
     }
 
+    /**
+     * 按顶层栏目或子分组查询首页专题展板的文档列表。
+     *
+     * @param sectionId  顶层栏目节点 ID
+     * @param subGroupId 可选的子分组节点 ID
+     * @param limit      返回文档数量上限
+     * @return 专题文档卡片视图列表
+     */
     @GetMapping("/home/section-docs")
     public Result<List<ShowcaseDocVO>> listSectionDocs(
             @RequestParam("sectionId") Long sectionId,
@@ -56,6 +83,15 @@ public class SiteController {
                 sectionId, subGroupId, limit, UserContext.getUserId() != null));
     }
 
+    /**
+     * 按文章分类与标签筛选并分页查询首页已发布文章列表。
+     *
+     * @param category 可选的文章分类名称
+     * @param tag      可选的标签名称
+     * @param page     页码（从 1 开始）
+     * @param size     每页条数
+     * @return 最新文章分页视图对象
+     */
     @GetMapping("/home/articles")
     public Result<PageVO<RecentDocVO>> listHomeArticles(
             @RequestParam(value = "category", required = false) String category,

@@ -1,9 +1,18 @@
 import DOMPurify from 'dompurify'
 
+/** 异步缓存的 Mermaid 模块 Promise */
 let mermaidModulePromise: Promise<typeof import('mermaid').default> | null = null
+/** 上一次初始化 Mermaid 时使用的主题模式，避免重复初始化 */
 let lastThemeMode: 'light' | 'dark' | null = null
+/** 图表 SVG DOM ID 自增计数器 */
 let renderCounter = 0
 
+/**
+ * 将 Base64 编码字符串按 UTF-8 解码为原始文本。
+ *
+ * @param encoded Base64 编码后的 Mermaid 源码
+ * @returns 解码后的 UTF-8 字符串，失败时返回空字符串
+ */
 function decodeBase64Utf8(encoded: string): string {
   try {
     const binary = atob(encoded)
@@ -17,6 +26,12 @@ function decodeBase64Utf8(encoded: string): string {
   }
 }
 
+/**
+ * 对错误提示等文本进行基础 HTML 实体转义，防止注入。
+ *
+ * @param raw 原始文本
+ * @returns 转义后的安全 HTML 文本
+ */
 function escapeHtml(raw: string): string {
   return raw
     .replace(/&/g, '&amp;')
@@ -26,6 +41,12 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;')
 }
 
+/**
+ * 按需加载并按当前亮/暗主题初始化 Mermaid 实例。
+ *
+ * @param isDark 当前是否为暗色主题
+ * @returns 已完成主题配置的 Mermaid 默认导出实例
+ */
 async function getMermaid(isDark: boolean): Promise<typeof import('mermaid').default> {
   if (!mermaidModulePromise) {
     mermaidModulePromise = import('mermaid').then((mod) => mod.default)
@@ -64,6 +85,12 @@ async function getMermaid(isDark: boolean): Promise<typeof import('mermaid').def
   return mermaid
 }
 
+/**
+ * 使用 DOMPurify 清洗 Mermaid 渲染生成的 SVG，禁用危险标签与事件属性。
+ *
+ * @param svg Mermaid 产出的原始 SVG 字符串
+ * @returns 清洗后的安全 SVG 字符串
+ */
 function sanitizeMermaidSvg(svg: string): string {
   return DOMPurify.sanitize(svg, {
     USE_PROFILES: { svg: true, svgFilters: true, html: true },
@@ -76,6 +103,10 @@ function sanitizeMermaidSvg(svg: string): string {
 /**
  * 在容器内异步渲染所有 `.zg-mermaid[data-mermaid]` 图表节点。
  * 自动适配亮/暗主题，并对产出的 SVG 执行 DOMPurify 清洗。
+ *
+ * @param container 包含 Mermaid 占位节点的根 DOM 容器
+ * @param isDark 当前是否为暗色主题
+ * @param isStale 可选的过期检测函数，返回 true 时中止后续 DOM 写入
  */
 export async function renderMermaidBlocks(
   container: HTMLElement | null,

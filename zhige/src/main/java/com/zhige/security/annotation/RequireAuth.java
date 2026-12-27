@@ -6,6 +6,11 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
+/**
+ * 登录鉴权注解。
+ * <p>
+ * 标注于控制器类或方法上，要求请求携带有效的 Bearer 访问令牌且账号未被封禁。
+ */
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented

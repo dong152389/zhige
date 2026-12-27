@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 顶栏账户头像与操作菜单组件。
+ * 未登录时渲染登录入口链接；已登录后提供新建笔记、回收站、站点设置与退出登录等快捷操作。
+ */
 import { computed, h, ref, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NDropdown, type DropdownOption } from 'naive-ui'
@@ -39,6 +43,12 @@ const loginTarget = computed(() => {
   }
 })
 
+/**
+ * 为下拉菜单项生成统一的 Lucide 图标渲染函数。
+ *
+ * @param icon 需要渲染的图标组件
+ * @returns 返回供 Naive UI 下拉菜单调用的渲染函数
+ */
 function renderIcon(icon: Component) {
   return () => h(icon, { size: 15, strokeWidth: 1.85 })
 }
@@ -114,6 +124,11 @@ const dropdownOptions = computed<DropdownOption[]>(() => [
   },
 ])
 
+/**
+ * 创建一篇默认未命名公开笔记，并跳转至原地编辑态。
+ *
+ * @returns 异步操作完成后的 Promise
+ */
 async function handleNewNote(): Promise<void> {
   if (creating.value) return
   creating.value = true
@@ -135,6 +150,12 @@ async function handleNewNote(): Promise<void> {
   }
 }
 
+/**
+ * 处理账户下拉菜单选项点击事件。
+ *
+ * @param key 被选中的菜单项唯一标识
+ * @returns 异步处理完成后的 Promise
+ */
 async function handleSelect(key: string): Promise<void> {
   if (key === 'new-note') {
     await handleNewNote()
@@ -194,8 +215,8 @@ async function handleSelect(key: string): Promise<void> {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: 999px;
   border: 1px solid var(--zg-border-default);
   background-color: var(--zg-bg-elevated);
@@ -203,14 +224,26 @@ async function handleSelect(key: string): Promise<void> {
   cursor: pointer;
   overflow: hidden;
   flex-shrink: 0;
-  transition: border-color 140ms var(--zg-ease), background-color 140ms var(--zg-ease),
-    color 140ms var(--zg-ease), box-shadow 140ms var(--zg-ease);
+  box-shadow: var(--zg-specular-top);
+  transition:
+    border-color 140ms var(--zg-ease),
+    background-color 140ms var(--zg-ease),
+    color 140ms var(--zg-ease),
+    box-shadow 140ms var(--zg-ease),
+    transform 140ms var(--zg-ease);
 }
 
 .account-avatar-btn:hover {
   border-color: var(--zg-accent-border);
   background-color: var(--zg-accent-soft);
   color: var(--zg-accent-text);
+  box-shadow: var(--zg-shadow-soft);
+  transform: translateY(-0.5px);
+}
+
+.account-avatar-btn:focus-visible {
+  outline: 2px solid var(--zg-accent-border);
+  outline-offset: 1px;
 }
 
 .account-avatar-btn.is-logged-in {
@@ -222,5 +255,6 @@ async function handleSelect(key: string): Promise<void> {
 .account-avatar-btn.is-logged-in:hover {
   border-color: var(--zg-accent);
   box-shadow: 0 0 0 3px var(--zg-accent-soft);
+  transform: translateY(-0.5px);
 }
 </style>

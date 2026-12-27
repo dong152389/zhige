@@ -15,6 +15,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * 当前登录用户资料管理接口控制器。
+ * <p>
+ * 提供个人信息查询、基础资料更新及登录密码修改能力。
+ */
 @RestController
 @RequestMapping("/api/users")
 @RequiredArgsConstructor
@@ -22,18 +27,35 @@ public class UserController {
 
     private final UserService userService;
 
+    /**
+     * 获取当前登录用户的个人资料。
+     *
+     * @return 当前用户资料视图对象
+     */
     @RequireAuth
     @GetMapping("/me")
     public Result<UserProfileVO> getMe() {
         return Result.ok(userService.getCurrentUserProfile(UserContext.requireUserId()));
     }
 
+    /**
+     * 更新当前登录用户的昵称、简介或头像地址。
+     *
+     * @param request 用户资料更新请求参数
+     * @return 更新后的用户资料视图对象
+     */
     @RequireAuth
     @PutMapping("/me")
     public Result<UserProfileVO> updateMe(@Valid @RequestBody UpdateProfileRequest request) {
         return Result.ok(userService.updateProfile(UserContext.requireUserId(), request));
     }
 
+    /**
+     * 修改当前登录用户的密码，并吊销其全部现有刷新令牌。
+     *
+     * @param request 修改密码请求参数
+     * @return 空成功响应
+     */
     @RequireAuth
     @PutMapping("/me/password")
     public Result<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {

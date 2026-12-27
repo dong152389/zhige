@@ -7,6 +7,7 @@ import type { SiteInfo, SiteNavLink, UpdateSiteSettingsPayload } from '@/types/s
 import { extractTopSections, type TopSectionItem } from '@/utils/docTree'
 import { isSafeExternalUrl } from '@/utils/format'
 
+/** 站点基础信息的默认兜底配置 */
 const DEFAULT_SITE_INFO: SiteInfo = {
   title: '知阁',
   tagline: '记录思考、技术沉淀与系统设计笔记',
@@ -17,6 +18,12 @@ const DEFAULT_SITE_INFO: SiteInfo = {
   navLinks: [],
 }
 
+/**
+ * 清洗并限制顶栏自定义外链：仅保留合法 HTTP/HTTPS 链接且最多 6 条。
+ *
+ * @param raw 原始外链配置数组
+ * @returns 规范化后的安全外链列表
+ */
 function normalizeNavLinks(raw?: SiteNavLink[] | null): SiteNavLink[] {
   if (!Array.isArray(raw)) return []
   return raw
@@ -32,6 +39,9 @@ function normalizeNavLinks(raw?: SiteNavLink[] | null): SiteNavLink[] {
     .slice(0, 6)
 }
 
+/**
+ * 站点元信息与顶层专题导航 Store，负责加载站点配置、提取顶部专题菜单及保存站点设置。
+ */
 export const useSiteStore = defineStore('site', () => {
   const site = ref<SiteInfo>({ ...DEFAULT_SITE_INFO, navLinks: [] })
   const loaded = ref<boolean>(false)
@@ -41,6 +51,11 @@ export const useSiteStore = defineStore('site', () => {
   let pendingFetch: Promise<SiteInfo> | null = null
   let pendingSectionsFetch: Promise<TopSectionItem[]> | null = null
 
+  /**
+   * 合并并应用站点基础信息到响应式状态，缺失字段使用默认值兜底。
+   *
+   * @param info 服务端返回的站点信息
+   */
   function applySiteInfo(info: SiteInfo): void {
     site.value = {
       title: info.title?.trim() || DEFAULT_SITE_INFO.title,
@@ -54,15 +69,31 @@ export const useSiteStore = defineStore('site', () => {
     loaded.value = true
   }
 
+  /**
+   * 根据全站目录树提取并更新顶部专题导览列表。
+   *
+   * @param tree 全站目录树根节点列表
+   */
   function setTopSectionsFromTree(tree: NoteTreeNode[]): void {
     topSections.value = extractTopSections(tree)
     topSectionsLoaded.value = true
   }
 
+  /**
+   * 设置当前激活的一级专题 ID。
+   *
+   * @param sectionId 激活专题 ID，无激活项时传 null
+   */
   function setActiveSectionId(sectionId: string | null): void {
     activeSectionId.value = sectionId
   }
 
+  /**
+   * 拉取站点基础信息（支持缓存与并发请求去重）。
+   *
+   * @param force 是否忽略缓存强制重新拉取
+   * @returns 当前站点基础信息
+   */
   async function fetchSiteInfo(force = false): Promise<SiteInfo> {
     if (loaded.value && !force) {
       return site.value
@@ -87,6 +118,12 @@ export const useSiteStore = defineStore('site', () => {
     return pendingFetch
   }
 
+  /**
+   * 拉取目录树并更新顶部一级专题列表（支持缓存与并发请求去重）。
+   *
+   * @param force 是否忽略缓存强制重新拉取
+   * @returns 顶部一级专题列表
+   */
   async function fetchTopSections(force = false): Promise<TopSectionItem[]> {
     if (topSectionsLoaded.value && !force) {
       return topSections.value
@@ -114,6 +151,12 @@ export const useSiteStore = defineStore('site', () => {
     return request
   }
 
+  /**
+   * 提交并保存站点设置，成功后即时同步本地 Store 状态。
+   *
+   * @param payload 待保存的站点设置参数
+   * @returns 更新后的站点基础信息
+   */
   async function saveSettings(payload: UpdateSiteSettingsPayload): Promise<SiteInfo> {
     const updated = await updateSiteSettings(payload)
     applySiteInfo(updated)

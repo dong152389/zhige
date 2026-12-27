@@ -11,6 +11,9 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+/**
+ * 用户文档阅读进度实体，对应数据库 {@code user_read_progress} 表。
+ */
 @Data
 @Builder
 @NoArgsConstructor

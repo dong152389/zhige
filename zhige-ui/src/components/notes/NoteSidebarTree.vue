@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 左侧笔记目录树容器组件。
+ * 支持专题切换、手风琴展开、站长原地新建/重命名/编辑属性/移入回收站、单篇 Markdown 导入以及带防环路与 4 级深度校验的拖拽重排。
+ */
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import {
   NButton,
@@ -182,7 +186,7 @@ watch(
   },
 )
 
-/** 手风琴自动展开：切换文档时仅展开当前文档的祖先路径（及自身若有子项） */
+/** 手风琴自动展开：切换文档时仅展开当前文档的祖先路径（及自身若有子项）。 */
 function syncAccordionExpansion(): void {
   if (props.nodes.length === 0) return
 
@@ -217,21 +221,33 @@ watch(
   { immediate: true },
 )
 
+/** 切换左上角专题下拉选择器面板的展开状态。 */
 function toggleSwitcher(): void {
   if (!hasSwitcherMenu.value) return
   switcherOpen.value = !switcherOpen.value
 }
 
+/** 关闭专题下拉选择器面板。 */
 function closeSwitcher(): void {
   switcherOpen.value = false
 }
 
+/**
+ * 选中专题下拉列表中的目标一级专题并切回「本专题」视图。
+ *
+ * @param section 被选中的一级专题对象
+ */
 function handlePickSection(section: TopSectionItem): void {
   closeSwitcher()
   scopeMode.value = 'section'
   emit('select-section', section)
 }
 
+/**
+ * 监听文档点击事件，点击专题切换器外部时关闭菜单。
+ *
+ * @param event 原生鼠标点击事件
+ */
 function handleSwitcherOutsideClick(event: MouseEvent): void {
   if (!switcherOpen.value) return
   const target = event.target as Node | null
@@ -240,6 +256,11 @@ function handleSwitcherOutsideClick(event: MouseEvent): void {
   }
 }
 
+/**
+ * 监听键盘事件，按下 Escape 时关闭专题切换器菜单。
+ *
+ * @param event 原生键盘事件
+ */
 function handleSwitcherKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape' && switcherOpen.value) {
     closeSwitcher()
@@ -256,6 +277,11 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', handleSwitcherKeydown)
 })
 
+/**
+ * 切换指定目录节点的展开与收起状态。
+ *
+ * @param nodeId 目标节点主键 ID
+ */
 function toggleExpand(nodeId: string): void {
   const next = new Set(expandedIds.value)
   if (next.has(nodeId)) {
@@ -305,6 +331,11 @@ const categoryOptions = computed(() =>
 const tagOptions = computed(() => buildTaxonomyOptions(availableTags.value, formModel.tags))
 const selectedCategory = computed<string | null>(() => formModel.category || null)
 
+/**
+ * 在站长模式下加载已有分类与标签候选列表，供节点属性弹窗自动补全。
+ *
+ * @returns 异步请求完成后的 Promise
+ */
 async function loadTaxonomies(): Promise<void> {
   if (!props.ownerMode) return
   try {
@@ -316,10 +347,20 @@ async function loadTaxonomies(): Promise<void> {
   }
 }
 
+/**
+ * 归一化更新弹窗表单中的分类字段。
+ *
+ * @param value 选择器返回的原始分类值
+ */
 function handleCategoryUpdate(value: string | null): void {
   formModel.category = normalizeCategory(value)
 }
 
+/**
+ * 归一化更新弹窗表单中的标签数组，并在超过上限时给出提示。
+ *
+ * @param raw 选择器返回的原始标签列表
+ */
 function handleTagsUpdate(raw: string[] | null): void {
   const list = raw ?? []
   const normalized = normalizeTags(list)
@@ -373,6 +414,12 @@ const createParentLabel = computed(() => {
   return findNodeById(props.nodes, formModel.parentId)?.title ?? ''
 })
 
+/**
+ * 打开新建节点弹窗并初始化表单默认值。
+ *
+ * @param type 待新建的节点类型（DOC / GROUP / LINK）
+ * @param parentId 所属父节点 ID，默认使用当前作用域父级
+ */
 function openCreate(type: NoteNodeType, parentId = defaultCreateParentId.value): void {
   modalMode.value = 'create'
   editingNodeId.value = null
@@ -390,10 +437,20 @@ function openCreate(type: NoteNodeType, parentId = defaultCreateParentId.value):
   modalOpen.value = true
 }
 
+/**
+ * 打开在指定节点下新建子文档的弹窗。
+ *
+ * @param parent 目标父级目录节点
+ */
 function openCreateChild(parent: NoteTreeNode): void {
   openCreate('DOC', parent.id)
 }
 
+/**
+ * 打开节点属性编辑弹窗并回填现有字段值。
+ *
+ * @param node 待编辑的目录节点
+ */
 function openEditNode(node: NoteTreeNode): void {
   modalMode.value = 'edit'
   editingNodeId.value = node.id
@@ -420,6 +477,11 @@ watch(
   },
 )
 
+/**
+ * 校验并提交新建或编辑目录节点表单。
+ *
+ * @returns 异步提交完成后的 Promise
+ */
 async function submitNodeForm(): Promise<void> {
   try {
     await formRef.value?.validate()
@@ -476,6 +538,11 @@ async function submitNodeForm(): Promise<void> {
   }
 }
 
+/**
+ * 弹出二次确认框并将指定节点（含其子节点）移入回收站。
+ *
+ * @param node 待删除的目录节点
+ */
 function confirmDeleteNode(node: NoteTreeNode): void {
   const hasChildren = (node.children?.length ?? 0) > 0
   dialog.warning({
@@ -498,10 +565,17 @@ function confirmDeleteNode(node: NoteTreeNode): void {
 }
 
 // ---------- 导入单篇 .md ----------
+/** 触发隐藏的 `.md` 单文件导入选择框。 */
 function triggerImportMd(): void {
   importInputRef.value?.click()
 }
 
+/**
+ * 处理单篇 Markdown 文件选择事件并调用后端导入为草稿节点。
+ *
+ * @param event 原生 file input change 事件
+ * @returns 异步导入完成后的 Promise
+ */
 async function handleImportChange(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement | null
   const file = input?.files?.[0]
@@ -532,12 +606,23 @@ async function handleImportChange(event: Event): Promise<void> {
 }
 
 // ---------- 拖放重排 ----------
+/**
+ * 记录开始拖拽的源节点 ID 并重置落点指示状态。
+ *
+ * @param nodeId 被拖拽节点的 ID
+ */
 function startDrag(nodeId: string): void {
   draggedId.value = nodeId
   dropIndicator.value = null
   rootEndHover.value = false
 }
 
+/**
+ * 根据目标节点与落点位置实时执行环路及 4 级深度校验并更新指示器。
+ *
+ * @param targetId 目标节点 ID
+ * @param position 相对目标节点的位置（before / inside / after）
+ */
 function updateDragOver(targetId: string, position: DropPosition): void {
   if (!draggedId.value) return
   rootEndHover.value = false
@@ -550,6 +635,7 @@ function updateDragOver(targetId: string, position: DropPosition): void {
   }
 }
 
+/** 清理全部拖拽与落点指示状态。 */
 function clearDrag(): void {
   draggedId.value = null
   dropIndicator.value = null
@@ -558,6 +644,13 @@ function clearDrag(): void {
   rootEndReason.value = ''
 }
 
+/**
+ * 提交节点拖放重排操作，在前端校验通过后调用后端移动接口刷新整棵树。
+ *
+ * @param targetId 目标节点 ID
+ * @param position 相对目标节点的位置（before / inside / after）
+ * @returns 异步移动完成后的 Promise
+ */
 async function commitDrop(targetId: string, position: DropPosition): Promise<void> {
   const sourceId = draggedId.value
   clearDrag()
@@ -594,6 +687,11 @@ async function commitDrop(targetId: string, position: DropPosition): Promise<voi
   }
 }
 
+/**
+ * 处理拖拽经过「移至作用域末尾」热区时的合法性校验与视觉提示。
+ *
+ * @param event 原生 dragover 事件
+ */
 function handleRootEndDragOver(event: DragEvent): void {
   if (!props.ownerMode || !draggedId.value || !canDropToEnd.value) return
   event.preventDefault()
@@ -607,12 +705,19 @@ function handleRootEndDragOver(event: DragEvent): void {
   }
 }
 
+/** 鼠标离开末尾拖放热区时重置热区高亮状态。 */
 function handleRootEndDragLeave(): void {
   rootEndHover.value = false
   rootEndAllowed.value = true
   rootEndReason.value = ''
 }
 
+/**
+ * 将被拖拽节点移动至当前作用域（专题或根目录）末尾。
+ *
+ * @param event 原生 drop 事件
+ * @returns 异步移动完成后的 Promise
+ */
 async function handleRootEndDrop(event: DragEvent): Promise<void> {
   if (!props.ownerMode || !draggedId.value || !canDropToEnd.value) return
   event.preventDefault()

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 站长回收站管理视图组件。
+ * 仅展示主动删除（DIRECT）的条目及其同批次连带子节点数量，支持 30 天内恢复与二次确认永久物理删除。
+ */
 import { onMounted, ref } from 'vue'
 import { NButton, NEmpty, NSpin, useDialog } from 'naive-ui'
 import {
@@ -29,6 +33,11 @@ const errorMessage = ref('')
 const items = ref<RecycleNodeItem[]>([])
 const busyId = ref<string | null>(null)
 
+/**
+ * 加载回收站内所有主动删除的条目列表。
+ *
+ * @returns 异步加载完成后的 Promise
+ */
 async function loadItems(): Promise<void> {
   loading.value = true
   errorMessage.value = ''
@@ -41,6 +50,12 @@ async function loadItems(): Promise<void> {
   }
 }
 
+/**
+ * 恢复指定回收站条目（仅还原同批次连带删除的子节点）并刷新列表。
+ *
+ * @param item 待恢复的回收站条目
+ * @returns 异步恢复完成后的 Promise
+ */
 async function handleRestore(item: RecycleNodeItem): Promise<void> {
   if (busyId.value) return
   busyId.value = item.id
@@ -55,6 +70,11 @@ async function handleRestore(item: RecycleNodeItem): Promise<void> {
   }
 }
 
+/**
+ * 弹出高危确认框，永久物理删除指定回收站节点及其连带子节点与历史快照。
+ *
+ * @param item 待彻底删除的回收站条目
+ */
 function confirmPurge(item: RecycleNodeItem): void {
   dialog.error({
     title: `彻底删除「${item.title}」？`,

@@ -8,6 +8,11 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+/**
+ * 对外返回的用户个人资料视图对象。
+ * <p>
+ * 雪花主键序列化为字符串，且不包含密码哈希等敏感字段。
+ */
 @Data
 @Builder
 @NoArgsConstructor
@@ -24,6 +29,12 @@ public class UserProfileVO {
     private Integer status;
     private LocalDateTime createdAt;
 
+    /**
+     * 将用户持久化实体转换为脱敏后的资料视图对象。
+     *
+     * @param user 用户持久化实体
+     * @return 脱敏后的用户资料视图对象
+     */
     public static UserProfileVO fromEntity(SysUser user) {
         return UserProfileVO.builder()
                 .id(user.getId() == null ? null : String.valueOf(user.getId()))

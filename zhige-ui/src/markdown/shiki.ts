@@ -68,6 +68,12 @@ const loadedLangs = new Set<string>()
 const loadingLangs = new Set<string>()
 const unavailableLangs = new Set<string>()
 
+/**
+ * 转义纯文本中的 HTML 特殊字符，避免高亮回退或拼接时触发 XSS。
+ *
+ * @param raw 原始代码文本
+ * @returns 转义后的 HTML 文本
+ */
 function escapeHtmlText(raw: string): string {
   return raw
     .replace(/&/g, '&amp;')
@@ -75,12 +81,23 @@ function escapeHtmlText(raw: string): string {
     .replace(/>/g, '&gt;')
 }
 
+/**
+ * 规范化代码语言标识，将常见别名（如 `js`、`ts`、`yml`）映射为 Shiki 标准语言名。
+ *
+ * @param rawLang 原始代码块语言字符串
+ * @returns 归一化后的语言标识；空字符串返回 `'text'`
+ */
 export function normalizeCodeLang(rawLang: string): string {
   const cleaned = rawLang.trim().toLowerCase()
   if (!cleaned) return 'text'
   return LANG_ALIASES[cleaned] ?? cleaned
 }
 
+/**
+ * 懒加载 Shiki 并初始化亮/暗双主题高亮器与预加载语言集合。
+ *
+ * @returns 就绪的 Shiki 高亮器实例 Promise
+ */
 export function ensureShikiLoaded(): Promise<Highlighter> {
   if (!highlighterPromise) {
     highlighterPromise = import('shiki')
@@ -105,6 +122,11 @@ export function ensureShikiLoaded(): Promise<Highlighter> {
   return highlighterPromise
 }
 
+/**
+ * 调度后台按需加载尚未就绪的 Shiki 语言语法包；成功后自增 `shikiReadyVersion` 触发重渲染。
+ *
+ * @param lang 已归一化的语言标识
+ */
 function scheduleLoadLanguage(lang: string): void {
   if (
     !highlighterInstance ||
@@ -137,6 +159,10 @@ function scheduleLoadLanguage(lang: string): void {
 /**
  * 使用 Shiki 双主题（github-light / github-dark）将代码高亮为逐行 HTML 片段数组。
  * 若高亮器或目标语言尚未加载完毕，则触发后台加载并返回 null（调用方自动降级为转义纯文本）。
+ *
+ * @param code 原始代码字符串
+ * @param rawLang 原始语言标识
+ * @returns 逐行高亮后的 HTML 片段数组；未就绪或纯文本模式时返回 null
  */
 export function highlightCodeToLines(code: string, rawLang: string): string[] | null {
   const lang = normalizeCodeLang(rawLang)

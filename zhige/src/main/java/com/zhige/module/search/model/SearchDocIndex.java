@@ -5,6 +5,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 写入外部搜索引擎（如 Meilisearch）的文档索引数据模型。
+ */
 @Data
 @Builder
 @NoArgsConstructor

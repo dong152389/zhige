@@ -7,6 +7,9 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+/**
+ * 首页专题展板中的文档卡片视图对象。
+ */
 @Data
 @Builder
 @NoArgsConstructor

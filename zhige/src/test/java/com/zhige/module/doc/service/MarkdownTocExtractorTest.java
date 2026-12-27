@@ -114,4 +114,22 @@ class MarkdownTocExtractorTest {
         // 真实标题(4) + 这里以(3) SpringBoot3(1) 为例(2) + RBAC(1) + 架构图(3) + 正文(2) 红色文字(4)
         assertThat(MarkdownTocExtractor.countWords(md)).isEqualTo(20);
     }
+
+    @Test
+    void skipsHeadingsInsideVdoingContainers() {
+        String md = """
+                ## 前置
+
+                ::: warning
+
+                <h2>这里以SpringBoot3为例，SpringBoot2大部分也是通用的</h2>
+
+                :::
+
+                ### 前置条件
+                """;
+
+        List<TocItemVO> toc = MarkdownTocExtractor.extractToc(md);
+        assertThat(toc).extracting(TocItemVO::getTitle).containsExactly("前置", "前置条件");
+    }
 }

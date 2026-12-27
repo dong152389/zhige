@@ -11,6 +11,9 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+/**
+ * 系统上传文件元数据实体，对应数据库 {@code sys_file} 表。
+ */
 @Data
 @Builder
 @NoArgsConstructor

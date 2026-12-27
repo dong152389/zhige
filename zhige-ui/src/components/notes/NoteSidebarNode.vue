@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 左侧目录树递归节点渲染组件。
+ * 负责单行节点的展开折叠、状态徽标展示、站长悬停操作按钮以及拖拽放置位置判定与视觉反馈。
+ */
 import { computed, inject } from 'vue'
 import {
   ChevronRight,
@@ -48,6 +52,12 @@ const activeDrop = computed(() => {
   return ind && ind.targetId === props.node.id ? ind : null
 })
 
+/**
+ * 根据鼠标在目标行内的垂直比例判定拖放落点位置（前 / 内 / 后）。
+ *
+ * @param event 原生拖拽事件对象
+ * @returns 计算得出的放置位置类型
+ */
 function resolveDropPosition(event: DragEvent): DropPosition {
   const el = event.currentTarget as HTMLElement | null
   if (!el) return 'inside'
@@ -58,6 +68,11 @@ function resolveDropPosition(event: DragEvent): DropPosition {
   return 'inside'
 }
 
+/**
+ * 在站长模式下启动节点拖拽并通知目录树上下文。
+ *
+ * @param event 原生 dragstart 事件
+ */
 function handleDragStart(event: DragEvent): void {
   if (!ctx?.ownerMode.value || ctx.busyMove.value) {
     event.preventDefault()
@@ -71,6 +86,11 @@ function handleDragStart(event: DragEvent): void {
   ctx.startDrag(props.node.id)
 }
 
+/**
+ * 处理拖拽经过当前节点行时的落点校验与鼠标放置效果提示。
+ *
+ * @param event 原生 dragover 事件
+ */
 function handleDragOver(event: DragEvent): void {
   if (!ctx?.ownerMode.value || !ctx.draggedId.value) return
   event.preventDefault()
@@ -82,6 +102,11 @@ function handleDragOver(event: DragEvent): void {
   }
 }
 
+/**
+ * 在当前节点行释放拖拽并提交移动请求。
+ *
+ * @param event 原生 drop 事件
+ */
 function handleDrop(event: DragEvent): void {
   if (!ctx?.ownerMode.value || !ctx.draggedId.value) return
   event.preventDefault()
@@ -90,10 +115,12 @@ function handleDrop(event: DragEvent): void {
   ctx.commitDrop(props.node.id, position)
 }
 
+/** 拖拽结束时清理全局拖拽高亮状态。 */
 function handleDragEnd(): void {
   ctx?.clearDrag()
 }
 
+/** 处理节点行点击：分组切换展开、外链新标签安全打开、文档通知父组件跳转。 */
 function handleRowClick(): void {
   if (!ctx) return
   if (isGroup.value) {

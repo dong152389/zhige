@@ -40,6 +40,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
+/**
+ * 回收站业务服务，严格按 {@code DIRECT} 与同批次 {@code CASCADE} 语义管理列表展示、恢复及物理清除。
+ */
 @Service
 @RequiredArgsConstructor
 public class RecycleService {
@@ -52,6 +55,11 @@ public class RecycleService {
     private final AfterCommitExecutor afterCommitExecutor;
     private final ApplicationEventPublisher eventPublisher;
 
+    /**
+     * 查询回收站中所有主动删除（{@code DIRECT}）的节点，并统计同批次连带删除的后代节点数量。
+     *
+     * @return 按删除时间倒序排列的回收站节点视图列表
+     */
     public List<RecycleNodeVO> getRecycleNodes() {
         List<DocNode> directNodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
                 .eq(DocNode::getDeleteSource, DocConstants.DELETE_SOURCE_DIRECT)
@@ -63,7 +71,7 @@ public class RecycleService {
             return List.of();
         }
 
-        // Load only lightweight metadata for CASCADE nodes to compute same-batch descendant counts.
+        // 仅加载 CASCADE 节点的轻量元数据，用于统计同批次连带删除的子节点数量
         List<DocNode> cascadeNodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
                 .select(DocNode::getId, DocNode::getParentId, DocNode::getDeletedTs)
                 .eq(DocNode::getDeleteSource, DocConstants.DELETE_SOURCE_CASCADE)
@@ -103,6 +111,12 @@ public class RecycleService {
         return nodeVOs;
     }
 
+    /**
+     * 恢复指定主动删除节点及其同批次连带删除的子树；若原父节点不可用或超深度上限则回退至顶层，并在提交后刷新缓存与检索索引。
+     *
+     * @param request 回收站恢复请求参数
+     * @throws BizException 当请求非法、节点不存在、非主动删除节点或 slug 冲突时抛出
+     */
     @Transactional(rollbackFor = Exception.class)
     public void restoreNode(RecycleActionRequest request) {
         if (request == null) {
@@ -202,6 +216,12 @@ public class RecycleService {
         });
     }
 
+    /**
+     * 彻底物理删除指定主动删除节点及其同批次连带子节点、关联正文和历史版本记录。
+     *
+     * @param rawItemId 待彻底删除的节点 ID 字符串
+     * @throws BizException 当 ID 非法、节点不存在或非主动删除节点时抛出
+     */
     @Transactional(rollbackFor = Exception.class)
     public void purgeNode(String rawItemId) {
         Long nodeId = parseItemId(rawItemId);
@@ -221,6 +241,12 @@ public class RecycleService {
         docNodeMapper.delete(new LambdaQueryWrapper<DocNode>().in(DocNode::getId, targetIds));
     }
 
+    /**
+     * 物理清理所有删除时间戳早于指定截止时间的回收站节点及其正文、历史版本数据。
+     *
+     * @param cutoffTs 过期截止时间戳（毫秒）
+     * @return 实际彻底删除的节点数量
+     */
     @Transactional(rollbackFor = Exception.class)
     public int purgeExpiredItems(long cutoffTs) {
         List<DocNode> expiredNodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
@@ -248,8 +274,15 @@ public class RecycleService {
         return expiredNodeIds.size();
     }
 
+    /**
+     * 广度优先收集主动删除根节点及同批次（相同 {@code deletedTs} 且标记为 {@code CASCADE}）的子树节点。
+     *
+     * @param rootNode 主动删除的根节点
+     * @param batchTs  删除批次时间戳（毫秒）
+     * @return 包含根节点及其相对深度的同批次节点列表
+     */
     private List<BatchNodeEntry> collectSameBatchCascadeTree(DocNode rootNode, long batchTs) {
-        // Strictly match same deletedTs + CASCADE so historically DIRECT-deleted or other-batch rows are NEVER touched.
+        // 严格匹配相同的 deletedTs 与 CASCADE，确保绝不误触历史上 DIRECT 删除或其他批次的节点
         List<DocNode> cascadeCandidates = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
                 .eq(DocNode::getDeletedTs, batchTs)
                 .eq(DocNode::getDeleteSource, DocConstants.DELETE_SOURCE_CASCADE));
@@ -282,6 +315,13 @@ public class RecycleService {
         return batch;
     }
 
+    /**
+     * 广度优先统计指定根节点在同批次连带删除映射中的后代节点总数。
+     *
+     * @param rootId      主动删除根节点 ID
+     * @param childrenMap 同批次下按父节点 ID 分组的子节点映射
+     * @return 连带删除的后代节点数量（不含根节点本身）
+     */
     private int countCascadeDescendants(Long rootId, Map<Long, List<DocNode>> childrenMap) {
         if (rootId == null || childrenMap.isEmpty()) {
             return 0;
@@ -304,6 +344,13 @@ public class RecycleService {
         return count;
     }
 
+    /**
+     * 生成与当前活跃节点不冲突的节点 slug；若原标识已被占用则在最大长度限制内追加随机后缀。
+     *
+     * @param originalSlug 节点原始路径标识
+     * @param existsCheck  判断候选 slug 是否已存在的断言函数
+     * @return 无冲突的可用 slug
+     */
     private String resolveCollisionFreeSlug(String originalSlug, Predicate<String> existsCheck) {
         String base = StrUtil.blankToDefault(StrUtil.trim(originalSlug), "item");
         if (!existsCheck.test(base)) {
@@ -324,6 +371,13 @@ public class RecycleService {
         return prefix + fallbackSuffix;
     }
 
+    /**
+     * 解析并校验字符串形式的回收站条目 ID 为正整数。
+     *
+     * @param rawItemId 原始条目 ID 字符串
+     * @return 解析后的长整型节点 ID
+     * @throws BizException 当 ID 为空、格式非法或非正数时抛出
+     */
     private Long parseItemId(String rawItemId) {
         if (StrUtil.isBlank(rawItemId)) {
             throw new BizException(ErrorCode.BAD_REQUEST, "条目 ID 不能为空");
@@ -339,10 +393,22 @@ public class RecycleService {
         }
     }
 
+    /**
+     * 将毫秒级时间戳转换为系统默认时区的 {@link LocalDateTime}。
+     *
+     * @param epochMillis 毫秒级 Unix 时间戳
+     * @return 对应的本地日期时间对象
+     */
     private LocalDateTime toLocalDateTime(long epochMillis) {
         return LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMillis), ZoneId.systemDefault());
     }
 
+    /**
+     * 同批次恢复或清理操作中的节点及其相对根节点深度记录。
+     *
+     * @param node          节点实体
+     * @param relativeDepth 相对于当前主动删除根节点的层级深度
+     */
     private record BatchNodeEntry(DocNode node, int relativeDepth) {
     }
 }

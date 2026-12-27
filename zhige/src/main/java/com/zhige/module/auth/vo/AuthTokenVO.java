@@ -6,6 +6,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 登录或令牌续期成功后的认证凭证响应视图对象。
+ */
 @Data
 @Builder
 @NoArgsConstructor

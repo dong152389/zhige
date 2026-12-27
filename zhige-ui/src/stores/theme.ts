@@ -2,10 +2,17 @@ import { computed, ref, watchEffect } from 'vue'
 import { defineStore } from 'pinia'
 import { darkTheme, type GlobalTheme, type GlobalThemeOverrides } from 'naive-ui'
 
+/** 主题偏好模式：亮色、暗色或跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
 
+/** 本地持久化主题偏好的 storage 键名 */
 const STORAGE_KEY = 'zhige-theme'
 
+/**
+ * 从本地存储读取用户保存的主题偏好。
+ *
+ * @returns 已保存的主题模式；无效或不可读取时默认返回 `'system'`
+ */
 function readStoredPreference(): ThemePreference {
   try {
     const value = localStorage.getItem(STORAGE_KEY)
@@ -18,6 +25,9 @@ function readStoredPreference(): ThemePreference {
   return 'system'
 }
 
+/**
+ * 全局主题状态 Store，负责亮/暗/跟随系统模式切换、DOM 类名同步及 Naive UI 主题变量覆写。
+ */
 export const useThemeStore = defineStore('theme', () => {
   const preference = ref<ThemePreference>(readStoredPreference())
   const systemMedia =
@@ -27,6 +37,11 @@ export const useThemeStore = defineStore('theme', () => {
   const systemPrefersDark = ref<boolean>(systemMedia?.matches ?? false)
 
   if (systemMedia) {
+    /**
+     * 响应系统配色方案变更事件。
+     *
+     * @param event 媒体查询变更事件对象
+     */
     const onChange = (event: MediaQueryListEvent) => {
       systemPrefersDark.value = event.matches
     }
@@ -48,6 +63,11 @@ export const useThemeStore = defineStore('theme', () => {
     document.documentElement.style.colorScheme = resolvedTheme.value
   })
 
+  /**
+   * 设置并持久化新的主题偏好。
+   *
+   * @param next 目标主题模式
+   */
   function setPreference(next: ThemePreference): void {
     preference.value = next
     try {
@@ -57,6 +77,7 @@ export const useThemeStore = defineStore('theme', () => {
     }
   }
 
+  /** 按 `light -> dark -> system` 顺序循环切换主题偏好 */
   function cycleTheme(): void {
     const order: ThemePreference[] = ['light', 'dark', 'system']
     const nextIndex = (order.indexOf(preference.value) + 1) % order.length

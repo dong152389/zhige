@@ -22,21 +22,34 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * 站点全局配置业务服务，负责读写 {@code sys_config} 配置项、安全校验顶栏外链并聚合站长公开资料。
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SiteConfigService {
 
+    /** 站点名称配置键。 */
     public static final String KEY_SITE_TITLE = "site.title";
+    /** 站点标语配置键。 */
     public static final String KEY_SITE_TAGLINE = "site.tagline";
+    /** 单张图片上传体积上限配置键（单位 MB）。 */
     public static final String KEY_UPLOAD_MAX_IMAGE_MB = "upload.max_image_mb";
+    /** 顶栏自定义外链 JSON 配置键。 */
     public static final String KEY_SITE_NAV_LINKS = "site.nav_links";
 
+    /** 默认站点名称。 */
     public static final String DEFAULT_SITE_TITLE = "知阁";
+    /** 默认站点标语。 */
     public static final String DEFAULT_SITE_TAGLINE = "沉淀思考，构建清晰优雅的技术笔记与数字花园";
+    /** 默认单张图片上传上限（MB）。 */
     public static final int DEFAULT_MAX_IMAGE_MB = 10;
+    /** 顶栏自定义外链最大数量。 */
     public static final int MAX_NAV_LINKS = 6;
+    /** 顶栏外链名称最大字符数。 */
     public static final int MAX_NAV_LINK_TITLE_LENGTH = 24;
+    /** 顶栏外链 URL 最大字符数。 */
     public static final int MAX_NAV_LINK_URL_LENGTH = 512;
 
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
@@ -52,6 +65,13 @@ public class SiteConfigService {
     private final SysConfigMapper sysConfigMapper;
     private final SysUserMapper sysUserMapper;
 
+    /**
+     * 按配置键读取字符串配置值；记录不存在或值为空时返回默认值。
+     *
+     * @param key          配置键
+     * @param defaultValue 默认回退值
+     * @return 配置值或默认值
+     */
     public String getValue(String key, String defaultValue) {
         SysConfig config = sysConfigMapper.selectById(key);
         if (config == null || config.getConfigValue() == null) {
@@ -60,15 +80,30 @@ public class SiteConfigService {
         return config.getConfigValue();
     }
 
+    /**
+     * 获取站点名称，空值时回退至默认名称。
+     *
+     * @return 站点名称
+     */
     public String getSiteTitle() {
         return StrUtil.blankToDefault(StrUtil.trim(getValue(KEY_SITE_TITLE, DEFAULT_SITE_TITLE)), DEFAULT_SITE_TITLE);
     }
 
+    /**
+     * 获取站点副标题标语，空值时回退至默认标语。
+     *
+     * @return 站点标语
+     */
     public String getSiteTagline() {
         String raw = getValue(KEY_SITE_TAGLINE, DEFAULT_SITE_TAGLINE);
         return raw == null ? DEFAULT_SITE_TAGLINE : raw.trim();
     }
 
+    /**
+     * 获取单张图片上传体积上限（MB），非法值或越界值时回退为默认值。
+     *
+     * @return 有效上传上限（1 到 100 之间）
+     */
     public int getMaxImageMb() {
         String raw = getValue(KEY_UPLOAD_MAX_IMAGE_MB, String.valueOf(DEFAULT_MAX_IMAGE_MB));
         try {
@@ -79,6 +114,11 @@ public class SiteConfigService {
         }
     }
 
+    /**
+     * 读取并清洗顶栏自定义外链列表，自动过滤非 HTTP(S) 链接与超限项。
+     *
+     * @return 合法且不可变的顶栏外链列表
+     */
     public List<SiteNavLinkVO> getNavLinks() {
         String raw = getValue(KEY_SITE_NAV_LINKS, "[]");
         if (StrUtil.isBlank(raw)) {
@@ -106,11 +146,16 @@ public class SiteConfigService {
             }
             return sanitized.isEmpty() ? List.of() : List.copyOf(sanitized);
         } catch (Exception ex) {
-            log.warn("Failed to parse site.nav_links config: {}", ex.getMessage());
+            log.warn("解析 site.nav_links 配置失败：{}", ex.getMessage());
             return List.of();
         }
     }
 
+    /**
+     * 聚合站点基础配置与主站长公开资料。
+     *
+     * @return 站点信息视图对象
+     */
     public SiteInfoVO getSiteInfo() {
         SysUser owner = findPrimaryOwner();
         return SiteInfoVO.builder()
@@ -124,6 +169,13 @@ public class SiteConfigService {
                 .build();
     }
 
+    /**
+     * 校验并持久化站点配置项（名称、标语、图片大小上限及顶栏外链）。
+     *
+     * @param request 站点设置更新请求参数
+     * @return 更新后的站点信息视图对象
+     * @throws BizException 当参数越界、外链不合法或 JSON 序列化失败时抛出
+     */
     @Transactional(rollbackFor = Exception.class)
     public SiteInfoVO updateSiteSettings(UpdateSiteSettingsRequest request) {
         String title = StrUtil.trim(request.getTitle());
@@ -160,6 +212,13 @@ public class SiteConfigService {
         return getSiteInfo();
     }
 
+    /**
+     * 严格校验并规范化顶栏自定义外链列表。
+     *
+     * @param navLinks 原始外链配置列表
+     * @return 校验通过并去除首尾空白后的外链列表
+     * @throws BizException 当数量超限、项为空、名称超长或 URL 协议非法时抛出
+     */
     private List<SiteNavLinkVO> validateAndNormalizeNavLinks(List<SiteNavLinkVO> navLinks) {
         if (navLinks.size() > MAX_NAV_LINKS) {
             throw new BizException(ErrorCode.BAD_REQUEST, "顶栏外链最多支持 " + MAX_NAV_LINKS + " 个");
@@ -182,6 +241,12 @@ public class SiteConfigService {
         return normalized;
     }
 
+    /**
+     * 检查链接是否为长度合法且以 {@code http://} 或 {@code https://} 开头的安全外部 URL。
+     *
+     * @param url 待校验的 URL 字符串
+     * @return 若协议与格式合法则返回 {@code true}
+     */
     private static boolean isSafeHttpUrl(String url) {
         if (StrUtil.isBlank(url) || url.length() > MAX_NAV_LINK_URL_LENGTH) {
             return false;
@@ -194,6 +259,12 @@ public class SiteConfigService {
         return StrUtil.isNotBlank(afterScheme) && !afterScheme.startsWith("/");
     }
 
+    /**
+     * 新增或更新指定键对应的系统配置项。
+     *
+     * @param key   配置键
+     * @param value 配置值
+     */
     private void upsertConfig(String key, String value) {
         SysConfig existing = sysConfigMapper.selectById(key);
         if (existing == null) {
@@ -211,6 +282,11 @@ public class SiteConfigService {
         }
     }
 
+    /**
+     * 查询站点首个启用状态的主管理员账号信息作为站长展示资料。
+     *
+     * @return 主站长用户实体，不存在时返回 {@code null}
+     */
     private SysUser findPrimaryOwner() {
         return sysUserMapper.selectOne(new LambdaQueryWrapper<SysUser>()
                 .eq(SysUser::getRole, "ADMIN")

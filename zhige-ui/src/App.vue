@@ -6,6 +6,10 @@ import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
 import { useThemeStore } from '@/stores/theme'
 
+/**
+ * 知阁前端根组件：统一配置 Naive UI 主题与中文语言包，挂载消息/弹窗上下文桥接，
+ * 并在登录态变化时刷新顶部一级专题菜单、在应用挂载时拉取站点基础信息。
+ */
 const authStore = useAuthStore()
 const themeStore = useThemeStore()
 const siteStore = useSiteStore()

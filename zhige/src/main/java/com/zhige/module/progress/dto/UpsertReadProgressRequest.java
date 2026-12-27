@@ -8,6 +8,9 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 上报或更新文档阅读进度的请求 DTO。
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

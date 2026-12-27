@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 笔记阅读页底部上下篇导航组件。
+ * 展示同一目录顺序下的上一篇与下一篇文章快捷跳转卡片。
+ */
 import { ArrowLeft, ArrowRight } from 'lucide-vue-next'
 import type { NoteNavLink } from '@/types/note'
 
@@ -7,6 +11,12 @@ defineProps<{
   nextDoc: NoteNavLink | null
 }>()
 
+/**
+ * 根据文章 Slug 构造安全的笔记阅读页路径。
+ *
+ * @param slug 目标文章唯一 Slug
+ * @returns 编码后的路由路径字符串
+ */
 function notePath(slug: string): string {
   return `/notes/${encodeURIComponent(slug)}`
 }

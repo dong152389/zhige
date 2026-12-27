@@ -6,6 +6,9 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 修改登录密码请求 DTO。
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 站点首页视图组件。
+ * 展示紧凑编辑刊头、专题导览 Bento 与阅读进度面板、支持分类/标签/分页筛选的最新文章流，以及右侧标签云与分类卡片。
+ */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { NPagination } from 'naive-ui'
@@ -23,6 +27,7 @@ import { useSiteStore } from '@/stores/site'
 import type { HomeData, RecentDoc } from '@/types/site'
 import { toastError, toastSuccess } from '@/utils/feedback'
 import { formatDate, formatWordCount } from '@/utils/format'
+import { getHueStyle } from '@/utils/palette'
 import { isTaxonomyEqual } from '@/utils/taxonomy'
 
 const PAGE_SIZE = 10
@@ -81,6 +86,12 @@ const sectionSubtitle = computed(() =>
     : '近期更新与发布的笔记沉淀',
 )
 
+/**
+ * 根据分类、标签和页码构建同步至 URL 的查询参数对象。
+ *
+ * @param next 目标筛选与分页状态
+ * @returns 清理空值与默认页码后的路由查询参数
+ */
 function buildQuery(next: { category?: string; tag?: string; page?: number }): LocationQueryRaw {
   const query: LocationQueryRaw = {}
   const cat = next.category?.trim() ?? ''
@@ -92,6 +103,12 @@ function buildQuery(next: { category?: string; tag?: string; page?: number }): L
   return query
 }
 
+/**
+ * 导航至指定的筛选与分页查询状态。
+ *
+ * @param next 目标筛选与分页参数
+ * @returns 路由跳转完成后的 Promise
+ */
 async function navigateFilter(next: {
   category?: string
   tag?: string
@@ -103,6 +120,11 @@ async function navigateFilter(next: {
   })
 }
 
+/**
+ * 切换首页文章流的分类筛选条件，并重置至第 1 页。
+ *
+ * @param category 目标分类名称（为空或与当前相同时取消筛选）
+ */
 function handleSelectCategory(category: string): void {
   const trimmed = category.trim()
   const nextCategory =
@@ -114,6 +136,11 @@ function handleSelectCategory(category: string): void {
   })
 }
 
+/**
+ * 切换首页文章流的标签筛选条件，并重置至第 1 页。
+ *
+ * @param tag 目标标签名称（为空或与当前相同时取消筛选）
+ */
 function handleSelectTag(tag: string): void {
   const trimmed = tag.trim()
   const nextTag = !trimmed || isTaxonomyEqual(trimmed, activeTag.value) ? '' : trimmed
@@ -124,6 +151,7 @@ function handleSelectTag(tag: string): void {
   })
 }
 
+/** 仅清除当前分类筛选条件并保留标签筛选。 */
 function handleClearCategory(): void {
   void navigateFilter({
     category: '',
@@ -132,6 +160,7 @@ function handleClearCategory(): void {
   })
 }
 
+/** 仅清除当前标签筛选条件并保留分类筛选。 */
 function handleClearTag(): void {
   void navigateFilter({
     category: activeCategory.value,
@@ -140,10 +169,17 @@ function handleClearTag(): void {
   })
 }
 
+/** 清除全部筛选条件并回到第 1 页。 */
 function handleClearAllFilters(): void {
   void navigateFilter({ page: 1 })
 }
 
+/**
+ * 切换文章列表页码并平滑滚动回文章流顶部。
+ *
+ * @param page 目标页码（从 1 开始）
+ * @returns 路由切换完成后的 Promise
+ */
 async function handlePageChange(page: number): Promise<void> {
   await navigateFilter({
     category: activeCategory.value,
@@ -153,6 +189,11 @@ async function handlePageChange(page: number): Promise<void> {
   articlesSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
+/**
+ * 依据当前分类、标签与页码分页加载首页文章列表，使用请求序号防止竞态覆盖。
+ *
+ * @returns 异步加载完成后的 Promise
+ */
 async function loadArticles(): Promise<void> {
   const seq = ++articlesReqSeq
   articlesLoading.value = true
@@ -178,6 +219,11 @@ async function loadArticles(): Promise<void> {
   }
 }
 
+/**
+ * 并行或按需加载首页快照数据与文章列表，无筛选首屏尽量复用快照结果减少请求。
+ *
+ * @returns 异步加载完成后的 Promise
+ */
 async function loadHomeAndArticles(): Promise<void> {
   const seq = ++homeReqSeq
   loading.value = true
@@ -234,6 +280,11 @@ async function loadHomeAndArticles(): Promise<void> {
   }
 }
 
+/**
+ * 快速创建一篇新的公开笔记并直接跳转至原地编辑视图。
+ *
+ * @returns 异步创建与跳转完成后的 Promise
+ */
 async function handleCreateFirstNote(): Promise<void> {
   if (creatingNote.value) return
   creatingNote.value = true
@@ -388,7 +439,7 @@ onMounted(() => {
             <!-- 当前激活筛选条 -->
             <div
               v-if="hasActiveFilter"
-              class="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] border border-accent-border bg-accent-soft px-4 py-2.5"
+              class="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] border border-line bg-subtle/80 px-4 py-2.5"
             >
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-[12px] font-medium text-ink-secondary">当前筛选：</span>
@@ -397,6 +448,7 @@ onMounted(() => {
                   v-if="activeCategory"
                   type="button"
                   class="home-filter-chip"
+                  :style="getHueStyle(activeCategory)"
                   title="移除分类筛选"
                   @click="handleClearCategory"
                 >
@@ -409,6 +461,7 @@ onMounted(() => {
                   v-if="activeTag"
                   type="button"
                   class="home-filter-chip"
+                  :style="getHueStyle(activeTag)"
                   title="移除标签筛选"
                   @click="handleClearTag"
                 >
@@ -477,6 +530,7 @@ onMounted(() => {
                         v-if="doc.category"
                         type="button"
                         class="home-cat-pill"
+                        :style="getHueStyle(doc.category)"
                         :class="{ 'is-active': isTaxonomyEqual(doc.category, activeCategory) }"
                         @click="handleSelectCategory(doc.category)"
                       >
@@ -512,10 +566,11 @@ onMounted(() => {
                   <!-- 标题与摘要链接 -->
                   <RouterLink
                     :to="`/notes/${encodeURIComponent(doc.slug)}`"
-                    class="mt-2.5 flex items-start justify-between gap-4"
+                    class="home-article-link mt-2.5 flex items-start justify-between gap-4"
+                    :style="doc.category ? getHueStyle(doc.category) : undefined"
                   >
                     <div class="min-w-0 flex-1">
-                      <h3 class="text-[17.5px] font-semibold leading-[1.4] tracking-[-0.02em] text-ink-primary transition-colors group-hover:text-accent-text">
+                      <h3 class="home-article-title text-[17.5px] font-semibold leading-[1.4] tracking-[-0.02em] text-ink-primary transition-colors">
                         {{ doc.title }}
                       </h3>
                       <p
@@ -527,7 +582,7 @@ onMounted(() => {
                     </div>
                     <ArrowRight
                       :size="16"
-                      class="mt-1.5 shrink-0 text-ink-faint opacity-0 -translate-x-0.5 transition-all duration-150 group-hover:translate-x-1 group-hover:text-accent-text group-hover:opacity-100"
+                      class="home-article-arrow mt-1.5 shrink-0 text-ink-faint opacity-0 -translate-x-0.5 transition-all duration-150 group-hover:translate-x-1 group-hover:opacity-100"
                     />
                   </RouterLink>
 
@@ -541,10 +596,11 @@ onMounted(() => {
                       :key="`${doc.id}-tag-${tag}`"
                       type="button"
                       class="home-tag-pill"
+                      :style="getHueStyle(tag)"
                       :class="{ 'is-active': isTaxonomyEqual(tag, activeTag) }"
                       @click="handleSelectTag(tag)"
                     >
-                      <span class="opacity-55">#</span>{{ tag }}
+                      <span class="home-tag-hash">#</span>{{ tag }}
                     </button>
                   </div>
                 </article>
@@ -686,9 +742,9 @@ onMounted(() => {
   height: 24px;
   padding: 0 9px;
   border-radius: 999px;
-  border: 1px solid var(--zg-accent-border);
-  background-color: var(--zg-bg-elevated);
-  color: var(--zg-accent-text);
+  border: 1px solid var(--zg-item-border, var(--zg-accent-border));
+  background-color: var(--zg-item-bg, var(--zg-bg-elevated));
+  color: var(--zg-item-text, var(--zg-accent-text));
   font-size: 12px;
   font-weight: 550;
   cursor: pointer;
@@ -697,8 +753,8 @@ onMounted(() => {
 }
 
 .home-filter-chip:hover {
-  border-color: var(--zg-accent);
-  background-color: var(--zg-bg-subtle);
+  border-color: var(--zg-item-solid, var(--zg-accent));
+  background-color: var(--zg-item-bg-hover, var(--zg-bg-subtle));
 }
 
 .home-paper-sheet {
@@ -726,6 +782,11 @@ onMounted(() => {
   background-color: var(--zg-bg-subtle);
 }
 
+.home-article-row:hover .home-article-title,
+.home-article-row:hover .home-article-arrow {
+  color: var(--zg-item-text, var(--zg-accent-text));
+}
+
 .home-cat-pill {
   display: inline-flex;
   align-items: center;
@@ -733,9 +794,9 @@ onMounted(() => {
   height: 22px;
   padding: 0 8px;
   border-radius: 6px;
-  border: 1px solid var(--zg-accent-border);
-  background-color: var(--zg-accent-soft);
-  color: var(--zg-accent-text);
+  border: 1px solid var(--zg-item-border, var(--zg-accent-border));
+  background-color: var(--zg-item-bg, var(--zg-accent-soft));
+  color: var(--zg-item-text, var(--zg-accent-text));
   font-size: 11px;
   font-weight: 580;
   cursor: pointer;
@@ -746,26 +807,26 @@ onMounted(() => {
 }
 
 .home-cat-pill:hover {
-  background-color: var(--zg-accent-soft-hover);
-  border-color: var(--zg-accent);
+  background-color: var(--zg-item-bg-hover, var(--zg-accent-soft-hover));
+  border-color: var(--zg-item-solid, var(--zg-accent));
 }
 
 .home-cat-pill.is-active {
-  background-color: var(--zg-accent);
-  border-color: var(--zg-accent);
-  color: var(--zg-text-on-accent);
+  background-color: var(--zg-item-solid, var(--zg-accent));
+  border-color: var(--zg-item-solid, var(--zg-accent));
+  color: var(--zg-item-on-solid, var(--zg-text-on-accent));
 }
 
 .home-tag-pill {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
+  gap: 1.5px;
   height: 22px;
   padding: 0 8.5px;
   border-radius: 999px;
-  border: 1px solid var(--zg-border-subtle);
-  background-color: var(--zg-bg-subtle);
-  color: var(--zg-text-muted);
+  border: 1px solid transparent;
+  background-color: var(--zg-item-bg, var(--zg-bg-subtle));
+  color: var(--zg-text-secondary);
   font-size: 11.5px;
   cursor: pointer;
   transition:
@@ -774,15 +835,30 @@ onMounted(() => {
     color 130ms var(--zg-ease);
 }
 
+.home-tag-hash {
+  color: var(--zg-item-solid, var(--zg-text-faint));
+  font-weight: 600;
+  transition: color 130ms var(--zg-ease);
+}
+
 .home-tag-pill:hover {
-  border-color: var(--zg-accent-border);
-  background-color: var(--zg-accent-soft);
-  color: var(--zg-accent-text);
+  border-color: var(--zg-item-border, var(--zg-accent-border));
+  background-color: var(--zg-item-bg-hover, var(--zg-accent-soft));
+  color: var(--zg-item-text, var(--zg-accent-text));
+}
+
+.home-tag-pill:hover .home-tag-hash {
+  color: var(--zg-item-text, var(--zg-accent-text));
 }
 
 .home-tag-pill.is-active {
-  border-color: var(--zg-accent);
-  background-color: var(--zg-accent);
-  color: var(--zg-text-on-accent);
+  border-color: var(--zg-item-solid, var(--zg-accent));
+  background-color: var(--zg-item-solid, var(--zg-accent));
+  color: var(--zg-item-on-solid, var(--zg-text-on-accent));
+}
+
+.home-tag-pill.is-active .home-tag-hash {
+  color: inherit;
+  opacity: 0.82;
 }
 </style>

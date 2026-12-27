@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 笔记阅读页右侧大纲（TOC）组件。
+ * 结合 IntersectionObserver 与滚动位置计算实现标题自动高亮、平滑锚点跳转及 URL hash 同步。
+ */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { List } from 'lucide-vue-next'
 import type { TocItem } from '@/types/doc'
@@ -33,6 +37,7 @@ let manualLockUntil = 0
 let scrollRafId: number | null = null
 const visibleIds = new Set<string>()
 
+/** 依据当前视口滚动位置与可见标题集合同步激活的大纲标题 ID。 */
 function syncActiveByPosition(): void {
   if (observedHeadings.length === 0) return
 
@@ -68,6 +73,7 @@ function syncActiveByPosition(): void {
   activeId.value = current
 }
 
+/** 使用 requestAnimationFrame 节流响应窗口滚动事件以刷新大纲高亮。 */
 function handleWindowScroll(): void {
   if (Date.now() < manualLockUntil) return
   if (scrollRafId !== null) return
@@ -78,6 +84,7 @@ function handleWindowScroll(): void {
   })
 }
 
+/** 断开现有的标题交叉观察器并清空缓存引用。 */
 function cleanupObserver(): void {
   headingObserver?.disconnect()
   headingObserver = null
@@ -85,6 +92,11 @@ function cleanupObserver(): void {
   visibleIds.clear()
 }
 
+/**
+ * 重新扫描正文中的 H2–H4 标题元素并绑定 IntersectionObserver。
+ *
+ * @returns 异步绑定完成后的 Promise
+ */
 async function bindObserver(): Promise<void> {
   cleanupObserver()
   await nextTick()
@@ -138,6 +150,11 @@ async function bindObserver(): Promise<void> {
   }
 }
 
+/**
+ * 点击大纲项时平滑滚动至对应标题，并在短暂锁定窗口内防止自动高亮抖动。
+ *
+ * @param item 被点击的大纲标题项
+ */
 function scrollToHeading(item: TocItem): void {
   const target = document.getElementById(item.id)
   if (!target) return

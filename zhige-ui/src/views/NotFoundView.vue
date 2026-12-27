@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 404 未找到页面视图组件。
+ * 提示页面不存在或属于站长私密内容，并提供返回首页与浏览笔记入口。
+ */
 import { ArrowLeft, Compass } from 'lucide-vue-next'
 import SiteLayout from '@/layouts/SiteLayout.vue'
 </script>

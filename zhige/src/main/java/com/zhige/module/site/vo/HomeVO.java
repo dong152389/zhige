@@ -7,6 +7,9 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+/**
+ * 首页完整聚合响应视图对象。
+ */
 @Data
 @Builder
 @NoArgsConstructor

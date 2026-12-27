@@ -11,6 +11,9 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+/**
+ * 系统键值配置实体，对应数据库 {@code sys_config} 表。
+ */
 @Data
 @Builder
 @NoArgsConstructor

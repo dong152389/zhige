@@ -11,6 +11,9 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+/**
+ * 更新站点全局设置的请求 DTO。
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -29,6 +32,13 @@ public class UpdateSiteSettingsRequest {
 
     private List<SiteNavLinkVO> navLinks;
 
+    /**
+     * 兼容不包含顶栏外链列表的简化构造器。
+     *
+     * @param title            站点名称
+     * @param tagline          站点标语
+     * @param uploadMaxImageMb 单张图片上传上限（MB）
+     */
     public UpdateSiteSettingsRequest(String title, String tagline, Integer uploadMaxImageMb) {
         this(title, tagline, uploadMaxImageMb, null);
     }

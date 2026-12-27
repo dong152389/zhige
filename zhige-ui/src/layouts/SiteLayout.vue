@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 全站通用门面与管理页外层布局组件。
+ * 包含顶部导航栏、主体内容插槽、极简页脚与全局搜索弹窗。
+ */
 import { ref } from 'vue'
 import SearchModal from '@/components/common/SearchModal.vue'
 import SiteHeader from '@/components/common/SiteHeader.vue'

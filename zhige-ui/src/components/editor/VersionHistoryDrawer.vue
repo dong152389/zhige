@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 笔记发布历史版本抽屉组件。
+ * 展示最近最多 50 版发布快照列表，支持与当前草稿进行行级 Diff 对比、仅看差异筛选以及回滚至草稿。
+ */
 import { computed, ref, watch } from 'vue'
 import {
   NButton,
@@ -44,6 +48,7 @@ const selectedDetail = ref<NoteVersionDetail | null>(null)
 const restoring = ref(false)
 const onlyChanges = ref(false)
 
+/** 行级 Diff 视图单行数据结构。 */
 interface DiffRow {
   type: 'same' | 'added' | 'removed'
   oldLine: number | null
@@ -115,6 +120,12 @@ const visibleRows = computed<DiffRow[]>(() => {
   return all.filter((_, idx) => keep.has(idx))
 })
 
+/**
+ * 拉取并缓存指定历史版本的详情快照。
+ *
+ * @param versionId 目标版本快照主键 ID
+ * @returns 异步加载完成后的 Promise
+ */
 async function fetchVersionDetail(versionId: string): Promise<void> {
   selectedVersionId.value = versionId
   detailError.value = ''
@@ -144,6 +155,11 @@ async function fetchVersionDetail(versionId: string): Promise<void> {
   }
 }
 
+/**
+ * 加载当前笔记的全部发布历史版本列表，并自动选中最新版本详情。
+ *
+ * @returns 异步加载完成后的 Promise
+ */
 async function loadVersions(): Promise<void> {
   if (!props.docId) return
   loadingList.value = true
@@ -166,6 +182,7 @@ async function loadVersions(): Promise<void> {
   }
 }
 
+/** 弹出二次确认框，将当前选中的历史版本内容回滚写入草稿（不直接覆盖线上版本）。 */
 function confirmRestore(): void {
   const detail = selectedDetail.value
   if (!detail || restoring.value) return

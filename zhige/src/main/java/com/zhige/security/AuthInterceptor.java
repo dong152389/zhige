@@ -17,6 +17,12 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.lang.annotation.Annotation;
 
+/**
+ * API 身份鉴权、管理员权限校验与注解限流拦截器。
+ * <p>
+ * 负责解析 Bearer 访问令牌并写入线程上下文 {@link UserContext}，校验 {@link RequireAuth}、
+ * {@link RequireAdmin} 与 {@link RateLimit} 注解语义，并在请求结束后清理线程上下文。
+ */
 @Component
 @RequiredArgsConstructor
 public class AuthInterceptor implements HandlerInterceptor {
@@ -27,6 +33,15 @@ public class AuthInterceptor implements HandlerInterceptor {
     private final BanService banService;
     private final RateLimitService rateLimitService;
 
+    /**
+     * 在控制器方法执行前完成可选/强制鉴权、封禁检测、管理员校验及限流扣减。
+     *
+     * @param request  当前 HTTP 请求
+     * @param response 当前 HTTP 响应
+     * @param handler  目标处理器对象
+     * @return 校验通过时返回 {@code true}
+     * @throws BizException 当未登录、令牌无效、账号被封禁、权限不足或触发限流时抛出
+     */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         UserContext.clear();
@@ -74,11 +89,27 @@ public class AuthInterceptor implements HandlerInterceptor {
         return true;
     }
 
+    /**
+     * 在请求处理完成后清理线程局部用户上下文，避免线程复用导致信息串扰。
+     *
+     * @param request  当前 HTTP 请求
+     * @param response 当前 HTTP 响应
+     * @param handler  目标处理器对象
+     * @param ex       请求处理过程中抛出的异常（若有）
+     */
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
         UserContext.clear();
     }
 
+    /**
+     * 解析访问令牌；对公开接口容忍无效令牌并按匿名访客放行，对受保护接口直接抛出异常。
+     *
+     * @param token        Bearer 访问令牌字符串
+     * @param requiresAuth 当前接口是否强制要求登录
+     * @return 解析出的用户主体；公开接口令牌无效时返回 {@code null}
+     * @throws BizException 当接口要求登录且令牌无效或过期时抛出
+     */
     private UserPrincipal parseOptionalPrincipal(String token, boolean requiresAuth) {
         try {
             return jwtTokenService.parseAccessToken(token);
@@ -90,6 +121,12 @@ public class AuthInterceptor implements HandlerInterceptor {
         }
     }
 
+    /**
+     * 从 HTTP {@code Authorization} 请求头中提取 Bearer 令牌内容。
+     *
+     * @param authorizationHeader 请求头原始值
+     * @return 去除前缀与空白后的令牌字符串；格式不匹配或为空时返回 {@code null}
+     */
     private String extractBearerToken(String authorizationHeader) {
         if (StrUtil.isBlank(authorizationHeader)) {
             return null;
@@ -104,6 +141,13 @@ public class AuthInterceptor implements HandlerInterceptor {
         return StrUtil.isBlank(token) ? null : token;
     }
 
+    /**
+     * 判断目标处理器方法或其所属控制器类上是否标注了指定注解。
+     *
+     * @param handlerMethod  目标处理器方法
+     * @param annotationType 待检查的注解类型
+     * @return 若方法或类存在该注解则返回 {@code true}
+     */
     private boolean hasAnnotation(HandlerMethod handlerMethod, Class<? extends Annotation> annotationType) {
         return AnnotatedElementUtils.hasAnnotation(handlerMethod.getMethod(), annotationType)
                 || AnnotatedElementUtils.hasAnnotation(handlerMethod.getBeanType(), annotationType);

@@ -11,6 +11,9 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * 系统健康检查接口控制器。
+ */
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
@@ -18,6 +21,11 @@ public class HealthController {
 
     private final ZhigeProperties zhigeProperties;
 
+    /**
+     * 返回服务运行状态及当前启用的检索与存储策略摘要。
+     *
+     * @return 包含应用名称、状态、提供方信息及时间戳的响应
+     */
     @GetMapping("/health")
     public Result<Map<String, Object>> health() {
         Map<String, Object> payload = new LinkedHashMap<>();

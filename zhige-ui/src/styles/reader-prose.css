@@ -258,6 +258,30 @@
   color: var(--zg-text-secondary);
 }
 
+/* 标题段落不受正文 p 样式影响（保持小号标题色与紧凑间距） */
+.reader-prose .custom-block .custom-block-title,
+.reader-prose .zg-callout .custom-block-title {
+  margin: 0 0 0.45rem;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+}
+
+/* vdoing 笔记常在容器内用 <h2> 作为强调句：渲染器已将其降级为容器内标题段落（无锚点、不进 TOC） */
+.reader-prose .custom-block .zg-callout-heading,
+.reader-prose .zg-callout .zg-callout-heading {
+  margin: 0.55rem 0 0.35rem;
+  font-size: 1em;
+  line-height: 1.6;
+  font-weight: 650;
+  color: var(--zg-text-primary);
+}
+
+.reader-prose .custom-block > :first-child,
+.reader-prose .zg-callout > :first-child {
+  margin-top: 0;
+}
+
 .reader-prose .custom-block > :last-child,
 .reader-prose .zg-callout > :last-child {
   margin-bottom: 0;

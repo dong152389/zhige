@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 全站唯一 Markdown 预览渲染组件。
+ * 复用统一渲染管线输出经 DOMPurify 清洗后的 HTML，支持 Shiki 无闪屏着色升级、Mermaid 图表按需渲染、代码组 Tab 切换、一键复制与源码行号同步滚动。
+ */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { renderMarkdown, shikiReadyVersion } from '@/markdown/renderer'
 import { renderMermaidBlocks } from '@/markdown/mermaid'
@@ -45,6 +49,12 @@ watch(
 let mermaidTimer: number | null = null
 let mermaidRunId = 0
 
+/**
+ * 调度或立即执行文章内的 Mermaid 图表渲染，通过运行序号避免过期任务覆盖最新 DOM。
+ *
+ * @param immediate 是否跳过防抖延迟立即渲染（如主题切换时）
+ * @returns 异步调度完成后的 Promise
+ */
 async function runMermaid(immediate = false): Promise<void> {
   if (mermaidTimer !== null) {
     window.clearTimeout(mermaidTimer)
@@ -52,6 +62,11 @@ async function runMermaid(immediate = false): Promise<void> {
   }
   const currentRun = ++mermaidRunId
 
+  /**
+   * 实际执行 Mermaid 图表渲染的异步任务（跳过已过期序号）。
+   *
+   * @returns 渲染完成后的 Promise
+   */
   const execute = async () => {
     await nextTick()
     if (currentRun !== mermaidRunId) return
@@ -95,6 +110,12 @@ onBeforeUnmount(() => {
   }
 })
 
+/**
+ * 将指定文本复制到系统剪贴板，优先使用 Clipboard API，不支持时降级为选区复制。
+ *
+ * @param text 待复制的纯文本内容
+ * @returns 复制操作完成后的 Promise
+ */
 async function copyText(text: string): Promise<void> {
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
     try {
@@ -117,6 +138,11 @@ async function copyText(text: string): Promise<void> {
   }
 }
 
+/**
+ * 委托处理渲染容器内的点击事件，包括多标签代码组 Tab 切换与代码块一键复制。
+ *
+ * @param event 原生鼠标点击事件
+ */
 function handleArticleClick(event: MouseEvent): void {
   const target = event.target as HTMLElement | null
   if (!target) return
@@ -167,8 +193,10 @@ function handleArticleClick(event: MouseEvent): void {
 }
 
 /**
- * 根据源码行号（1-indexed）同步滚动预览容器。
- * 使用前后相邻的 [data-line] 块做线性插值，保证分栏滚动丝滑不跳变。
+ * 根据源码行号（从 1 开始）同步滚动预览容器。
+ * 使用前后相邻的 `[data-line]` 块做线性插值，保证分栏滚动丝滑不跳变。
+ *
+ * @param targetLine 编辑器当前顶部对应的 1-indexed 源码行号
  */
 function scrollToLine(targetLine: number): void {
   const container = scrollContainerRef.value
@@ -191,6 +219,12 @@ function scrollToLine(targetLine: number): void {
   if (anchors.length === 0) return
 
   const containerRect = container.getBoundingClientRect()
+  /**
+   * 计算目标标题或块级元素相对于滚动容器顶部的偏移像素值。
+   *
+   * @param el 目标 DOM 元素
+   * @returns 相对滚动容器顶部的像素偏移量
+   */
   const getOffsetTop = (el: HTMLElement): number =>
     el.getBoundingClientRect().top - containerRect.top + container.scrollTop
 

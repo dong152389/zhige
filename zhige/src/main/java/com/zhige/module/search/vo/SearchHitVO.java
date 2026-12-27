@@ -7,6 +7,9 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+/**
+ * 单条全文检索命中结果视图对象。
+ */
 @Data
 @Builder
 @NoArgsConstructor

@@ -5,6 +5,9 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 回收站恢复或操作请求 DTO。
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

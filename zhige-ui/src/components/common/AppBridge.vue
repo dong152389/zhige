@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 应用全局能力桥接组件。
+ * 在 Naive UI 消息上下文内注册全局提示实例，监听登录态过期回调，并在挂载时拉取当前站长信息。
+ */
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'

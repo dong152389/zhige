@@ -6,6 +6,11 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 账号登录请求 DTO。
+ * <p>
+ * 支持使用用户名或邮箱搭配密码完成身份认证。
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

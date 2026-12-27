@@ -5,6 +5,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 首页专题展板下的子分组标签视图对象。
+ */
 @Data
 @Builder
 @NoArgsConstructor

@@ -7,6 +7,9 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+/**
+ * 站点基本信息与站长公开资料视图对象。
+ */
 @Data
 @Builder
 @NoArgsConstructor

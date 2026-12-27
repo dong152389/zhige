@@ -68,6 +68,71 @@
   --zg-status-err: #dc2626;
   --zg-status-err-bg: rgba(220, 38, 38, 0.09);
 
+  /* 8 色语义调色板（亮色纸感主题：专题 / 分类 / 标签确定性映射） */
+  /* 0: Teal 青翠 */
+  --zg-hue-0-solid: #0d9488;
+  --zg-hue-0-text: #0f766e;
+  --zg-hue-0-bg: rgba(13, 148, 136, 0.09);
+  --zg-hue-0-bg-hover: rgba(13, 148, 136, 0.15);
+  --zg-hue-0-border: rgba(13, 148, 136, 0.24);
+  --zg-hue-0-on-solid: #ffffff;
+
+  /* 1: Cobalt 钴蓝 */
+  --zg-hue-1-solid: #2563eb;
+  --zg-hue-1-text: #1d4ed8;
+  --zg-hue-1-bg: rgba(37, 99, 235, 0.09);
+  --zg-hue-1-bg-hover: rgba(37, 99, 235, 0.15);
+  --zg-hue-1-border: rgba(37, 99, 235, 0.23);
+  --zg-hue-1-on-solid: #ffffff;
+
+  /* 2: Violet 紫罗兰 */
+  --zg-hue-2-solid: #7c3aed;
+  --zg-hue-2-text: #6d28d9;
+  --zg-hue-2-bg: rgba(124, 58, 237, 0.09);
+  --zg-hue-2-bg-hover: rgba(124, 58, 237, 0.15);
+  --zg-hue-2-border: rgba(124, 58, 237, 0.23);
+  --zg-hue-2-on-solid: #ffffff;
+
+  /* 3: Amber 琥珀金 */
+  --zg-hue-3-solid: #d97706;
+  --zg-hue-3-text: #b45309;
+  --zg-hue-3-bg: rgba(217, 119, 6, 0.09);
+  --zg-hue-3-bg-hover: rgba(217, 119, 6, 0.15);
+  --zg-hue-3-border: rgba(217, 119, 6, 0.24);
+  --zg-hue-3-on-solid: #ffffff;
+
+  /* 4: Coral 珊瑚橙 */
+  --zg-hue-4-solid: #ea580c;
+  --zg-hue-4-text: #c2410c;
+  --zg-hue-4-bg: rgba(234, 88, 12, 0.09);
+  --zg-hue-4-bg-hover: rgba(234, 88, 12, 0.15);
+  --zg-hue-4-border: rgba(234, 88, 12, 0.23);
+  --zg-hue-4-on-solid: #ffffff;
+
+  /* 5: Rose 玫瑰绯 */
+  --zg-hue-5-solid: #e11d48;
+  --zg-hue-5-text: #be123c;
+  --zg-hue-5-bg: rgba(225, 29, 72, 0.09);
+  --zg-hue-5-bg-hover: rgba(225, 29, 72, 0.15);
+  --zg-hue-5-border: rgba(225, 29, 72, 0.23);
+  --zg-hue-5-on-solid: #ffffff;
+
+  /* 6: Cyan 湖青蓝 */
+  --zg-hue-6-solid: #0891b2;
+  --zg-hue-6-text: #0e7490;
+  --zg-hue-6-bg: rgba(8, 145, 178, 0.09);
+  --zg-hue-6-bg-hover: rgba(8, 145, 178, 0.15);
+  --zg-hue-6-border: rgba(8, 145, 178, 0.23);
+  --zg-hue-6-on-solid: #ffffff;
+
+  /* 7: Indigo 靛蓝 */
+  --zg-hue-7-solid: #4f46e5;
+  --zg-hue-7-text: #4338ca;
+  --zg-hue-7-bg: rgba(79, 70, 229, 0.09);
+  --zg-hue-7-bg-hover: rgba(79, 70, 229, 0.15);
+  --zg-hue-7-border: rgba(79, 70, 229, 0.23);
+  --zg-hue-7-on-solid: #ffffff;
+
   /* Callout 容器色彩（tip / info / warning / danger / details） */
   --zg-callout-tip-bg: rgba(13, 148, 136, 0.055);
   --zg-callout-tip-border: rgba(13, 148, 136, 0.2);
@@ -180,6 +245,71 @@
   --zg-status-warn-bg: rgba(251, 191, 36, 0.12);
   --zg-status-err: #fb7185;
   --zg-status-err-bg: rgba(251, 113, 133, 0.12);
+
+  /* 8 色语义调色板（深邃暗黑主题：自动提亮并保持柔和发丝边框） */
+  /* 0: Teal 青翠 */
+  --zg-hue-0-solid: #2dd4bf;
+  --zg-hue-0-text: #5eead4;
+  --zg-hue-0-bg: rgba(45, 212, 191, 0.13);
+  --zg-hue-0-bg-hover: rgba(45, 212, 191, 0.21);
+  --zg-hue-0-border: rgba(45, 212, 191, 0.26);
+  --zg-hue-0-on-solid: #090d16;
+
+  /* 1: Cobalt 钴蓝 */
+  --zg-hue-1-solid: #60a5fa;
+  --zg-hue-1-text: #93c5fd;
+  --zg-hue-1-bg: rgba(96, 165, 250, 0.13);
+  --zg-hue-1-bg-hover: rgba(96, 165, 250, 0.21);
+  --zg-hue-1-border: rgba(96, 165, 250, 0.26);
+  --zg-hue-1-on-solid: #090d16;
+
+  /* 2: Violet 紫罗兰 */
+  --zg-hue-2-solid: #a78bfa;
+  --zg-hue-2-text: #c4b5fd;
+  --zg-hue-2-bg: rgba(167, 139, 250, 0.13);
+  --zg-hue-2-bg-hover: rgba(167, 139, 250, 0.21);
+  --zg-hue-2-border: rgba(167, 139, 250, 0.26);
+  --zg-hue-2-on-solid: #090d16;
+
+  /* 3: Amber 琥珀金 */
+  --zg-hue-3-solid: #fbbf24;
+  --zg-hue-3-text: #fde047;
+  --zg-hue-3-bg: rgba(251, 191, 36, 0.13);
+  --zg-hue-3-bg-hover: rgba(251, 191, 36, 0.21);
+  --zg-hue-3-border: rgba(251, 191, 36, 0.26);
+  --zg-hue-3-on-solid: #090d16;
+
+  /* 4: Coral 珊瑚橙 */
+  --zg-hue-4-solid: #fb923c;
+  --zg-hue-4-text: #fdba74;
+  --zg-hue-4-bg: rgba(251, 146, 60, 0.13);
+  --zg-hue-4-bg-hover: rgba(251, 146, 60, 0.21);
+  --zg-hue-4-border: rgba(251, 146, 60, 0.26);
+  --zg-hue-4-on-solid: #090d16;
+
+  /* 5: Rose 玫瑰绯 */
+  --zg-hue-5-solid: #fb7185;
+  --zg-hue-5-text: #fda4af;
+  --zg-hue-5-bg: rgba(251, 113, 133, 0.13);
+  --zg-hue-5-bg-hover: rgba(251, 113, 133, 0.21);
+  --zg-hue-5-border: rgba(251, 113, 133, 0.26);
+  --zg-hue-5-on-solid: #090d16;
+
+  /* 6: Cyan 湖青蓝 */
+  --zg-hue-6-solid: #22d3ee;
+  --zg-hue-6-text: #67e8f9;
+  --zg-hue-6-bg: rgba(34, 211, 238, 0.13);
+  --zg-hue-6-bg-hover: rgba(34, 211, 238, 0.21);
+  --zg-hue-6-border: rgba(34, 211, 238, 0.26);
+  --zg-hue-6-on-solid: #090d16;
+
+  /* 7: Indigo 靛蓝 */
+  --zg-hue-7-solid: #818cf8;
+  --zg-hue-7-text: #a5b4fc;
+  --zg-hue-7-bg: rgba(129, 140, 248, 0.13);
+  --zg-hue-7-bg-hover: rgba(129, 140, 248, 0.21);
+  --zg-hue-7-border: rgba(129, 140, 248, 0.26);
+  --zg-hue-7-on-solid: #090d16;
 
   /* Callout 容器色彩 */
   --zg-callout-tip-bg: rgba(45, 212, 191, 0.075);

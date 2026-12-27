@@ -8,6 +8,9 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * 首页最新文章列表项视图对象。
+ */
 @Data
 @Builder
 @NoArgsConstructor

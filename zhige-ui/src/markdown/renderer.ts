@@ -13,17 +13,20 @@ import { preprocessVdoingMarkdown } from '@/markdown/vdoing-compat'
 
 export { shikiReadyVersion }
 
+/** Markdown 渲染管线输出结果，包含清洗后的安全 HTML 与 H2-H4 大纲列表 */
 export interface RenderMarkdownResult {
   html: string
   toc: TocItem[]
 }
 
+/** 围栏代码块 info 字符串解析结果 */
 interface ParsedFenceMeta {
   lang: string
   label: string
   highlightLines: Set<number>
 }
 
+/** 代码组单个标签页配置 */
 interface CodeGroupTabItem {
   label: string
   lang: string
@@ -31,11 +34,13 @@ interface CodeGroupTabItem {
   highlightLines: Set<number>
 }
 
+/** 知阁 Markdown 渲染上下文环境，用于在解析过程中收集大纲与去重锚点 */
 interface ZhigeRenderEnv extends Env {
   toc: TocItem[]
   slugCounts: Map<string, number>
 }
 
+/** 自定义提示容器类型与默认中文标题映射 */
 const CALLOUT_LABELS: Record<string, string> = {
   tip: '提示',
   info: '说明',
@@ -45,10 +50,13 @@ const CALLOUT_LABELS: Record<string, string> = {
   details: '详情',
 }
 
+/** 禁止出现在内联 style 属性中的危险 CSS 片段正则 */
 const SAFE_STYLE_FORBID_RE = /url\s*\(|expression\s*\(|@import|javascript:|behavior\s*:|position\s*:\s*(?:fixed|sticky)/i
 
+/** 标记 DOMPurify 安全钩子是否已注册，避免重复挂载 */
 let purifyHookRegistered = false
 
+/** 注册 DOMPurify 属性过滤钩子，阻断危险 style 与 javascript:/vbscript:/data: 协议链接 */
 function ensurePurifyHook(): void {
   if (purifyHookRegistered) return
   purifyHookRegistered = true
@@ -67,6 +75,7 @@ function ensurePurifyHook(): void {
   })
 }
 
+/** 全站 DOMPurify 严格白名单清洗配置 */
 const PURIFY_CONFIG: DOMPurifyConfig = {
   USE_PROFILES: { html: true, mathMl: true, svg: true, svgFilters: true },
   ADD_TAGS: ['details', 'summary', 'input', 'kbd', 'mark'],
@@ -120,6 +129,12 @@ const PURIFY_CONFIG: DOMPurifyConfig = {
   ALLOW_DATA_ATTR: false,
 }
 
+/**
+ * 对文本执行基础 HTML 实体转义。
+ *
+ * @param raw 原始文本
+ * @returns 转义后的安全文本
+ */
 function escapeHtml(raw: string): string {
   return raw
     .replace(/&/g, '&amp;')
@@ -129,6 +144,12 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;')
 }
 
+/**
+ * 将 UTF-8 字符串编码为 Base64（用于 Mermaid 源码安全透传至 data 属性）。
+ *
+ * @param raw 原始 UTF-8 字符串
+ * @returns Base64 编码结果
+ */
 function encodeBase64Utf8(raw: string): string {
   const bytes = new TextEncoder().encode(raw)
   let binary = ''
@@ -138,7 +159,12 @@ function encodeBase64Utf8(raw: string): string {
   return btoa(binary)
 }
 
-/** 解析代码块 info 字符串，例如：java{1,3-5} [Demo.java] */
+/**
+ * 解析代码块 info 字符串，例如：`java{1,3-5} [Demo.java]`。
+ *
+ * @param rawInfo 围栏代码块语言标识与元信息字符串
+ * @returns 解析出的语言名、标题标签与高亮行号集合
+ */
 function parseFenceMeta(rawInfo: string): ParsedFenceMeta {
   const trimmed = rawInfo.trim()
   let label = ''
@@ -179,7 +205,13 @@ function parseFenceMeta(rawInfo: string): ParsedFenceMeta {
   }
 }
 
-/** 生成稳定的标题锚点 id，支持中文与重名去重 */
+/**
+ * 生成稳定的标题锚点 id，支持中文与重名自动去重。
+ *
+ * @param title 标题纯文本
+ * @param slugCounts 当前文档已使用的锚点计数映射
+ * @returns 唯一锚点 ID
+ */
 function slugifyHeading(title: string, slugCounts: Map<string, number>): string {
   const base = title
     .trim()
@@ -194,7 +226,14 @@ function slugifyHeading(title: string, slugCounts: Map<string, number>): string 
   return prev === 0 ? base : `${base}-${prev}`
 }
 
-/** 将代码正文渲染为带行号与高亮标记的 `<pre><code>` */
+/**
+ * 将代码正文渲染为带行号与高亮标记的 `<pre><code>` HTML 片段。
+ *
+ * @param code 原始代码字符串
+ * @param lang 标准化前或后的语言标识
+ * @param highlightLines 需要高亮的行号集合（从 1 开始）
+ * @returns `<pre><code>...</code></pre>` HTML 字符串
+ */
 function renderCodeLinesHtml(code: string, lang: string, highlightLines: Set<number>): string {
   const trimmedCode = code.replace(/\n$/, '')
   const shikiLines = highlightCodeToLines(trimmedCode, lang)
@@ -213,6 +252,11 @@ function renderCodeLinesHtml(code: string, lang: string, highlightLines: Set<num
   return `<pre><code>${rows}</code></pre>`
 }
 
+/**
+ * 生成代码块右上角复制按钮 HTML。
+ *
+ * @returns 复制按钮 HTML 字符串
+ */
 function renderCopyButtonHtml(): string {
   return (
     `<button type="button" class="code-copy-btn" data-copy-code="true" aria-label="复制代码">` +
@@ -221,6 +265,14 @@ function renderCopyButtonHtml(): string {
   )
 }
 
+/**
+ * 渲染统一代码卡片 HTML（Mermaid 代码块输出占位节点等待前端异步渲染）。
+ *
+ * @param code 代码正文
+ * @param meta 解析后的代码块元信息
+ * @param sourceLine 可选的源码起始行号（从 1 开始）
+ * @returns 代码卡片或 Mermaid 占位容器 HTML
+ */
 function renderCodeCardHtml(
   code: string,
   meta: ParsedFenceMeta,
@@ -251,7 +303,12 @@ function renderCodeCardHtml(
   )
 }
 
-/** 解析 ::: code-group 块内部的所有围栏代码块 */
+/**
+ * 解析 `::: code-group` 块内部的所有围栏代码块为标签页列表。
+ *
+ * @param rawBlock 代码组内部原始文本
+ * @returns 解析出的代码标签页条目数组
+ */
 function parseCodeGroupItems(rawBlock: string): CodeGroupTabItem[] {
   const items: CodeGroupTabItem[] = []
   const lines = rawBlock.split('\n')
@@ -293,7 +350,11 @@ function parseCodeGroupItems(rawBlock: string): CodeGroupTabItem[] {
   return items
 }
 
-/** 注册 ::: code-group 多标签代码组块规则 */
+/**
+ * 注册 `::: code-group` 多标签代码组块级解析与渲染规则。
+ *
+ * @param md markdown-it 实例
+ */
 function codeGroupPlugin(md: MarkdownItInstance): void {
   md.block.ruler.before('fence', 'zg_code_group', (state, startLine, endLine, silent) => {
     const startPos = state.bMarks[startLine]! + state.tShift[startLine]!
@@ -375,8 +436,18 @@ function codeGroupPlugin(md: MarkdownItInstance): void {
   }
 }
 
-/** 注册 KaTeX 行内（$...$）与块级（$$...$$）公式规则 */
+/**
+ * 注册 KaTeX 行内（`$...$`）与块级（`$$...$$`）公式解析与渲染规则。
+ *
+ * @param md markdown-it 实例
+ */
 function mathPlugin(md: MarkdownItInstance): void {
+  /**
+   * 判断字符码是否为空格或制表符。
+   *
+   * @param code Unicode 字符码
+   * @returns 为空格或制表符时返回 true
+   */
   const isWhitespace = (code: number): boolean => code === 0x20 || code === 0x09
 
   md.inline.ruler.after('escape', 'math_inline', (state, silent) => {
@@ -502,7 +573,11 @@ function mathPlugin(md: MarkdownItInstance): void {
   }
 }
 
-/** 注册 GFM 任务列表规则（- [ ] / - [x]） */
+/**
+ * 注册 GFM 任务列表规则（`- [ ]` / `- [x]`）。
+ *
+ * @param md markdown-it 实例
+ */
 function taskListPlugin(md: MarkdownItInstance): void {
   md.core.ruler.after('inline', 'zg_task_lists', (state) => {
     const tokens = state.tokens
@@ -547,7 +622,11 @@ function taskListPlugin(md: MarkdownItInstance): void {
   })
 }
 
-/** 注册 VuePress / vdoing 风格自定义容器：tip / info / note / warning / danger / details */
+/**
+ * 注册 VuePress / vdoing 风格自定义容器：`tip` / `info` / `note` / `warning` / `danger` / `details`。
+ *
+ * @param md markdown-it 实例
+ */
 function calloutContainersPlugin(md: MarkdownItInstance): void {
   const types = ['tip', 'info', 'note', 'warning', 'danger', 'details'] as const
   const containerPlugin = markdownItContainer as unknown as (
@@ -591,7 +670,11 @@ function calloutContainersPlugin(md: MarkdownItInstance): void {
   }
 }
 
-/** 为顶层块元素注入源码行号 data-line（1-indexed），并生成 H2-H4 锚点与 TOC */
+/**
+ * 为顶层块元素注入源码行号 `data-line`（从 1 开始），并生成 H2-H4 锚点与 TOC。
+ *
+ * @param md markdown-it 实例
+ */
 function lineAndHeadingPlugin(md: MarkdownItInstance): void {
   const trackedOpenTypes = new Set([
     'heading_open',
@@ -609,10 +692,28 @@ function lineAndHeadingPlugin(md: MarkdownItInstance): void {
     if (!env.slugCounts) env.slugCounts = new Map<string, number>()
 
     const tokens = state.tokens
+    let containerDepth = 0
     for (let i = 0; i < tokens.length; i += 1) {
       const token = tokens[i]!
+      if (token.type.startsWith('container_')) {
+        if (token.type.endsWith('_open')) containerDepth += 1
+        else if (token.type.endsWith('_close')) containerDepth = Math.max(0, containerDepth - 1)
+      }
       if (token.level === 0 && trackedOpenTypes.has(token.type) && token.map) {
         token.attrSet('data-line', String(token.map[0] + 1))
+      }
+
+      if (token.type === 'heading_open') {
+        if (containerDepth > 0) {
+          // vdoing 笔记常在容器内用 <h2> 作为强调句：降级为容器内标题段落，不生成锚点与 TOC
+          token.tag = 'p'
+          token.attrJoin('class', 'zg-callout-heading')
+          const closeToken = tokens[i + 2]
+          if (closeToken && closeToken.type === 'heading_close') {
+            closeToken.tag = 'p'
+          }
+          continue
+        }
       }
 
       if (token.type === 'heading_open' && (token.tag === 'h2' || token.tag === 'h3' || token.tag === 'h4')) {
@@ -644,6 +745,11 @@ function lineAndHeadingPlugin(md: MarkdownItInstance): void {
  */
 const SAFE_VDOING_INLINE_RE = /^(?:<span style="color:(?:#[0-9a-fA-F]{3,6}|[a-zA-Z]{3,20})">|<\/span>|<mark>|<\/mark>|<video controls src="(?:https?:\/\/|\/)[^"\s<>]+"><\/video>)/
 
+/**
+ * 注册 vdoing 兼容内联白名单放行插件，仅放行安全颜色 `<span>`、`<mark>` 与 `<video>`。
+ *
+ * @param md markdown-it 实例
+ */
 function vdoingSafeHtmlPlugin(md: MarkdownItInstance): void {
   md.inline.ruler.before('html_inline', 'zg_vdoing_safe_html', (state, silent) => {
     if (state.src.charCodeAt(state.pos) !== 0x3c) return false
@@ -659,6 +765,11 @@ function vdoingSafeHtmlPlugin(md: MarkdownItInstance): void {
   })
 }
 
+/**
+ * 构建并配置知阁全站唯一的 markdown-it 渲染器实例。
+ *
+ * @returns 已挂载所有插件与安全规则的 markdown-it 实例
+ */
 function createRenderer(): MarkdownItInstance {
   const md = new MarkdownIt({
     html: false,
@@ -735,11 +846,15 @@ function createRenderer(): MarkdownItInstance {
   return md
 }
 
+/** 全站复用的单例 Markdown 渲染器实例 */
 const markdownRenderer = createRenderer()
 
 /**
  * 知阁全站唯一 Markdown 渲染管线（编辑器实时预览与知识库阅读端 100% 共用）。
  * 保持 `html: false`，并经 DOMPurify 严格白名单清洗后返回安全 HTML 与 H2-H4 大纲。
+ *
+ * @param source 原始 Markdown 源码字符串
+ * @returns 包含安全 HTML 字符串与 H2-H4 大纲项数组的渲染结果
  */
 export function renderMarkdown(source: string): RenderMarkdownResult {
   ensurePurifyHook()

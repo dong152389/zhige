@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 站点品牌标识组件。
+ * 渲染知阁 SVG 图形徽标，并按需附带站点标题与英文副标题。
+ */
 withDefaults(
   defineProps<{
     size?: number

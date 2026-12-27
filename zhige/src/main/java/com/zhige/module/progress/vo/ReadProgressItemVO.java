@@ -7,6 +7,9 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+/**
+ * 单篇文档阅读进度视图对象。
+ */
 @Data
 @Builder
 @NoArgsConstructor

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 站长登录视图组件。
+ * 校验用户名/邮箱与密码并调用认证 Store 完成登录，成功后安全跳转至目标来源路径。
+ */
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -51,6 +55,11 @@ const rules: FormRules = {
   ],
 }
 
+/**
+ * 校验登录表单并提交站长登录请求。
+ *
+ * @returns 异步登录流程完成后的 Promise
+ */
 async function handleSubmit(): Promise<void> {
   errorMessage.value = ''
   try {
@@ -79,7 +88,12 @@ async function handleSubmit(): Promise<void> {
 <template>
   <div class="min-h-screen flex flex-col bg-subtle zg-dot-bg text-ink-primary">
     <header class="flex h-[56px] items-center justify-between px-4 sm:px-6">
-      <RouterLink to="/" class="inline-flex items-center">
+      <RouterLink
+        to="/"
+        class="inline-flex cursor-pointer items-center rounded-md py-1 transition-opacity hover:opacity-85"
+        aria-label="返回首页"
+        title="返回首页"
+      >
         <BrandMark :size="24" :label="siteStore.site.title" show-label />
       </RouterLink>
       <div class="flex items-center gap-2">
@@ -97,7 +111,14 @@ async function handleSubmit(): Promise<void> {
     <main class="flex flex-1 items-center justify-center px-4 py-10">
       <div class="w-full max-w-[400px] rounded-card border border-line bg-elevated p-7 shadow-card sm:p-8">
         <div class="mb-6 flex flex-col items-center text-center">
-          <BrandMark :size="36" class="mb-3" />
+          <RouterLink
+            to="/"
+            class="mb-3 inline-flex cursor-pointer rounded-xl transition-transform duration-150 hover:scale-105"
+            aria-label="返回首页"
+            title="返回首页"
+          >
+            <BrandMark :size="36" />
+          </RouterLink>
           <h1 class="text-[20px] font-semibold tracking-tight text-ink-primary">
             站长登录
           </h1>

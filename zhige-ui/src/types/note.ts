@@ -2,15 +2,19 @@ import type { DropPosition, TocItem } from '@/types/doc'
 
 export type { DropPosition, TocItem }
 
+/** 目录节点类型：文档（DOC）、分组（GROUP）或外链（LINK） */
 export type NoteNodeType = 'DOC' | 'GROUP' | 'LINK'
+/** 文档可见性：公开（PUBLIC）或私密（PRIVATE） */
 export type NoteVisibility = 'PUBLIC' | 'PRIVATE'
 
+/** 目录节点类型对应的中文展示文案映射 */
 export const NOTE_NODE_TYPE_LABELS: Record<NoteNodeType, string> = {
   DOC: '文档',
   GROUP: '分组',
   LINK: '外链',
 }
 
+/** 文档可见性对应的中文展示文案映射 */
 export const NOTE_VISIBILITY_LABELS: Record<NoteVisibility, string> = {
   PUBLIC: '公开',
   PRIVATE: '私密',

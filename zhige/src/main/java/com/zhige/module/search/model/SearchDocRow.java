@@ -7,6 +7,9 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+/**
+ * MySQL 兜底检索查询返回的文档行投影模型。
+ */
 @Data
 @Builder
 @NoArgsConstructor

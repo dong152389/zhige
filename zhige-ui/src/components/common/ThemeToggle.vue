@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * 亮色 / 深邃暗黑 / 跟随系统三态外观主题切换菜单组件。
+ */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Check, Monitor, Moon, Sun } from 'lucide-vue-next'
 import { useThemeStore, type ThemePreference } from '@/stores/theme'
@@ -7,6 +10,7 @@ const themeStore = useThemeStore()
 const menuOpen = ref(false)
 const rootRef = ref<HTMLElement | null>(null)
 
+/** 主题下拉选项配置。 */
 interface ThemeOption {
   value: ThemePreference
   label: string
@@ -25,11 +29,21 @@ const currentIcon = computed(() => {
   return Monitor
 })
 
+/**
+ * 应用选中的外观主题偏好并关闭菜单。
+ *
+ * @param value 目标主题模式（light / dark / system）
+ */
 function selectOption(value: ThemePreference): void {
   themeStore.setPreference(value)
   menuOpen.value = false
 }
 
+/**
+ * 监听外部点击以收起主题切换菜单。
+ *
+ * @param event 原生鼠标点击事件
+ */
 function handleDocumentClick(event: MouseEvent): void {
   if (!menuOpen.value || !rootRef.value) return
   if (!rootRef.value.contains(event.target as Node)) {
@@ -37,6 +51,11 @@ function handleDocumentClick(event: MouseEvent): void {
   }
 }
 
+/**
+ * 监听键盘事件，按下 Escape 时收起主题切换菜单。
+ *
+ * @param event 原生键盘事件
+ */
 function handleKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape' && menuOpen.value) {
     menuOpen.value = false
@@ -108,18 +127,30 @@ onBeforeUnmount(() => {
   width: 34px;
   height: 34px;
   border-radius: var(--zg-radius-md);
-  border: 1px solid transparent;
-  background: transparent;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-subtle);
   color: var(--zg-text-secondary);
   cursor: pointer;
-  transition: background-color 140ms var(--zg-ease), border-color 140ms var(--zg-ease),
-    color 140ms var(--zg-ease);
+  box-shadow: var(--zg-specular-top);
+  transition:
+    background-color 140ms var(--zg-ease),
+    border-color 140ms var(--zg-ease),
+    color 140ms var(--zg-ease),
+    box-shadow 140ms var(--zg-ease),
+    transform 140ms var(--zg-ease);
 }
 
 .theme-trigger:hover {
-  background-color: var(--zg-bg-hover);
-  border-color: var(--zg-border-default);
+  background-color: var(--zg-bg-elevated);
+  border-color: var(--zg-border-strong);
   color: var(--zg-text-primary);
+  box-shadow: var(--zg-shadow-soft), var(--zg-specular-top);
+  transform: translateY(-0.5px);
+}
+
+.theme-trigger:focus-visible {
+  outline: 2px solid var(--zg-accent-border);
+  outline-offset: 1px;
 }
 
 .theme-menu {

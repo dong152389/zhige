@@ -11,6 +11,9 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+/**
+ * 系统用户表（{@code sys_user}）持久化实体类。
+ */
 @Data
 @Builder
 @NoArgsConstructor

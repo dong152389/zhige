@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 基于 CodeMirror 6 的 Markdown 原地写作编辑器组件。
+ * 提供快捷工具栏、`/` 斜杠命令面板、图片粘贴与拖拽上传占位替换、代码高亮主题及分栏滚动行号同步。
+ */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NDropdown, type DropdownOption } from 'naive-ui'
 import {
@@ -48,6 +52,7 @@ import { uploadImage } from '@/api/file'
 import { ApiError } from '@/api/http'
 import { toastError, toastSuccess, toastWarning } from '@/utils/feedback'
 
+/** `/` 斜杠快捷插入命令定义。 */
 interface SlashCommand {
   id: string
   label: string
@@ -324,12 +329,18 @@ let lastEmittedValue = props.modelValue
 let scrollRaf: number | null = null
 let uploadSeq = 0
 
+/** 关闭 `/` 斜杠命令面板并重置筛选与选中状态。 */
 function closeSlashMenu(): void {
   slashOpen.value = false
   slashQuery.value = ''
   slashActiveIndex.value = 0
 }
 
+/**
+ * 根据当前光标位置与行首前缀实时更新 `/` 斜杠命令面板状态及弹层坐标。
+ *
+ * @param view 当前 CodeMirror 编辑器视图实例
+ */
 function updateSlashMenuState(view: EditorView): void {
   const selection = view.state.selection.main
   if (!selection.empty) {
@@ -365,6 +376,11 @@ function updateSlashMenuState(view: EditorView): void {
   slashOpen.value = true
 }
 
+/**
+ * 执行选中的斜杠命令，替换触发文本或拉起图片上传选择器。
+ *
+ * @param cmd 用户选中的斜杠命令配置
+ */
 function applySlashCommand(cmd: SlashCommand): void {
   const view = editorView
   if (!view) return
@@ -395,6 +411,13 @@ function applySlashCommand(cmd: SlashCommand): void {
   view.focus()
 }
 
+/**
+ * 使用指定前后缀包裹当前选区文本；若无选区则插入占位文本并选中。
+ *
+ * @param prefix 起始标记文本（如 `**`）
+ * @param suffix 结束标记文本（如 `**`）
+ * @param fallbackText 未选中文本时填入的默认占位文案
+ */
 function wrapSelection(prefix: string, suffix: string, fallbackText: string): void {
   const view = editorView
   if (!view) return
@@ -413,6 +436,11 @@ function wrapSelection(prefix: string, suffix: string, fallbackText: string): vo
   view.focus()
 }
 
+/**
+ * 在当前光标所在行的行首插入前缀标记（如标题或引用符号）。
+ *
+ * @param prefix 要插入的行首前缀字符串
+ */
 function prefixCurrentLine(prefix: string): void {
   const view = editorView
   if (!view) return
@@ -426,6 +454,12 @@ function prefixCurrentLine(prefix: string): void {
   view.focus()
 }
 
+/**
+ * 在光标位置插入块级 Markdown 片段，必要时自动补齐前置空行。
+ *
+ * @param snippet 要插入的 Markdown 块内容
+ * @param cursorOffset 插入后光标相对片段起点的偏移量
+ */
 function insertBlockSnippet(snippet: string, cursorOffset?: number): void {
   const view = editorView
   if (!view) return
@@ -446,6 +480,11 @@ function insertBlockSnippet(snippet: string, cursorOffset?: number): void {
   view.focus()
 }
 
+/**
+ * 处理工具栏提示容器下拉菜单的选择事件并插入对应容器语法。
+ *
+ * @param key 容器类型标识（tip / info / warning / danger / details）
+ */
 function handleCalloutSelect(key: string | number): void {
   const map: Record<string, SlashCommand | undefined> = {
     tip: SLASH_COMMANDS.find((c) => c.id === 'tip'),
@@ -460,14 +499,27 @@ function handleCalloutSelect(key: string | number): void {
   }
 }
 
+/** 触发隐藏的图片文件选择输入框。 */
 function triggerImagePicker(): void {
   fileInputRef.value?.click()
 }
 
+/**
+ * 清洗文件名生成安全的 Markdown 图片替代文本（移除方括号、圆括号及扩展名）。
+ *
+ * @param name 原始图片文件名
+ * @returns 适合写入 Markdown 的 alt 文本
+ */
 function sanitizeMarkdownAlt(name: string): string {
   return name.replace(/[[\]()]/g, '').replace(/\.[^.]+$/, '').trim() || '图片'
 }
 
+/**
+ * 在文档全文中查找指定上传占位符并替换为目标 Markdown 内容或空串。
+ *
+ * @param placeholder 待替换的临时占位符文本
+ * @param replacement 替换后的正式内容
+ */
 function replacePlaceholderInDoc(placeholder: string, replacement: string): void {
   const view = editorView
   if (!view) return
@@ -479,6 +531,12 @@ function replacePlaceholderInDoc(placeholder: string, replacement: string): void
   })
 }
 
+/**
+ * 依次校验并上传图片文件列表，期间在光标处插入上传占位符并在完成后替换。
+ *
+ * @param files 待上传的图片文件数组
+ * @returns 全部图片处理完成后的 Promise
+ */
 async function handleImageFiles(files: File[]): Promise<void> {
   const view = editorView
   if (!view || files.length === 0) return
@@ -521,6 +579,11 @@ async function handleImageFiles(files: File[]): Promise<void> {
   }
 }
 
+/**
+ * 处理文件选择输入框变更事件并触发图片上传流程。
+ *
+ * @param event 原生 change 事件对象
+ */
 function handleFileInputChange(event: Event): void {
   const input = event.target as HTMLInputElement | null
   const fileList = input?.files
@@ -530,6 +593,12 @@ function handleFileInputChange(event: Event): void {
   void handleImageFiles(files)
 }
 
+/**
+ * 从剪贴板或拖拽的 DataTransfer 对象中筛选出图片文件（含 SVG 以便给出安全拦截提示）。
+ *
+ * @param transfer 浏览器原生 DataTransfer 对象
+ * @returns 提取到的图片文件列表
+ */
 function extractImageFiles(transfer: DataTransfer | null): File[] {
   if (!transfer) return []
   const images: File[] = []
@@ -552,6 +621,7 @@ function extractImageFiles(transfer: DataTransfer | null): File[] {
   return images
 }
 
+/** 使用 requestAnimationFrame 节流监听编辑器滚动，并向上通知当前顶部源码行号。 */
 function handleScroll(): void {
   const view = editorView
   if (!view || scrollRaf !== null) return
@@ -633,6 +703,7 @@ const editorShortcuts = keymap.of([
   },
 ])
 
+/** 初始化并挂载 CodeMirror 6 编辑器实例与事件监听。 */
 function mountEditor(): void {
   if (!editorHostRef.value) return
 
@@ -747,10 +818,16 @@ onBeforeUnmount(() => {
   editorView = null
 })
 
+/** 聚焦编辑器输入区域。 */
 function focus(): void {
   editorView?.focus()
 }
 
+/**
+ * 在当前编辑器光标处插入指定块级文本片段。
+ *
+ * @param snippet 待插入的 Markdown 文本片段
+ */
 function insertText(snippet: string): void {
   insertBlockSnippet(snippet)
 }

@@ -5,6 +5,9 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 刷新访问令牌请求 DTO。
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

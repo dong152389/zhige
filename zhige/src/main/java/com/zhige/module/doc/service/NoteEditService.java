@@ -34,6 +34,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * 文档编辑与发布服务，负责草稿读写、发布事务、TOC 与摘要提取、历史版本快照管理及裁剪。
+ */
 @Service
 @RequiredArgsConstructor
 public class NoteEditService {
@@ -46,12 +49,28 @@ public class NoteEditService {
     private final AfterCommitExecutor afterCommitExecutor;
     private final ApplicationEventPublisher eventPublisher;
 
+    /**
+     * 获取指定活跃文档的编辑草稿详情；若正文记录尚不存在则自动初始化。
+     *
+     * @param docId 文档节点 ID
+     * @return 文档草稿视图对象
+     * @throws BizException 当文档不存在、已删除或节点类型不是 DOC 时抛出
+     */
     public NoteDraftVO getDraft(Long docId) {
         DocNode node = requireActiveDoc(docId);
         DocContent content = getOrCreateContent(node);
         return NoteDraftVO.of(node, content);
     }
 
+    /**
+     * 保存文档草稿内容及可选元数据（标题、可见性、分类、标签）。
+     * 若可见性发生变化，或已发布文档的分类/标签发生变化，将在事务提交后触发缓存与索引刷新事件。
+     *
+     * @param docId   文档节点 ID
+     * @param request 草稿保存请求参数
+     * @return 更新后的文档草稿视图对象
+     * @throws BizException 当文档不可编辑或参数校验失败时抛出
+     */
     @Transactional(rollbackFor = Exception.class)
     public NoteDraftVO saveDraft(Long docId, SaveDraftRequest request) {
         DocNode node = requireActiveDoc(docId);
@@ -140,6 +159,16 @@ public class NoteEditService {
         return NoteDraftVO.of(node, content);
     }
 
+    /**
+     * 将当前草稿正式发布，提取大纲（TOC）、字数与摘要，生成不可变版本快照并裁剪超出上限的历史版本。
+     * 缓存失效与检索索引更新严格通过 {@link AfterCommitExecutor} 在事务提交后触发。
+     *
+     * @param userId  执行发布操作的用户 ID
+     * @param docId   文档节点 ID
+     * @param request 发布参数（备注、可见性、分类、标签，可为 {@code null}）
+     * @return 发布结果视图对象
+     * @throws BizException 当文档不可编辑或参数校验失败时抛出
+     */
     @Transactional(rollbackFor = Exception.class)
     public NotePublishVO publish(Long userId, Long docId, PublishDocRequest request) {
         DocNode node = requireActiveDoc(docId);
@@ -229,6 +258,13 @@ public class NoteEditService {
                 .build();
     }
 
+    /**
+     * 查询指定文档的历史版本摘要列表，按版本号倒序返回，最多保留 {@link DocConstants#MAX_VERSION_COUNT} 版。
+     *
+     * @param docId 文档节点 ID
+     * @return 历史版本摘要列表；无快照时返回空列表
+     * @throws BizException 当文档不存在、已删除或节点类型不是 DOC 时抛出
+     */
     public List<DocVersionSummaryVO> listVersions(Long docId) {
         requireActiveDoc(docId);
         List<DocVersion> versions = docVersionMapper.selectList(new LambdaQueryWrapper<DocVersion>()
@@ -250,12 +286,28 @@ public class NoteEditService {
         return versions.stream().map(DocVersionSummaryVO::fromEntity).toList();
     }
 
+    /**
+     * 获取指定文档某个历史版本的完整快照详情。
+     *
+     * @param docId     文档节点 ID
+     * @param versionId 历史版本主键 ID
+     * @return 历史版本详情视图对象
+     * @throws BizException 当文档或指定历史版本不存在时抛出
+     */
     public DocVersionDetailVO getVersionDetail(Long docId, Long versionId) {
         requireActiveDoc(docId);
         DocVersion version = requireDocVersion(docId, versionId);
         return DocVersionDetailVO.fromEntity(version);
     }
 
+    /**
+     * 将指定历史版本的正文内容恢复到当前草稿，并标记存在未发布改动。
+     *
+     * @param docId     文档节点 ID
+     * @param versionId 待恢复的历史版本主键 ID
+     * @return 恢复后的文档草稿视图对象
+     * @throws BizException 当文档或指定历史版本不存在时抛出
+     */
     @Transactional(rollbackFor = Exception.class)
     public NoteDraftVO restoreVersion(Long docId, Long versionId) {
         DocNode node = requireActiveDoc(docId);
@@ -276,6 +328,11 @@ public class NoteEditService {
         return NoteDraftVO.of(node, content);
     }
 
+    /**
+     * 裁剪超出 {@link DocConstants#MAX_VERSION_COUNT} 上限的较旧历史版本记录。
+     *
+     * @param docId 文档节点 ID
+     */
     private void trimExcessVersions(Long docId) {
         List<DocVersion> versions = docVersionMapper.selectList(new LambdaQueryWrapper<DocVersion>()
                 .select(DocVersion::getId, DocVersion::getVersionNo)
@@ -298,6 +355,13 @@ public class NoteEditService {
         }
     }
 
+    /**
+     * 校验并返回处于未删除状态的 DOC 类型节点。
+     *
+     * @param docId 文档节点 ID
+     * @return 有效的文档节点实体
+     * @throws BizException 当 ID 为空、节点不存在/已删除或节点类型不是 DOC 时抛出
+     */
     private DocNode requireActiveDoc(Long docId) {
         if (docId == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "文档不存在");
@@ -312,6 +376,14 @@ public class NoteEditService {
         return node;
     }
 
+    /**
+     * 校验并返回归属于指定文档的历史版本记录。
+     *
+     * @param docId     文档节点 ID
+     * @param versionId 历史版本主键 ID
+     * @return 匹配的历史版本实体
+     * @throws BizException 当版本 ID 为空或对应记录不存在时抛出
+     */
     private DocVersion requireDocVersion(Long docId, Long versionId) {
         if (versionId == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "历史版本不存在");
@@ -326,6 +398,12 @@ public class NoteEditService {
         return version;
     }
 
+    /**
+     * 获取文档正文记录；若不存在则自动插入一条空草稿记录。
+     *
+     * @param node 文档节点实体
+     * @return 文档正文实体
+     */
     private DocContent getOrCreateContent(DocNode node) {
         DocContent content = docContentMapper.selectById(node.getId());
         if (content != null) {

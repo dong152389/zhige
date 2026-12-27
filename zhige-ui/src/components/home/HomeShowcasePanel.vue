@@ -1,5 +1,10 @@
 <script setup lang="ts">
+/**
+ * 首页一体化专题导览 Bento 与签名阅读进度面板组件。
+ * 左侧支持悬浮/点击切换一级专题，中部按二级子分组筛选并缓存精选文章，右侧根据登录态展示阅读进度或品牌引导卡。
+ */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   ArrowRight,
   BookOpen,
@@ -17,6 +22,7 @@ import { useAuthStore } from '@/stores/auth'
 import type { ReadProgressItem, ReadProgressSummary } from '@/types/progress'
 import type { HomeShowcaseSection, ShowcaseDoc, SiteInfo } from '@/types/site'
 import { formatWordCount, getAvatarInitial } from '@/utils/format'
+import { getHueStyle } from '@/utils/palette'
 
 const ALL_SUBGROUP_KEY = '__all__'
 const SECTION_DOCS_LIMIT = 6
@@ -43,6 +49,7 @@ const emit = defineEmits<{
   (e: 'create-note'): void
 }>()
 
+const route = useRoute()
 const authStore = useAuthStore()
 
 const activeSectionId = ref('')
@@ -93,10 +100,23 @@ const recentReadItems = computed(() =>
   (progressSummary.value?.recentReads ?? []).slice(0, 3),
 )
 
+/**
+ * 构造专题与二级子分组精选文章的本地缓存键。
+ *
+ * @param sectionId 一级专题 ID
+ * @param subGroupId 二级子分组 ID（空串表示全部）
+ * @returns 唯一缓存键字符串
+ */
 function buildCacheKey(sectionId: string, subGroupId: string): string {
   return `${sectionId}:${subGroupId || ALL_SUBGROUP_KEY}`
 }
 
+/**
+ * 计算点击「进入完整目录」时跳转的路由目标。
+ *
+ * @param section 当前激活的一级专题对象
+ * @returns 路由路径字符串或包含专题查询参数的路由对象
+ */
 function getSectionEnterTarget(section: HomeShowcaseSection): string | { path: string; query: { section: string } } {
   if (section.firstDocSlug) {
     return `/notes/${encodeURIComponent(section.firstDocSlug)}`
@@ -104,6 +124,12 @@ function getSectionEnterTarget(section: HomeShowcaseSection): string | { path: s
   return { path: '/notes', query: { section: section.slug } }
 }
 
+/**
+ * 计算继续阅读条目的跳转目标，若存在上次阅读标题锚点则附带 hash。
+ *
+ * @param item 最近阅读进度记录
+ * @returns 路由路径字符串或带 hash 的路由对象
+ */
 function getResumeTarget(item: ReadProgressItem): string | { path: string; hash: string } {
   const path = `/notes/${encodeURIComponent(item.slug)}`
   const headingId = item.lastHeadingId?.trim()
@@ -113,22 +139,28 @@ function getResumeTarget(item: ReadProgressItem): string | { path: string; hash:
   return path
 }
 
+/**
+ * 提取精选文章卡片徽标展示的单字符首字母或首字。
+ *
+ * @param doc 精选文章摘要对象
+ * @returns 大写单字符徽标文本
+ */
 function getMonogram(doc: ShowcaseDoc): string {
   const raw = (doc.subGroupTitle || doc.category || doc.title || '笔').trim()
   if (!raw) return '笔'
   return raw.slice(0, 1).toUpperCase()
 }
 
-function getBadgeToneClass(doc: ShowcaseDoc): string {
-  const key = doc.subGroupId || doc.subGroupTitle || doc.category || doc.id
-  let hash = 0
-  for (let i = 0; i < key.length; i += 1) {
-    hash = (hash * 31 + key.charCodeAt(i)) >>> 0
+/**
+ * 点击右侧品牌引导卡标识时，若当前已处于无查询参数的首页则平滑滚动回页面顶部。
+ */
+function handleBrandClick(): void {
+  if (route.path === '/' && Object.keys(route.query).length === 0) {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
-  const tones = ['is-tone-teal', 'is-tone-slate', 'is-tone-indigo', 'is-tone-emerald']
-  return tones[hash % tones.length] ?? 'is-tone-teal'
 }
 
+/** 清理悬停延迟切换专题的定时器。 */
 function clearHoverSwitchTimer(): void {
   if (hoverSwitchTimer !== null) {
     window.clearTimeout(hoverSwitchTimer)
@@ -136,6 +168,11 @@ function clearHoverSwitchTimer(): void {
   }
 }
 
+/**
+ * 在鼠标悬停一级专题时做短暂防抖，避免快速扫过导致面板闪烁切换。
+ *
+ * @param sectionId 目标一级专题 ID
+ */
 function scheduleSectionHover(sectionId: string): void {
   if (activeSectionId.value === sectionId) return
   clearHoverSwitchTimer()
@@ -145,6 +182,11 @@ function scheduleSectionHover(sectionId: string): void {
   }, HOVER_SWITCH_DELAY_MS)
 }
 
+/**
+ * 切换当前激活的一级专题并恢复展示该专题全部精选文章。
+ *
+ * @param sectionId 目标一级专题 ID
+ */
 function selectSection(sectionId: string): void {
   clearHoverSwitchTimer()
   if (activeSectionId.value === sectionId && activeSubGroupId.value === '') return
@@ -167,6 +209,12 @@ function selectSection(sectionId: string): void {
   sectionDocsCache.set(allKey, displayedDocs.value)
 }
 
+/**
+ * 按二级子分组加载并缓存精选文章列表，空串表示恢复展示当前专题全部精选。
+ *
+ * @param subGroupId 目标二级子分组 ID
+ * @returns 异步加载完成后的 Promise
+ */
 async function selectSubGroup(subGroupId: string): Promise<void> {
   const sec = activeSection.value
   if (!sec) return
@@ -204,6 +252,11 @@ async function selectSubGroup(subGroupId: string): Promise<void> {
   }
 }
 
+/**
+ * 拉取当前登录站长的全站阅读进度汇总及最近阅读记录。
+ *
+ * @returns 异步请求完成后的 Promise
+ */
 async function fetchProgressSummary(): Promise<void> {
   if (!authStore.isAuthenticated) {
     progressSummary.value = null
@@ -357,12 +410,20 @@ onBeforeUnmount(() => {
             <div class="hsp-ring-hero">
               <div class="hsp-ring-wrap" :aria-label="`总体阅读进度 ${clampedOverallPercent}%`">
                 <svg width="46" height="46" viewBox="0 0 46 46" class="hsp-ring-svg" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="hsp-ring-grad-empty" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" class="hsp-ring-stop-1" />
+                      <stop offset="50%" class="hsp-ring-stop-2" />
+                      <stop offset="100%" class="hsp-ring-stop-3" />
+                    </linearGradient>
+                  </defs>
                   <circle cx="23" cy="23" :r="RING_RADIUS" class="hsp-ring-track" />
                   <circle
                     cx="23"
                     cy="23"
                     :r="RING_RADIUS"
                     class="hsp-ring-fill"
+                    stroke="url(#hsp-ring-grad-empty)"
                     :stroke-dasharray="RING_CIRCUMFERENCE"
                     :stroke-dashoffset="ringDashOffset"
                   />
@@ -390,13 +451,17 @@ onBeforeUnmount(() => {
                 :key="item.docId"
                 :to="getResumeTarget(item)"
                 class="hsp-recent-row group"
+                :style="getHueStyle(item.sectionTitle || item.title)"
               >
-                <div class="truncate text-[12.5px] font-medium text-ink-primary transition-colors group-hover:text-accent-text">
+                <div class="hsp-recent-title truncate text-[12.5px] font-medium text-ink-primary transition-colors">
                   {{ item.title }}
                 </div>
                 <div class="mt-0.5 flex items-center justify-between gap-2 text-[11px]">
-                  <span class="truncate text-ink-faint">{{ item.sectionTitle || '未分组' }}</span>
-                  <span class="zg-tabular inline-flex shrink-0 items-center gap-0.5 font-mono text-[10.5px] font-medium text-accent-text">
+                  <span class="flex min-w-0 items-center gap-1.5 text-ink-faint">
+                    <span class="hsp-recent-dot" aria-hidden="true" />
+                    <span class="truncate">{{ item.sectionTitle || '未分组' }}</span>
+                  </span>
+                  <span class="hsp-recent-pct zg-tabular inline-flex shrink-0 items-center gap-0.5 font-mono text-[10.5px] font-medium">
                     {{ Math.round(item.progressPercent) }}% · 继续
                     <ArrowRight :size="10" class="transition-transform group-hover:translate-x-0.5" />
                   </span>
@@ -419,9 +484,15 @@ onBeforeUnmount(() => {
 
         <template v-else>
           <div class="hsp-guest-card">
-            <div class="hsp-guest-brand">
+            <RouterLink
+              to="/"
+              class="hsp-guest-brand cursor-pointer transition-transform duration-150 hover:scale-105"
+              aria-label="返回首页"
+              title="返回首页"
+              @click="handleBrandClick"
+            >
               <BrandMark :size="30" />
-            </div>
+            </RouterLink>
             <h2 class="mt-4 text-[17.5px] font-bold tracking-[-0.025em] text-ink-primary">
               {{ site.title }}
             </h2>
@@ -475,10 +546,12 @@ onBeforeUnmount(() => {
                 <button
                   type="button"
                   class="hsp-menu-item"
+                  :style="getHueStyle(section.title)"
                   :class="{ 'is-active': activeSection?.id === section.id }"
                   @mouseenter="scheduleSectionHover(section.id)"
                   @click="selectSection(section.id)"
                 >
+                  <span class="hsp-menu-dot" aria-hidden="true" />
                   <span class="min-w-0 flex-1 text-left">
                     <span class="hsp-menu-title">{{ section.title }}</span>
                     <span v-if="section.subPreview" class="hsp-menu-preview">
@@ -499,20 +572,24 @@ onBeforeUnmount(() => {
           </nav>
 
           <!-- 中舞台：专题标题 + 子分类筛选 + 无框精选文章瓦片 -->
-          <div v-if="activeSection" class="hsp-stage">
+          <div
+            v-if="activeSection"
+            class="hsp-stage"
+            :style="getHueStyle(activeSection.title)"
+          >
             <header class="hsp-stage-head">
               <div class="flex min-w-0 flex-wrap items-center gap-2.5">
                 <h2 class="truncate text-[20px] font-bold leading-[1.25] tracking-[-0.025em] text-ink-primary">
                   {{ activeSection.title }}
                 </h2>
-                <span class="zg-tabular shrink-0 rounded-full bg-muted px-2.5 py-0.5 font-mono text-[11px] font-medium text-ink-muted">
+                <span class="hsp-stage-count zg-tabular shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium">
                   {{ activeSection.docCount }} 篇
                 </span>
               </div>
 
               <RouterLink
                 :to="getSectionEnterTarget(activeSection)"
-                class="group inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-accent-text transition-colors hover:text-accent-hover"
+                class="hsp-stage-enter group inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium transition-colors"
               >
                 进入完整目录
                 <ArrowRight :size="13" class="transition-transform group-hover:translate-x-0.5" />
@@ -591,12 +668,13 @@ onBeforeUnmount(() => {
                   :key="doc.id"
                   :to="`/notes/${encodeURIComponent(doc.slug)}`"
                   class="hsp-doc-tile group"
+                  :style="getHueStyle(doc.subGroupTitle || doc.category || doc.title)"
                 >
-                  <span class="hsp-doc-badge" :class="getBadgeToneClass(doc)">
+                  <span class="hsp-doc-badge">
                     {{ getMonogram(doc) }}
                   </span>
                   <div class="min-w-0 flex-1">
-                    <h3 class="truncate text-[14px] font-semibold leading-[1.35] tracking-[-0.015em] text-ink-primary transition-colors group-hover:text-accent-text">
+                    <h3 class="hsp-doc-title truncate text-[14px] font-semibold leading-[1.35] tracking-[-0.015em] text-ink-primary transition-colors">
                       {{ doc.title }}
                     </h3>
                     <p class="mt-0.5 truncate text-[12.25px] leading-[1.45] text-ink-muted">
@@ -605,7 +683,7 @@ onBeforeUnmount(() => {
                     <div class="mt-1.5 flex items-center gap-2 text-[11px] text-ink-faint">
                       <span
                         v-if="doc.subGroupTitle"
-                        class="max-w-[112px] truncate rounded-md bg-muted/90 px-1.5 py-0.5 text-[10.5px] font-medium text-ink-secondary"
+                        class="hsp-doc-sub-pill max-w-[112px] truncate rounded-md px-1.5 py-0.5 text-[10.5px] font-medium"
                       >
                         {{ doc.subGroupTitle }}
                       </span>
@@ -694,12 +772,20 @@ onBeforeUnmount(() => {
             <div class="hsp-ring-hero">
               <div class="hsp-ring-wrap" :aria-label="`总体阅读进度 ${clampedOverallPercent}%`">
                 <svg width="46" height="46" viewBox="0 0 46 46" class="hsp-ring-svg" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="hsp-ring-grad-main" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" class="hsp-ring-stop-1" />
+                      <stop offset="50%" class="hsp-ring-stop-2" />
+                      <stop offset="100%" class="hsp-ring-stop-3" />
+                    </linearGradient>
+                  </defs>
                   <circle cx="23" cy="23" :r="RING_RADIUS" class="hsp-ring-track" />
                   <circle
                     cx="23"
                     cy="23"
                     :r="RING_RADIUS"
                     class="hsp-ring-fill"
+                    stroke="url(#hsp-ring-grad-main)"
                     :stroke-dasharray="RING_CIRCUMFERENCE"
                     :stroke-dashoffset="ringDashOffset"
                   />
@@ -730,9 +816,13 @@ onBeforeUnmount(() => {
                 :key="sec.sectionId"
                 :to="sec.firstDocSlug ? `/notes/${encodeURIComponent(sec.firstDocSlug)}` : '/notes'"
                 class="block rounded-lg px-2 py-1.5 transition-colors hover:bg-[var(--zg-bg-hover)]"
+                :style="getHueStyle(sec.sectionTitle)"
               >
                 <div class="flex items-center justify-between gap-2 text-[11.5px]">
-                  <span class="truncate font-medium text-ink-secondary">{{ sec.sectionTitle }}</span>
+                  <span class="flex min-w-0 items-center gap-1.5">
+                    <span class="hsp-progress-dot" aria-hidden="true" />
+                    <span class="truncate font-medium text-ink-secondary">{{ sec.sectionTitle }}</span>
+                  </span>
                   <span class="zg-tabular shrink-0 font-mono text-[10.5px] text-ink-faint">
                     {{ sec.readCount }}/{{ sec.totalCount }}
                   </span>
@@ -754,13 +844,17 @@ onBeforeUnmount(() => {
                 :key="item.docId"
                 :to="getResumeTarget(item)"
                 class="hsp-recent-row group"
+                :style="getHueStyle(item.sectionTitle || item.title)"
               >
-                <div class="truncate text-[12.5px] font-medium leading-[1.35] text-ink-primary transition-colors group-hover:text-accent-text">
+                <div class="hsp-recent-title truncate text-[12.5px] font-medium leading-[1.35] text-ink-primary transition-colors">
                   {{ item.title }}
                 </div>
                 <div class="mt-0.5 flex items-center justify-between gap-1.5 text-[11px]">
-                  <span class="truncate text-ink-faint">{{ item.sectionTitle || '未分组' }}</span>
-                  <span class="zg-tabular inline-flex shrink-0 items-center gap-0.5 font-mono text-[10.5px] font-medium text-accent-text">
+                  <span class="flex min-w-0 items-center gap-1.5 text-ink-faint">
+                    <span class="hsp-recent-dot" aria-hidden="true" />
+                    <span class="truncate">{{ item.sectionTitle || '未分组' }}</span>
+                  </span>
+                  <span class="hsp-recent-pct zg-tabular inline-flex shrink-0 items-center gap-0.5 font-mono text-[10.5px] font-medium">
                     {{ Math.round(item.progressPercent) }}% · 继续
                     <ArrowRight :size="10" class="transition-transform group-hover:translate-x-0.5" />
                   </span>
@@ -792,9 +886,15 @@ onBeforeUnmount(() => {
         <!-- 未登录状态：高质感品牌导览卡 -->
         <template v-else>
           <div class="hsp-guest-card">
-            <div class="hsp-guest-brand">
+            <RouterLink
+              to="/"
+              class="hsp-guest-brand cursor-pointer transition-transform duration-150 hover:scale-105"
+              aria-label="返回首页"
+              title="返回首页"
+              @click="handleBrandClick"
+            >
               <BrandMark :size="30" />
-            </div>
+            </RouterLink>
             <h2 class="mt-4 text-[17.5px] font-bold tracking-[-0.025em] text-ink-primary">
               {{ site.title }}
             </h2>
@@ -965,7 +1065,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 9px;
   width: 100%;
   padding: 9px 10px 9px 11px;
   border: 1px solid transparent;
@@ -981,21 +1081,45 @@ onBeforeUnmount(() => {
     box-shadow 140ms var(--zg-ease);
 }
 
+.hsp-menu-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--zg-item-solid, var(--zg-accent));
+  flex-shrink: 0;
+  opacity: 0.85;
+  transition:
+    opacity 140ms var(--zg-ease),
+    transform 140ms var(--zg-ease),
+    box-shadow 140ms var(--zg-ease);
+}
+
 .hsp-menu-item:hover:not(.is-active) {
   background-color: var(--zg-bg-hover);
   color: var(--zg-text-primary);
 }
 
+.hsp-menu-item:hover .hsp-menu-dot {
+  opacity: 1;
+  transform: scale(1.1);
+}
+
 .hsp-menu-item:focus-visible {
-  outline: 2px solid var(--zg-accent);
+  outline: 2px solid var(--zg-item-solid, var(--zg-accent));
   outline-offset: -2px;
 }
 
 .hsp-menu-item.is-active {
-  border-color: var(--zg-border-default);
-  background-color: var(--zg-bg-elevated);
-  color: var(--zg-accent-text);
+  border-color: var(--zg-item-border, var(--zg-border-default));
+  background-color: var(--zg-item-bg, var(--zg-bg-elevated));
+  color: var(--zg-item-text, var(--zg-accent-text));
   box-shadow: var(--zg-shadow-soft), var(--zg-specular-top);
+}
+
+.hsp-menu-item.is-active .hsp-menu-dot {
+  opacity: 1;
+  transform: scale(1.1);
+  box-shadow: 0 0 0 3px var(--zg-item-bg-hover, var(--zg-accent-soft));
 }
 
 .hsp-menu-title {
@@ -1012,7 +1136,7 @@ onBeforeUnmount(() => {
 }
 
 .hsp-menu-item.is-active .hsp-menu-title {
-  color: var(--zg-accent-text);
+  color: var(--zg-item-text, var(--zg-accent-text));
   font-weight: 650;
 }
 
@@ -1029,7 +1153,7 @@ onBeforeUnmount(() => {
 
 .hsp-menu-chevron {
   flex-shrink: 0;
-  color: var(--zg-accent-text);
+  color: var(--zg-item-text, var(--zg-accent-text));
   opacity: 0;
   transform: translateX(-3px);
   transition: opacity 150ms var(--zg-ease), transform 150ms var(--zg-ease);
@@ -1069,6 +1193,20 @@ onBeforeUnmount(() => {
   padding-bottom: 14px;
 }
 
+.hsp-stage-count {
+  border: 1px solid var(--zg-item-border, var(--zg-border-default));
+  background-color: var(--zg-item-bg, var(--zg-bg-muted));
+  color: var(--zg-item-text, var(--zg-text-muted));
+}
+
+.hsp-stage-enter {
+  color: var(--zg-item-text, var(--zg-accent-text));
+}
+
+.hsp-stage-enter:hover {
+  color: var(--zg-item-solid, var(--zg-accent-hover));
+}
+
 .hsp-sub-pill {
   display: inline-flex;
   align-items: center;
@@ -1090,17 +1228,17 @@ onBeforeUnmount(() => {
 }
 
 .hsp-sub-pill:hover {
-  border-color: var(--zg-accent-border);
-  background-color: var(--zg-accent-soft);
-  color: var(--zg-accent-text);
+  border-color: var(--zg-item-border, var(--zg-accent-border));
+  background-color: var(--zg-item-bg, var(--zg-accent-soft));
+  color: var(--zg-item-text, var(--zg-accent-text));
 }
 
 .hsp-sub-pill.is-active {
-  border-color: var(--zg-accent);
-  background-color: var(--zg-accent);
-  color: var(--zg-text-on-accent);
+  border-color: var(--zg-item-solid, var(--zg-accent));
+  background-color: var(--zg-item-solid, var(--zg-accent));
+  color: var(--zg-item-on-solid, var(--zg-text-on-accent));
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(13, 148, 136, 0.2), 0 4px 12px -4px rgba(13, 148, 136, 0.4);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 4px 12px -4px var(--zg-item-border, var(--zg-accent-border));
 }
 
 /* 无边框嵌套的柔和瓦片（静止通透，悬停浮现） */
@@ -1120,10 +1258,14 @@ onBeforeUnmount(() => {
 }
 
 .hsp-doc-tile:hover {
-  border-color: var(--zg-border-default);
+  border-color: var(--zg-item-border, var(--zg-border-default));
   background-color: var(--zg-bg-subtle);
   box-shadow: var(--zg-shadow-soft);
   transform: translateY(-1px);
+}
+
+.hsp-doc-tile:hover .hsp-doc-title {
+  color: var(--zg-item-text, var(--zg-accent-text));
 }
 
 .hsp-doc-badge {
@@ -1133,6 +1275,9 @@ onBeforeUnmount(() => {
   width: 40px;
   height: 40px;
   border-radius: 10px;
+  border: 1px solid var(--zg-item-border, var(--zg-border-subtle));
+  background-color: var(--zg-item-bg, var(--zg-callout-tip-bg));
+  color: var(--zg-item-text, var(--zg-callout-tip-title));
   flex-shrink: 0;
   font-size: 15px;
   font-weight: 700;
@@ -1144,24 +1289,9 @@ onBeforeUnmount(() => {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-.hsp-doc-badge.is-tone-teal {
-  background-color: var(--zg-callout-tip-bg);
-  color: var(--zg-callout-tip-title);
-}
-
-.hsp-doc-badge.is-tone-slate {
-  background-color: var(--zg-callout-info-bg);
-  color: var(--zg-callout-info-title);
-}
-
-.hsp-doc-badge.is-tone-indigo {
-  background-color: var(--zg-callout-note-bg);
-  color: var(--zg-callout-note-title);
-}
-
-.hsp-doc-badge.is-tone-emerald {
-  background-color: var(--zg-status-ok-bg);
-  color: var(--zg-status-ok);
+.hsp-doc-sub-pill {
+  background-color: var(--zg-item-bg, var(--zg-bg-muted));
+  color: var(--zg-item-text, var(--zg-text-secondary));
 }
 
 /* 右卡：签名进度 / 品牌卡 */
@@ -1249,9 +1379,32 @@ onBeforeUnmount(() => {
   stroke-width: 3.75;
 }
 
+.hsp-ring-stop-1 {
+  stop-color: #0d9488;
+}
+
+.hsp-ring-stop-2 {
+  stop-color: #0891b2;
+}
+
+.hsp-ring-stop-3 {
+  stop-color: #4f46e5;
+}
+
+.dark .hsp-ring-stop-1 {
+  stop-color: #2dd4bf;
+}
+
+.dark .hsp-ring-stop-2 {
+  stop-color: #38bdf8;
+}
+
+.dark .hsp-ring-stop-3 {
+  stop-color: #818cf8;
+}
+
 .hsp-ring-fill {
   fill: none;
-  stroke: var(--zg-accent);
   stroke-width: 3.75;
   stroke-linecap: round;
   transition: stroke-dashoffset 480ms var(--zg-ease);
@@ -1264,6 +1417,14 @@ onBeforeUnmount(() => {
   font-weight: 700;
   color: var(--zg-text-primary);
   line-height: 1;
+}
+
+.hsp-progress-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--zg-item-solid, var(--zg-accent));
+  flex-shrink: 0;
 }
 
 .hsp-bar-track {
@@ -1281,7 +1442,7 @@ onBeforeUnmount(() => {
 .hsp-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background-color: var(--zg-accent);
+  background-color: var(--zg-item-solid, var(--zg-accent));
   transition: width 420ms var(--zg-ease);
 }
 
@@ -1295,6 +1456,22 @@ onBeforeUnmount(() => {
 
 .hsp-recent-row:hover {
   background-color: var(--zg-bg-subtle);
+}
+
+.hsp-recent-row:hover .hsp-recent-title {
+  color: var(--zg-item-text, var(--zg-accent-text));
+}
+
+.hsp-recent-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--zg-item-solid, var(--zg-accent));
+  flex-shrink: 0;
+}
+
+.hsp-recent-pct {
+  color: var(--zg-item-text, var(--zg-accent-text));
 }
 
 .hsp-guest-card {

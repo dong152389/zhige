@@ -26,6 +26,7 @@ export const ErrorCode = {
   INTERNAL_ERROR: 50000,
 } as const
 
+/** 业务错误码取值联合类型 */
 export type ErrorCodeValue = (typeof ErrorCode)[keyof typeof ErrorCode]
 
 /** 双 Token 响应结构 */

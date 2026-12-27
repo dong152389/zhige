@@ -7,6 +7,9 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+/**
+ * 首页专题栏目展板视图对象。
+ */
 @Data
 @Builder
 @NoArgsConstructor

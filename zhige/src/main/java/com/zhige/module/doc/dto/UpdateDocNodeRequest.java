@@ -8,25 +8,46 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+/**
+ * 更新目录节点属性请求 DTO。
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 public class UpdateDocNodeRequest {
 
+    /**
+     * 节点新标题。
+     */
     @NotBlank(message = "标题不能为空")
     @Size(max = 128, message = "标题不能超过 128 个字符")
     private String title;
 
+    /**
+     * 新的路径标识（slug），为空时保留原值。
+     */
     @Size(max = 64, message = "slug 不能超过 64 个字符")
     private String slug;
 
+    /**
+     * 外链节点的跳转地址（仅 LINK 类型生效）。
+     */
     @Size(max = 512, message = "外链地址不能超过 512 个字符")
     private String externalUrl;
 
+    /**
+     * 可见性设置（PUBLIC 或 PRIVATE，为空时保留原值）。
+     */
     private String visibility;
 
+    /**
+     * 文章分类名称（仅 DOC 类型且不为 null 时更新）。
+     */
     @Size(max = 64, message = "文章分类不能超过 64 个字符")
     private String category;
 
+    /**
+     * 文章标签列表（仅 DOC 类型且不为 null 时更新）。
+     */
     private List<String> tags;
 }

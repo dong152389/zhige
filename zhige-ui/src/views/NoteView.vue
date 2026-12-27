@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 笔记阅读与原地编辑主视图组件。
+ * 在三栏骨架内整合左侧目录树、右侧大纲与阅读进度上报；站长登录后可原地切换 CodeMirror 6 分栏编辑器、1500ms 防抖保存草稿、发布快照及对比回滚历史版本。
+ */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   onBeforeRouteLeave,
@@ -73,6 +77,7 @@ import {
   formatDateTime,
   formatWordCount,
 } from '@/utils/format'
+import { getHueStyle } from '@/utils/palette'
 import {
   MAX_NOTE_TAGS,
   areTagListsEqual,
@@ -81,7 +86,10 @@ import {
   normalizeTags,
 } from '@/utils/taxonomy'
 
+/** 编辑器视图显示模式（纯编辑 / 分栏对照 / 纯预览）。 */
 type EditorViewMode = 'edit' | 'split' | 'preview'
+
+/** 草稿保存状态标识。 */
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error'
 
 const route = useRoute()
@@ -195,6 +203,7 @@ const displayedToc = computed<TocItem[]>(() => {
 
 const activeArticleEl = computed<HTMLElement | null>(() => articleContainerRef.value)
 
+/** 清理草稿自动保存防抖定时器。 */
 function clearAutoSave(): void {
   if (autoSaveTimer !== null) {
     window.clearTimeout(autoSaveTimer)
@@ -202,6 +211,7 @@ function clearAutoSave(): void {
   }
 }
 
+/** 清理阅读进度上报相关的延迟与节流定时器。 */
 function clearProgressTimers(): void {
   if (initialProgressTimer !== null) {
     window.clearTimeout(initialProgressTimer)
@@ -213,6 +223,7 @@ function clearProgressTimers(): void {
   }
 }
 
+/** 重置当前文章的阅读进度跟踪上下文。 */
 function resetProgressTracking(): void {
   clearProgressTimers()
   trackedDocId = null
@@ -220,6 +231,11 @@ function resetProgressTracking(): void {
   lastReportedHeadingId = ''
 }
 
+/**
+ * 计算当前页面垂直滚动对应的阅读完成百分比（0~100）。
+ *
+ * @returns 四舍五入并限制在 0~100 范围内的阅读百分比
+ */
 function computeScrollProgress(): number {
   const docEl = document.documentElement
   const scrollable = docEl.scrollHeight - window.innerHeight
@@ -230,6 +246,12 @@ function computeScrollProgress(): number {
   return Math.max(0, Math.min(100, Math.round(ratio * 100)))
 }
 
+/**
+ * 安全解码路由 hash 片段为标题元素 ID，防止畸形编码抛出异常。
+ *
+ * @param hash 原始路由 hash 字符串
+ * @returns 解码并去除首尾空白后的标题 ID
+ */
 function safeDecodeHash(hash: string): string {
   const raw = hash.startsWith('#') ? hash.slice(1) : hash
   if (!raw) return ''
@@ -240,6 +262,11 @@ function safeDecodeHash(hash: string): string {
   }
 }
 
+/**
+ * 若当前路由携带 hash 锚点且尚未定位过，则平滑滚动至对应正文标题。
+ *
+ * @returns 异步定位完成后的 Promise
+ */
 async function scrollToRouteHashIfNeeded(): Promise<void> {
   const doc = note.value
   if (!doc || isEditing.value) return
@@ -257,6 +284,15 @@ async function scrollToRouteHashIfNeeded(): Promise<void> {
   target.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
+/**
+ * 向后端静默上报当前登录用户的阅读进度百分比与最近停留标题 ID。
+ *
+ * @param docId 目标文档 ID
+ * @param percent 当前计算出的阅读百分比
+ * @param headingId 当前视口激活的标题锚点 ID
+ * @param force 是否忽略增量阈值强制上报
+ * @returns 异步上报完成后的 Promise
+ */
 async function sendReadProgress(
   docId: string,
   percent: number,
@@ -291,6 +327,11 @@ async function sendReadProgress(
   }
 }
 
+/**
+ * 在打开文章后延迟发起首次阅读进度上报，避免快速划过造成无效写入。
+ *
+ * @param docId 目标文档 ID
+ */
 function scheduleInitialProgressReport(docId: string): void {
   clearProgressTimers()
   if (!authStore.isAuthenticated || isEditing.value) return
@@ -307,6 +348,7 @@ function scheduleInitialProgressReport(docId: string): void {
   }, 800)
 }
 
+/** 调度滚动防抖后的阅读进度上报（2000ms）。 */
 function scheduleScrollProgressReport(): void {
   if (!authStore.isAuthenticated || isEditing.value || !note.value) return
   const docId = note.value.id
@@ -322,11 +364,17 @@ function scheduleScrollProgressReport(): void {
   }, 2000)
 }
 
+/** 监听阅读视图页面滚动事件以触发阅读进度防抖上报。 */
 function handleReaderScroll(): void {
   if (!authStore.isAuthenticated || isEditing.value || !note.value) return
   scheduleScrollProgressReport()
 }
 
+/**
+ * 接收右侧大纲组件同步的当前激活标题 ID，并按需触发阅读进度更新。
+ *
+ * @param id 当前激活的标题锚点 ID
+ */
 function handleActiveHeadingChange(id: string): void {
   activeHeadingId.value = id
   if (id && trackedDocId && authStore.isAuthenticated && !isEditing.value) {
@@ -334,6 +382,7 @@ function handleActiveHeadingChange(id: string): void {
   }
 }
 
+/** 根据当前文章标题与站点名称同步浏览器标签页标题。 */
 function updateDocumentTitle(): void {
   const siteTitle = siteStore.site.title || '知阁'
   if (note.value?.title) {
@@ -343,6 +392,11 @@ function updateDocumentTitle(): void {
   }
 }
 
+/**
+ * 拉取完整左侧目录树数据并同步顶栏专题列表。
+ *
+ * @returns 最新目录树节点数组
+ */
 async function fetchTree(): Promise<NoteTreeNode[]> {
   treeLoading.value = true
   try {
@@ -362,6 +416,12 @@ async function fetchTree(): Promise<NoteTreeNode[]> {
   }
 }
 
+/**
+ * 按 Slug 加载文章详情，并根据 URL 查询参数自动进入编辑态或恢复锚点与阅读进度跟踪。
+ *
+ * @param slug 目标文章唯一 Slug
+ * @returns 异步加载完成后的 Promise
+ */
 async function loadNote(slug: string): Promise<void> {
   if (!slug) {
     note.value = null
@@ -411,6 +471,11 @@ async function loadNote(slug: string): Promise<void> {
   }
 }
 
+/**
+ * 处理 `/notes` 索引路由，自动重定向至指定专题或全站第一篇可读文档。
+ *
+ * @returns 异步解析与跳转完成后的 Promise
+ */
 async function handleIndexRoute(): Promise<void> {
   const list = await fetchTree()
   if (preferredSectionSlug.value) {
@@ -439,6 +504,11 @@ async function handleIndexRoute(): Promise<void> {
   }
 }
 
+/**
+ * 在站长模式下加载全站已有分类与标签候选列表，供编辑器元信息栏选择。
+ *
+ * @returns 异步加载完成后的 Promise
+ */
 async function loadTaxonomies(): Promise<void> {
   if (!authStore.isAuthenticated) return
   try {
@@ -450,10 +520,20 @@ async function loadTaxonomies(): Promise<void> {
   }
 }
 
+/**
+ * 归一化更新编辑态草稿分类字段。
+ *
+ * @param value 选择器返回的原始分类值
+ */
 function handleDraftCategoryUpdate(value: string | null): void {
   draftCategory.value = normalizeCategory(value)
 }
 
+/**
+ * 归一化更新编辑态草稿标签数组，超上限时给出提示。
+ *
+ * @param raw 选择器返回的原始标签数组
+ */
 function handleDraftTagsUpdate(raw: string[] | null): void {
   const list = raw ?? []
   const normalized = normalizeTags(list)
@@ -463,6 +543,12 @@ function handleDraftTagsUpdate(raw: string[] | null): void {
   draftTags.value = normalized
 }
 
+/**
+ * 拉取草稿详情并原地切换至 CodeMirror 6 编辑器视图。
+ *
+ * @param targetNote 指定进入编辑态的笔记详情，默认取当前文章
+ * @returns 异步进入编辑态完成后的 Promise
+ */
 async function enterEditMode(targetNote?: NoteDetail): Promise<void> {
   const doc = targetNote ?? note.value
   if (!doc || !authStore.isAuthenticated) return
@@ -486,6 +572,11 @@ async function enterEditMode(targetNote?: NoteDetail): Promise<void> {
   }
 }
 
+/**
+ * 将后端返回的草稿对象同步至编辑器响应式状态与已保存基线快照。
+ *
+ * @param draft 后端返回的最新草稿数据
+ */
 function applyDraftState(draft: NoteDraft): void {
   const normalizedCategory = normalizeCategory(draft.category)
   const normalizedTags = normalizeTags(draft.tags)
@@ -508,6 +599,7 @@ function applyDraftState(draft: NoteDraft): void {
   saveErrorMsg.value = ''
 }
 
+/** 对草稿变更执行 1500ms 防抖调度以触发静默自动保存。 */
 function scheduleAutoSave(): void {
   if (!isEditing.value || draftLoading.value) return
   clearAutoSave()
@@ -522,6 +614,12 @@ function scheduleAutoSave(): void {
   }, 1500)
 }
 
+/**
+ * 立即将当前草稿内容与元信息保存至后端，并同步刷新阅读元信息与目录树状态。
+ *
+ * @param silent 是否静默保存（自动保存或发布前保存时不弹成功提示）
+ * @returns 保存成功或无变更时返回 true，失败返回 false
+ */
 async function saveDraftNow(silent = false): Promise<boolean> {
   const doc = note.value
   if (!doc || !isEditing.value) return true
@@ -608,6 +706,11 @@ watch(
   { deep: true },
 )
 
+/**
+ * 退出原地编辑态；若存在未保存修改则先自动保存，保存失败时提示用户确认。
+ *
+ * @returns 异步退出流程完成后的 Promise
+ */
 async function exitEditMode(): Promise<void> {
   if (!isEditing.value) return
   if (isDirty.value) {
@@ -628,6 +731,11 @@ async function exitEditMode(): Promise<void> {
   await finalizeExitEdit()
 }
 
+/**
+ * 清理编辑状态、移除 URL 中的 edit 参数并重新加载阅读态正文。
+ *
+ * @returns 异步切换完成后的 Promise
+ */
 async function finalizeExitEdit(): Promise<void> {
   clearAutoSave()
   isEditing.value = false
@@ -639,15 +747,22 @@ async function finalizeExitEdit(): Promise<void> {
   }
 }
 
+/** 在公开（PUBLIC）与私密（PRIVATE）之间切换当前草稿可见性。 */
 function toggleVisibility(): void {
   draftVisibility.value = draftVisibility.value === 'PUBLIC' ? 'PRIVATE' : 'PUBLIC'
 }
 
+/** 清空变更说明并打开发布确认弹窗。 */
 function openPublishModal(): void {
   publishChangeLog.value = ''
   publishModalOpen.value = true
 }
 
+/**
+ * 确认发布当前草稿为新版本快照，发布前确保最新修改已落库并刷新树与文章详情。
+ *
+ * @returns 异步发布完成后的 Promise
+ */
 async function handleConfirmPublish(): Promise<void> {
   const doc = note.value
   if (!doc || publishing.value) return
@@ -688,6 +803,11 @@ async function handleConfirmPublish(): Promise<void> {
   }
 }
 
+/**
+ * 处理历史版本回滚至草稿后的回调，同步编辑器状态与目录树。
+ *
+ * @param restoredDraft 回滚后后端返回的最新草稿对象
+ */
 function handleVersionRestored(restoredDraft: NoteDraft): void {
   applyDraftState(restoredDraft)
   void fetchTree()
@@ -696,6 +816,11 @@ function handleVersionRestored(restoredDraft: NoteDraft): void {
   }
 }
 
+/**
+ * 在分栏对照模式下将编辑器顶部行号同步给右侧实时预览面板滚动定位。
+ *
+ * @param line 编辑器当前顶部对应的 1-indexed 源码行号
+ */
 function handleEditorScrollLine(line: number): void {
   if (editorViewMode.value === 'split') {
     previewRef.value?.scrollToLine(line)
@@ -703,12 +828,24 @@ function handleEditorScrollLine(line: number): void {
 }
 
 // ---------- 目录树交互 ----------
+/**
+ * 处理左侧目录树文档节点点击并导航至对应阅读页。
+ *
+ * @param node 被点击的目录节点
+ * @returns 路由导航完成后的 Promise
+ */
 async function handleSelectNode(node: NoteTreeNode): Promise<void> {
   if (node.nodeType !== 'DOC' || !node.slug) return
   if (node.slug === currentSlug.value && !route.query.edit) return
   await router.push(`/notes/${encodeURIComponent(node.slug)}`)
 }
 
+/**
+ * 处理目录树顶层专题切换事件，跳转到该专题首篇文档或空专题占位视图。
+ *
+ * @param section 被选中的一级专题
+ * @returns 路由导航完成后的 Promise
+ */
 async function handleSelectSection(section: TopSectionItem): Promise<void> {
   if (section.firstDocSlug) {
     if (section.firstDocSlug === currentSlug.value && !route.query.edit) return
@@ -718,15 +855,31 @@ async function handleSelectSection(section: TopSectionItem): Promise<void> {
   await router.push({ path: '/notes', query: { section: section.slug } })
 }
 
+/**
+ * 将当前激活的一级专题 ID 同步至站点 Store，供顶栏导航高亮。
+ *
+ * @param sectionId 当前激活的专题 ID，无则为 null
+ */
 function handleActiveSectionChange(sectionId: string | null): void {
   siteStore.setActiveSectionId(sectionId)
 }
 
+/**
+ * 在拖拽重排完成后更新本地目录树与顶栏专题缓存。
+ *
+ * @param nextNodes 后端返回的最新完整目录树
+ */
 function handleTreeUpdated(nextNodes: NoteTreeNode[]): void {
   treeNodes.value = nextNodes
   siteStore.setTopSectionsFromTree(nextNodes)
 }
 
+/**
+ * 在目录树新建或导入文档节点成功后刷新树并进入新文档编辑态。
+ *
+ * @param created 新建成功的目录节点
+ * @returns 异步刷新与跳转完成后的 Promise
+ */
 async function handleNodeCreated(created: NoteTreeNode): Promise<void> {
   await fetchTree()
   if (created.nodeType === 'DOC' && created.slug) {
@@ -737,6 +890,12 @@ async function handleNodeCreated(created: NoteTreeNode): Promise<void> {
   }
 }
 
+/**
+ * 在目录树修改节点属性后刷新目录树，若影响当前文章则同步更新阅读/编辑态元数据与路由 Slug。
+ *
+ * @param updated 更新后的目录节点
+ * @returns 异步同步完成后的 Promise
+ */
 async function handleNodeUpdated(updated: NoteTreeNode): Promise<void> {
   await fetchTree()
   if (note.value && note.value.id === updated.id) {
@@ -775,6 +934,12 @@ async function handleNodeUpdated(updated: NoteTreeNode): Promise<void> {
   }
 }
 
+/**
+ * 在目录树删除节点后刷新目录树，若当前打开的文章位于被删除子树内则跳转回索引路由。
+ *
+ * @param deleted 被移入回收站的目录节点
+ * @returns 异步处理完成后的 Promise
+ */
 async function handleNodeDeleted(deleted: NoteTreeNode): Promise<void> {
   const activeId = note.value?.id
   const currentInSubtree =
@@ -796,6 +961,12 @@ async function handleNodeDeleted(deleted: NoteTreeNode): Promise<void> {
   }
 }
 
+/**
+ * 在空目录或空专题下创建第一篇公开笔记并立即进入原地编辑态。
+ *
+ * @param parentId 所属父节点 ID，默认创建至根目录
+ * @returns 异步创建与跳转完成后的 Promise
+ */
 async function handleCreateFirstNote(parentId = ROOT_PARENT_ID): Promise<void> {
   if (creatingFirst.value) return
   creatingFirst.value = true
@@ -820,6 +991,11 @@ async function handleCreateFirstNote(parentId = ROOT_PARENT_ID): Promise<void> {
 }
 
 // ---------- 离开守卫（防止丢失未保存草稿） ----------
+/**
+ * 在离开当前编辑文档前弹出确认弹窗，提供先保存再离开或取消跳转的选项。
+ *
+ * @returns 允许继续跳转时解析为 true，否则解析为 false
+ */
 function confirmDiscardUnsaved(): Promise<boolean> {
   return new Promise((resolve) => {
     dialog.warning({
@@ -845,6 +1021,11 @@ function confirmDiscardUnsaved(): Promise<boolean> {
   })
 }
 
+/**
+ * 监听浏览器刷新或关闭事件，存在未保存草稿时触发原生离开提示。
+ *
+ * @param event 浏览器 beforeunload 事件对象
+ */
 function handleBeforeUnload(event: BeforeUnloadEvent): void {
   if (isDirty.value) {
     event.preventDefault()
@@ -1354,6 +1535,7 @@ onBeforeUnmount(() => {
               v-if="note.category"
               :to="{ path: '/', query: { category: note.category } }"
               class="nv-cat-pill"
+              :style="getHueStyle(note.category)"
             >
               <Layers :size="11.5" />
               <span>{{ note.category }}</span>
@@ -1364,8 +1546,9 @@ onBeforeUnmount(() => {
               :key="`note-tag-${tag}`"
               :to="{ path: '/', query: { tag } }"
               class="nv-tag-pill"
+              :style="getHueStyle(tag)"
             >
-              <span class="opacity-55">#</span>{{ tag }}
+              <span class="nv-tag-hash">#</span>{{ tag }}
             </RouterLink>
           </div>
         </header>
@@ -1417,7 +1600,11 @@ onBeforeUnmount(() => {
           v-if="draftCategory || draftTags.length > 0"
           class="flex flex-wrap items-center gap-1.5 rounded-control border border-line-subtle bg-subtle px-3 py-2 text-[12px]"
         >
-          <span v-if="draftCategory" class="nv-cat-pill is-static">
+          <span
+            v-if="draftCategory"
+            class="nv-cat-pill is-static"
+            :style="getHueStyle(draftCategory)"
+          >
             <Layers :size="11" />
             {{ draftCategory }}
           </span>
@@ -1425,8 +1612,9 @@ onBeforeUnmount(() => {
             v-for="tag in draftTags"
             :key="`pub-tag-${tag}`"
             class="nv-tag-pill is-static"
+            :style="getHueStyle(tag)"
           >
-            <span class="opacity-55">#</span>{{ tag }}
+            <span class="nv-tag-hash">#</span>{{ tag }}
           </span>
         </div>
 
@@ -1713,28 +1901,28 @@ onBeforeUnmount(() => {
   height: 23px;
   padding: 0 9px;
   border-radius: 6px;
-  border: 1px solid var(--zg-accent-border);
-  background-color: var(--zg-accent-soft);
-  color: var(--zg-accent-text);
+  border: 1px solid var(--zg-item-border, var(--zg-accent-border));
+  background-color: var(--zg-item-bg, var(--zg-accent-soft));
+  color: var(--zg-item-text, var(--zg-accent-text));
   font-size: 11.5px;
   font-weight: 560;
   transition: background-color 130ms var(--zg-ease), border-color 130ms var(--zg-ease);
 }
 
 .nv-cat-pill:not(.is-static):hover {
-  background-color: var(--zg-accent-soft-hover);
-  border-color: var(--zg-accent);
+  background-color: var(--zg-item-bg-hover, var(--zg-accent-soft-hover));
+  border-color: var(--zg-item-solid, var(--zg-accent));
 }
 
 .nv-tag-pill {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
+  gap: 1.5px;
   height: 23px;
   padding: 0 8.5px;
   border-radius: 999px;
-  border: 1px solid var(--zg-border-default);
-  background-color: var(--zg-bg-subtle);
+  border: 1px solid transparent;
+  background-color: var(--zg-item-bg, var(--zg-bg-subtle));
   color: var(--zg-text-secondary);
   font-size: 11.5px;
   transition:
@@ -1743,10 +1931,20 @@ onBeforeUnmount(() => {
     color 130ms var(--zg-ease);
 }
 
+.nv-tag-hash {
+  color: var(--zg-item-solid, var(--zg-text-faint));
+  font-weight: 600;
+  transition: color 130ms var(--zg-ease);
+}
+
 .nv-tag-pill:not(.is-static):hover {
-  border-color: var(--zg-accent-border);
-  background-color: var(--zg-accent-soft);
-  color: var(--zg-accent-text);
+  border-color: var(--zg-item-border, var(--zg-accent-border));
+  background-color: var(--zg-item-bg-hover, var(--zg-accent-soft));
+  color: var(--zg-item-text, var(--zg-accent-text));
+}
+
+.nv-tag-pill:not(.is-static):hover .nv-tag-hash {
+  color: var(--zg-item-text, var(--zg-accent-text));
 }
 
 .nv-editor-panes {

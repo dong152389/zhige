@@ -16,6 +16,9 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
+/**
+ * 基于 MySQL 的兜底检索服务实现，当 {@code zhige.search.provider=mysql} 或未配置时默认启用。
+ */
 @Service
 @RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "zhige.search", name = "provider", havingValue = "mysql", matchIfMissing = true)
@@ -23,16 +26,35 @@ public class MySqlSearchService implements SearchService {
 
     private final SearchMapper searchMapper;
 
+    /**
+     * MySQL 兜底模式下无需维护外部索引，直接跳过写入。
+     *
+     * @param doc 文档索引模型
+     */
     @Override
     public void upsertDoc(SearchDocIndex doc) {
-        // No-op in MySQL fallback mode; reads query authoritative relational tables directly.
+        // MySQL 兜底模式下无需操作，查询时直接读取数据库权威表
     }
 
+    /**
+     * MySQL 兜底模式下无需维护外部索引，直接跳过删除。
+     *
+     * @param docId 文档节点 ID
+     */
     @Override
     public void deleteDoc(Long docId) {
-        // No-op in MySQL fallback mode.
+        // MySQL 兜底模式下无需操作
     }
 
+    /**
+     * 通过 MySQL {@code LIKE} 分页查询已发布文档并生成纯文本检索摘要。
+     *
+     * @param query          检索关键词
+     * @param includePrivate 是否允许检索私密文档
+     * @param page           页码（从 1 开始）
+     * @param size           每页条数
+     * @return 检索结果分页视图对象
+     */
     @Override
     public SearchResultVO search(String query, boolean includePrivate, int page, int size) {
         int safePage = Math.max(page, 1);
@@ -50,6 +72,15 @@ public class MySqlSearchService implements SearchService {
         return toResultVO(trimmedQuery, safePage, safeSize, resultPage);
     }
 
+    /**
+     * 将 MySQL 分页查询结果转换为标准检索响应视图对象并提取居中纯文本摘要。
+     *
+     * @param query      检索关键词
+     * @param page       当前页码
+     * @param size       每页条数
+     * @param resultPage MyBatis-Plus 分页结果对象
+     * @return 检索结果分页视图对象
+     */
     private SearchResultVO toResultVO(String query, int page, int size, Page<SearchDocRow> resultPage) {
         List<SearchDocRow> rows = resultPage.getRecords();
         if (CollUtil.isEmpty(rows)) {

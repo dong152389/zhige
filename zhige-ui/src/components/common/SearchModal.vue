@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 全局快捷检索弹窗组件（支持 Ctrl+K / Cmd+K 唤起）。
+ * 基于后端检索接口执行防抖查询，使用纯 Vue 文本节点分段高亮关键词以杜绝 XSS 风险。
+ */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -22,11 +26,13 @@ import { useAuthStore } from '@/stores/auth'
 import type { SearchHit } from '@/types/search'
 import { formatRelativeTime } from '@/utils/format'
 
+/** 搜索结果关键词高亮分段结构。 */
 interface HighlightSegment {
   text: string
   match: boolean
 }
 
+/** 空输入态下展示的快捷导航入口定义。 */
 interface QuickEntry {
   id: string
   title: string
@@ -109,11 +115,23 @@ const activeListLength = computed(() =>
   showIdleState.value ? quickEntries.value.length : hits.value.length,
 )
 
+/**
+ * 转义正则表达式中的特殊元字符，避免用户输入破坏匹配规则。
+ *
+ * @param source 原始关键词片段
+ * @returns 转义后的安全正则文本
+ */
 function escapeRegExp(source: string): string {
   return source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-/** 安全高亮分段：绝不使用 v-html，纯 Vue 文本节点 + <mark> 渲染 */
+/**
+ * 将文本按查询关键词切分为安全的高亮分段数组，绝不使用 v-html 渲染。
+ *
+ * @param text 待高亮的原始标题或摘要文本
+ * @param rawQuery 用户输入的原始检索关键词串
+ * @returns 带有匹配标记的分段数组
+ */
 function splitHighlightSegments(text: string, rawQuery: string): HighlightSegment[] {
   if (!text) return []
   const tokens = Array.from(
@@ -156,6 +174,7 @@ function splitHighlightSegments(text: string, rawQuery: string): HighlightSegmen
   return segments.length > 0 ? segments : [{ text, match: false }]
 }
 
+/** 清理待执行的防抖检索定时器。 */
 function clearDebounce(): void {
   if (debounceTimer !== null) {
     window.clearTimeout(debounceTimer)
@@ -163,6 +182,7 @@ function clearDebounce(): void {
   }
 }
 
+/** 重置检索结果、错误状态与键盘高亮索引。 */
 function resetSearchResults(): void {
   hits.value = []
   total.value = 0
@@ -171,6 +191,12 @@ function resetSearchResults(): void {
   activeIndex.value = 0
 }
 
+/**
+ * 调用后端接口执行全文检索，并利用请求序号丢弃过期响应。
+ *
+ * @param rawKeyword 原始搜索关键词
+ * @returns 异步检索完成后的 Promise
+ */
 async function runSearch(rawKeyword: string): Promise<void> {
   const kw = rawKeyword.trim()
   if (!kw) {
@@ -207,6 +233,11 @@ async function runSearch(rawKeyword: string): Promise<void> {
   }
 }
 
+/**
+ * 对输入关键词进行 240ms 防抖调度后触发检索请求。
+ *
+ * @param rawKeyword 最新输入的搜索关键词
+ */
 function scheduleSearch(rawKeyword: string): void {
   clearDebounce()
   if (!rawKeyword.trim()) {
@@ -223,12 +254,14 @@ function scheduleSearch(rawKeyword: string): void {
   }, 240)
 }
 
+/** 使用当前关键词重新发起一次检索请求。 */
 function retrySearch(): void {
   if (query.value.trim()) {
     void runSearch(query.value)
   }
 }
 
+/** 清空输入关键词并重置搜索状态，同时恢复输入框聚焦。 */
 function clearQuery(): void {
   query.value = ''
   clearDebounce()
@@ -238,21 +271,33 @@ function clearQuery(): void {
   void nextTick(() => inputRef.value?.focus())
 }
 
+/** 关闭搜索弹窗并清理未完成的防抖定时器。 */
 function closeModal(): void {
   clearDebounce()
   emit('update:open', false)
 }
 
+/**
+ * 关闭弹窗并跳转至选中的检索命中文章。
+ *
+ * @param hit 目标检索命中记录
+ */
 function navigateToHit(hit: SearchHit): void {
   closeModal()
   void router.push(`/notes/${encodeURIComponent(hit.slug)}`)
 }
 
+/**
+ * 关闭弹窗并跳转至选中的快捷导航入口。
+ *
+ * @param entry 目标快捷导航项
+ */
 function navigateToQuick(entry: QuickEntry): void {
   closeModal()
   void router.push(entry.to)
 }
 
+/** 在键盘切换选中项后确保高亮条目滚入可视区域。 */
 function scrollActiveItemIntoView(): void {
   void nextTick(() => {
     const activeEl = listRef.value?.querySelector<HTMLElement>('.search-item.is-active')
@@ -260,6 +305,11 @@ function scrollActiveItemIntoView(): void {
   })
 }
 
+/**
+ * 处理全局键盘事件，包括 Ctrl+K/Cmd+K 快捷开关与弹窗内方向键、回车、Esc 操作。
+ *
+ * @param event 原生键盘事件对象
+ */
 function handleGlobalKeydown(event: KeyboardEvent): void {
   if (
     props.registerShortcut &&

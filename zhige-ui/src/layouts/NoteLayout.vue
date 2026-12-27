@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * 笔记阅读与原地编辑三栏骨架布局组件。
+ * 组织顶部导航栏、桌面端可折叠左侧目录树、中间正文或编辑器主区域、右侧大纲栏以及移动端目录抽屉。
+ */
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-vue-next'

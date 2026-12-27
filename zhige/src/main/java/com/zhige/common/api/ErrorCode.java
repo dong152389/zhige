@@ -4,6 +4,11 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 
+/**
+ * 全站统一业务错误码枚举。
+ * <p>
+ * 定义业务状态码、默认提示信息以及对应的 HTTP 响应状态码。
+ */
 @Getter
 @RequiredArgsConstructor
 public enum ErrorCode {

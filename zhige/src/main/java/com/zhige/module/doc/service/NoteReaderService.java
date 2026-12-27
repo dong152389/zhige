@@ -33,6 +33,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 
+/**
+ * 文档阅读查询服务，负责冷热分离的目录树构建、分类标签汇总、单篇阅读详情加载及上下篇导航计算。
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -49,7 +52,11 @@ public class NoteReaderService {
     private final ReaderCacheService readerCacheService;
 
     /**
-     * Cold/hot separated tree query: reads ONLY doc_node, never joins doc_content.
+     * 冷热分离的目录树查询：仅查询 {@code doc_node} 表，严禁关联 {@code doc_content}。
+     * 未登录访客结果通过 {@link ReaderCacheService} 读取公开目录树缓存。
+     *
+     * @param authenticated 当前请求是否已登录（站长态）
+     * @return 可见目录树根节点列表
      */
     public List<NoteTreeNodeVO> getTree(boolean authenticated) {
         if (authenticated) {
@@ -59,7 +66,9 @@ public class NoteReaderService {
     }
 
     /**
-     * Cold/hot separated taxonomy query for editor autocomplete: reads ONLY doc_node.
+     * 冷热分离的分类与标签汇总查询（供编辑器自动补全使用）：仅查询 {@code doc_node} 表。
+     *
+     * @return 去重且按大小写不敏感排序后的分类与标签集合
      */
     public NoteTaxonomiesVO getTaxonomies() {
         List<DocNode> docs = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
@@ -93,6 +102,14 @@ public class NoteReaderService {
                 .build();
     }
 
+    /**
+     * 根据路径标识（slug）加载文档阅读详情，包含可见性隔离校验、正文/大纲缓存读取、面包屑及同作用域上下篇导航。
+     *
+     * @param slug          文档路径标识
+     * @param authenticated 当前请求是否已登录（站长态）
+     * @return 文档阅读详情视图对象
+     * @throws BizException 当文档不存在、非 DOC 节点，或访客无权访问私密/未发布文档时抛出
+     */
     public NoteDetailVO getNoteBySlug(String slug, boolean authenticated) {
         String trimmedSlug = StrUtil.trim(slug);
         if (StrUtil.isBlank(trimmedSlug)) {
@@ -176,7 +193,9 @@ public class NoteReaderService {
     }
 
     /**
-     * Cold/hot separated helper reading ONLY doc_node.
+     * 冷热分离辅助查询：仅从 {@code doc_node} 表加载全部未删除的活跃节点。
+     *
+     * @return 活跃目录节点列表；无数据时返回空列表
      */
     public List<DocNode> loadAllActiveNodes() {
         List<DocNode> nodes = docNodeMapper.selectList(new LambdaQueryWrapper<DocNode>()
@@ -186,6 +205,13 @@ public class NoteReaderService {
         return CollUtil.isEmpty(nodes) ? List.of() : nodes;
     }
 
+    /**
+     * 将扁平目录节点列表组装为符合访问权限的可见目录树。
+     *
+     * @param nodes         活跃目录节点列表
+     * @param authenticated 当前是否已登录（站长态）
+     * @return 组装后的可见目录树根节点列表
+     */
     public List<NoteTreeNodeVO> buildVisibleTree(List<DocNode> nodes, boolean authenticated) {
         if (CollUtil.isEmpty(nodes)) {
             return List.of();
@@ -215,6 +241,12 @@ public class NoteReaderService {
         return roots;
     }
 
+    /**
+     * 解析节点的生效可见性；为空或未知值时默认回退为 {@link DocConstants#VISIBILITY_PUBLIC}。
+     *
+     * @param node 目录节点实体
+     * @return 生效的可见性常量（PUBLIC 或 PRIVATE）
+     */
     public static String effectiveVisibility(DocNode node) {
         if (node == null || StrUtil.isBlank(node.getVisibility())) {
             return DocConstants.VISIBILITY_PUBLIC;
@@ -224,6 +256,15 @@ public class NoteReaderService {
                 : DocConstants.VISIBILITY_PUBLIC;
     }
 
+    /**
+     * 递归构建单个节点及其可见子树，同时使用访问集合防止异常环路导致栈溢出。
+     *
+     * @param node          当前待构建节点
+     * @param childrenMap   按父节点 ID 分组的子节点映射
+     * @param visiting      当前递归路径中正在访问的节点 ID 集合
+     * @param authenticated 当前是否已登录（站长态）
+     * @return 可见子树节点视图对象；若节点不可见则返回 {@code null}
+     */
     private NoteTreeNodeVO buildVisibleSubtree(
             DocNode node,
             Map<Long, List<DocNode>> childrenMap,
@@ -276,6 +317,13 @@ public class NoteReaderService {
         }
     }
 
+    /**
+     * 收集与目标文档处于同一顶层作用域内的全部可读文档（用于计算上一篇/下一篇导航）。
+     *
+     * @param visibleTree 可见目录树
+     * @param targetDocId 目标文档 ID 字符串
+     * @return 同作用域内的有序可读文档节点列表
+     */
     private List<NoteTreeNodeVO> collectScopedReadableDocs(List<NoteTreeNodeVO> visibleTree, String targetDocId) {
         NoteTreeNodeVO activeRoot = findContainingRoot(visibleTree, targetDocId);
         if (activeRoot == null) {
@@ -297,6 +345,13 @@ public class NoteReaderService {
         return scopedDocs;
     }
 
+    /**
+     * 在可见目录树中查找包含目标文档的顶层根节点。
+     *
+     * @param visibleTree 可见目录树
+     * @param targetDocId 目标文档 ID 字符串
+     * @return 包含目标文档的顶层根节点；未找到时返回 {@code null}
+     */
     private NoteTreeNodeVO findContainingRoot(List<NoteTreeNodeVO> visibleTree, String targetDocId) {
         if (CollUtil.isEmpty(visibleTree)) {
             return null;
@@ -309,6 +364,13 @@ public class NoteReaderService {
         return null;
     }
 
+    /**
+     * 判断指定子树中是否包含目标文档节点。
+     *
+     * @param node        当前子树根节点
+     * @param targetDocId 目标文档 ID 字符串
+     * @return 若子树包含目标节点则返回 {@code true}，否则返回 {@code false}
+     */
     private boolean containsNode(NoteTreeNodeVO node, String targetDocId) {
         if (node == null) {
             return false;
@@ -327,6 +389,12 @@ public class NoteReaderService {
         return false;
     }
 
+    /**
+     * 按前序深度优先遍历将子树中所有可读 DOC 节点扁平化输出到目标列表。
+     *
+     * @param nodes 待遍历节点列表
+     * @param out   输出收集列表
+     */
     private void flattenReadableDocs(List<NoteTreeNodeVO> nodes, List<NoteTreeNodeVO> out) {
         if (CollUtil.isEmpty(nodes)) {
             return;
@@ -341,6 +409,14 @@ public class NoteReaderService {
         }
     }
 
+    /**
+     * 在目录树中深度优先搜索目标文档，并记录从根到目标的完整面包屑路径。
+     *
+     * @param nodes       当前层级的节点列表
+     * @param targetDocId 目标文档 ID 字符串
+     * @param path        用于累积面包屑路径的可变列表
+     * @return 若成功找到目标文档则返回 {@code true}，否则返回 {@code false}
+     */
     private boolean findBreadcrumbs(
             List<NoteTreeNodeVO> nodes,
             String targetDocId,
@@ -366,6 +442,12 @@ public class NoteReaderService {
         return false;
     }
 
+    /**
+     * 将目录树节点视图对象转换为上一篇/下一篇导航链接对象。
+     *
+     * @param node 可读文档节点视图对象
+     * @return 导航链接视图对象
+     */
     private DocNavLinkVO toNavLink(NoteTreeNodeVO node) {
         return DocNavLinkVO.builder()
                 .id(node.getId())
@@ -374,6 +456,12 @@ public class NoteReaderService {
                 .build();
     }
 
+    /**
+     * 从数据库加载文档的已发布正文与已序列化 TOC 大纲。
+     *
+     * @param docId 文档节点 ID
+     * @return 适合缓存的已发布正文及大纲包装对象
+     */
     private ReaderCacheService.CachedDocContent loadPublishedDocContent(Long docId) {
         DocContent content = docContentMapper.selectById(docId);
         if (content == null) {
@@ -384,6 +472,12 @@ public class NoteReaderService {
         return new ReaderCacheService.CachedDocContent(publishedContent, toc);
     }
 
+    /**
+     * 从数据库加载未发布文档的草稿正文并实时提取 TOC 大纲（仅登录态使用）。
+     *
+     * @param docId 文档节点 ID
+     * @return 草稿正文及实时提取的大纲包装对象
+     */
     private ReaderCacheService.CachedDocContent loadDraftDocContent(Long docId) {
         DocContent content = docContentMapper.selectById(docId);
         if (content == null) {
@@ -394,6 +488,13 @@ public class NoteReaderService {
         return new ReaderCacheService.CachedDocContent(draftContent, toc);
     }
 
+    /**
+     * 解析数据库中缓存的已发布 TOC JSON 字符串；解析异常时记录告警并降级返回空列表。
+     *
+     * @param tocJson TOC JSON 字符串
+     * @param docId   文档节点 ID（用于告警日志定位）
+     * @return 解析得到的 TOC 大纲项列表
+     */
     private List<TocItemVO> parseTocJson(String tocJson, Long docId) {
         if (StrUtil.isBlank(tocJson)) {
             return List.of();
@@ -402,7 +503,7 @@ public class NoteReaderService {
             List<TocItemVO> parsed = JSON_MAPPER.readValue(tocJson, TOC_TYPE);
             return parsed == null ? List.of() : parsed;
         } catch (Exception ex) {
-            log.warn("Failed to parse published_toc_json for doc {}: {}", docId, ex.getMessage());
+            log.warn("解析文档 {} 的已发布 TOC JSON 失败：{}", docId, ex.getMessage());
             return List.of();
         }
     }

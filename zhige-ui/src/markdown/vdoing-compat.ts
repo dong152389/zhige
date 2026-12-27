@@ -12,27 +12,39 @@
  * 由 renderer.ts 中的白名单内联规则放行、DOMPurify 最终清洗，`html: false` 保持不变。
  */
 
+/** 预处理过程中的占位符上下文，用于保护行内代码与白名单 HTML 片段 */
 interface NormalizeContext {
   htmlTokens: string[]
   codeSpans: string[]
 }
 
+/** 围栏代码块切分后的文本/代码片段 */
 interface FenceSegment {
   type: 'code' | 'text'
   content: string
 }
 
+/** 兼容预处理允许透传的 CSS 命名颜色集合 */
 const NAMED_COLORS = new Set([
   'red', 'blue', 'green', 'orange', 'gray', 'grey', 'purple', 'brown', 'teal', 'navy',
   'maroon', 'olive', 'black', 'white', 'crimson', 'gold', 'darkred', 'darkblue', 'darkgreen',
   'magenta', 'cyan', 'yellow', 'pink', 'silver', 'lime', 'aqua', 'fuchsia', 'indigo', 'violet',
 ])
 
+/** 3 位或 6 位十六进制颜色正则 */
 const SAFE_COLOR_RE = /^(?:#?[0-9a-f]{3}|#?[0-9a-f]{6})$/
 
+/** HTML 注释匹配正则 */
 const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g
+/** `<style>` 标签块匹配正则 */
 const STYLE_BLOCK_RE = /<style\b[^>]*>[\s\S]*?<\/style>/gi
 
+/**
+ * 反转义 HTML 属性值中的常用实体。
+ *
+ * @param value 原始属性值字符串
+ * @returns 解码后的属性值文本
+ */
 function decodeAttr(value: string): string {
   return value
     .replace(/&quot;/g, '"')
@@ -42,6 +54,13 @@ function decodeAttr(value: string): string {
     .replace(/&amp;/g, '&')
 }
 
+/**
+ * 从 HTML 标签属性串中提取指定属性的值（忽略属性名大小写）。
+ *
+ * @param attrs HTML 开始标签内部的属性字符串
+ * @param name 目标属性名
+ * @returns 解码后的属性值；不存在时返回 null
+ */
 function getAttr(attrs: string, name: string): string | null {
   const re = new RegExp(`\\b${name}\\s*=\\s*"([^"]*)"|\\b${name}\\s*=\\s*'([^']*)'`, 'i')
   const match = attrs.match(re)
@@ -49,7 +68,12 @@ function getAttr(attrs: string, name: string): string | null {
   return decodeAttr(match[1] ?? match[2] ?? '')
 }
 
-/** 归一化颜色值：仅放行命名色与 3/6 位十六进制色值，其余丢弃 */
+/**
+ * 归一化颜色值：仅放行命名色与 3/6 位十六进制色值，其余丢弃。
+ *
+ * @param raw 原始颜色字符串
+ * @returns 安全归一化后的颜色值；不合法时返回 null
+ */
 function normalizeColor(raw: string | null): string | null {
   if (!raw) return null
   const value = raw.trim().toLowerCase()
@@ -59,16 +83,35 @@ function normalizeColor(raw: string | null): string | null {
   return NAMED_COLORS.has(value) ? value : null
 }
 
+/**
+ * 对包含空白或括号的 Markdown 链接目标地址添加尖括号包裹。
+ *
+ * @param url 原始链接地址
+ * @returns 转义后的 Markdown 目标地址
+ */
 function escapeDestination(url: string): string {
   return /[\s()]/.test(url) ? `<${url}>` : url
 }
 
+/**
+ * 暂存白名单内联 HTML 片段并返回唯一占位符，防止后续文本清洗破坏结构。
+ *
+ * @param ctx 当前预处理上下文
+ * @param html 白名单 HTML 字符串
+ * @returns 内部占位符标记字符串
+ */
 function emitHtml(ctx: NormalizeContext, html: string): string {
   ctx.htmlTokens.push(html)
   return `\u0000HT${ctx.htmlTokens.length - 1}\u0000`
 }
 
-/** 仅转换白名单内的行内 HTML，并剥离其余表现型标签（保留未知标签为普通文本） */
+/**
+ * 仅转换白名单内的行内 HTML，并剥离其余表现型标签（保留未知标签为普通文本）。
+ *
+ * @param text 待处理的行内文本片段
+ * @param ctx 当前预处理上下文
+ * @returns 归一化后的 Markdown / 占位符文本
+ */
 function inlineConvert(text: string, ctx: NormalizeContext): string {
   let r = text
 
@@ -130,6 +173,14 @@ function inlineConvert(text: string, ctx: NormalizeContext): string {
   return r
 }
 
+/**
+ * 查找指定 HTML 标签对应的闭合结束位置（支持同名嵌套计数）。
+ *
+ * @param text 完整 HTML 文本
+ * @param startIdx 起始标签下标
+ * @param tag 标签名称（如 `ul`、`ol`、`li`）
+ * @returns 闭合标签之后的字符下标；未匹配到时返回 -1
+ */
 function findMatchingClose(text: string, startIdx: number, tag: string): number {
   const re = new RegExp(`<\\/?${tag}\\b[^>]*>`, 'gi')
   re.lastIndex = startIdx
@@ -146,6 +197,14 @@ function findMatchingClose(text: string, startIdx: number, tag: string): number 
   return -1
 }
 
+/**
+ * 递归将单个 HTML `<ul>` / `<ol>` 列表块转换为缩进 Markdown 列表。
+ *
+ * @param blockHtml HTML 列表块源码
+ * @param indent 当前层级缩进空白
+ * @param ctx 当前预处理上下文
+ * @returns 转换后的 Markdown 列表文本
+ */
 function convertListBlock(blockHtml: string, indent: string, ctx: NormalizeContext): string {
   const open = blockHtml.match(/^<(ul|ol)\b[^>]*>/i)
   if (!open) return inlineConvert(blockHtml, ctx)
@@ -195,6 +254,13 @@ function convertListBlock(blockHtml: string, indent: string, ctx: NormalizeConte
   return lines.join('\n')
 }
 
+/**
+ * 扫描并批量将文本中的 HTML 列表块替换为 Markdown 列表（含最大迭代保护）。
+ *
+ * @param text 待处理的 Markdown/HTML 混合文本
+ * @param ctx 当前预处理上下文
+ * @returns 替换后的文本
+ */
 function convertHtmlLists(text: string, ctx: NormalizeContext): string {
   let s = text
   for (let guard = 0; guard < 60; guard += 1) {
@@ -216,6 +282,13 @@ function convertHtmlLists(text: string, ctx: NormalizeContext): string {
   return s
 }
 
+/**
+ * 将原始 HTML `<table>` 转换为 GFM Markdown 表格，自动兼容标题行与缺列补齐。
+ *
+ * @param tableHtml 原始 HTML 表格字符串
+ * @param ctx 当前预处理上下文
+ * @returns 转换后的 Markdown 表格；无有效行时返回空字符串
+ */
 function htmlTableToMarkdown(tableHtml: string, ctx: NormalizeContext): string {
   let title = ''
   const caption = tableHtml.match(/<caption\b[^>]*>([\s\S]*?)<\/caption>/i)
@@ -243,6 +316,12 @@ function htmlTableToMarkdown(tableHtml: string, ctx: NormalizeContext): string {
   }
   if (!rows.length) return ''
   const maxCols = Math.max(...rows.map((row) => row.cells.length))
+  /**
+   * 将单行单元格补齐到表格最大列数。
+   *
+   * @param cells 当前行单元格数组
+   * @returns 补齐后的单元格新数组
+   */
   const pad = (cells: string[]): string[] => {
     const copy = cells.slice()
     while (copy.length < maxCols) copy.push('')
@@ -278,6 +357,13 @@ function htmlTableToMarkdown(tableHtml: string, ctx: NormalizeContext): string {
   return out.join('\n')
 }
 
+/**
+ * 对非围栏代码正文段执行 vdoing / Typora 语法归一化，先保护行内代码避免误改写。
+ *
+ * @param text 非代码块正文文本
+ * @param ctx 当前预处理上下文
+ * @returns 归一化后的正文片段
+ */
 function normalizeText(text: string, ctx: NormalizeContext): string {
   let s = text.replace(/`[^`\n]+`/g, (span) => {
     ctx.codeSpans.push(span)
@@ -367,6 +453,12 @@ function normalizeText(text: string, ctx: NormalizeContext): string {
   return s
 }
 
+/**
+ * 按围栏代码块边界切分 Markdown 原文，确保代码块内部内容不被预处理改写。
+ *
+ * @param markdown 已统一换行符的 Markdown 文本
+ * @returns 按顺序排列的代码段与普通文本段数组
+ */
 function splitFences(markdown: string): FenceSegment[] {
   const lines = markdown.split('\n')
   const segments: FenceSegment[] = []
@@ -405,6 +497,13 @@ function splitFences(markdown: string): FenceSegment[] {
   return segments
 }
 
+/**
+ * 将预处理阶段生成的白名单 HTML 与行内代码占位符还原为原始内容。
+ *
+ * @param text 含占位符的中间文本
+ * @param ctx 当前预处理上下文
+ * @returns 还原占位符后的最终文本
+ */
 function restorePlaceholders(text: string, ctx: NormalizeContext): string {
   let out = text
   for (let pass = 0; pass < 6; pass += 1) {
@@ -417,7 +516,12 @@ function restorePlaceholders(text: string, ctx: NormalizeContext): string {
   return out
 }
 
-/** 对 vdoing / Typora 语法做兼容预处理，输出可被知阁渲染管线安全解析的 Markdown */
+/**
+ * 对 vdoing / Typora 语法做兼容预处理，输出可被知阁渲染管线安全解析的 Markdown。
+ *
+ * @param source 原始 Markdown 文本
+ * @returns 兼容预处理后的 Markdown 文本
+ */
 export function preprocessVdoingMarkdown(source: string): string {
   if (!source) return ''
   const normalized = source.replace(/\r\n/g, '\n').replace(/\r/g, '\n')

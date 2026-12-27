@@ -9,6 +9,7 @@ import 'katex/dist/katex.min.css'
 import DOMPurify, { type Config as DOMPurifyConfig } from 'dompurify'
 import type { TocItem } from '@/types/doc'
 import { highlightCodeToLines, shikiReadyVersion } from '@/markdown/shiki'
+import { preprocessVdoingMarkdown } from '@/markdown/vdoing-compat'
 
 export { shikiReadyVersion }
 
@@ -38,6 +39,7 @@ interface ZhigeRenderEnv extends Env {
 const CALLOUT_LABELS: Record<string, string> = {
   tip: '提示',
   info: '说明',
+  note: '笔记',
   warning: '注意',
   danger: '警告',
   details: '详情',
@@ -93,6 +95,9 @@ const PURIFY_CONFIG: DOMPurifyConfig = {
     'data-mermaid',
     'data-copy-code',
     'data-lang',
+    'controls',
+    'preload',
+    'playsinline',
   ],
   FORBID_TAGS: [
     'script',
@@ -542,9 +547,9 @@ function taskListPlugin(md: MarkdownItInstance): void {
   })
 }
 
-/** 注册 VuePress 风格自定义容器：tip / info / warning / danger / details */
+/** 注册 VuePress / vdoing 风格自定义容器：tip / info / note / warning / danger / details */
 function calloutContainersPlugin(md: MarkdownItInstance): void {
-  const types = ['tip', 'info', 'warning', 'danger', 'details'] as const
+  const types = ['tip', 'info', 'note', 'warning', 'danger', 'details'] as const
   const containerPlugin = markdownItContainer as unknown as (
     instance: MarkdownItInstance,
     name: string,
@@ -633,9 +638,32 @@ function lineAndHeadingPlugin(md: MarkdownItInstance): void {
   })
 }
 
+/**
+ * 放行 vdoing 兼容预处理产出的白名单内联 HTML（带颜色 `<span>`、`<mark>`、`<video>`）。
+ * 其余原始 HTML 仍由 `html: false` 转义为纯文本，并最终经 DOMPurify 清洗。
+ */
+const SAFE_VDOING_INLINE_RE = /^(?:<span style="color:(?:#[0-9a-fA-F]{3,6}|[a-zA-Z]{3,20})">|<\/span>|<mark>|<\/mark>|<video controls src="(?:https?:\/\/|\/)[^"\s<>]+"><\/video>)/
+
+function vdoingSafeHtmlPlugin(md: MarkdownItInstance): void {
+  md.inline.ruler.before('html_inline', 'zg_vdoing_safe_html', (state, silent) => {
+    if (state.src.charCodeAt(state.pos) !== 0x3c) return false
+    const rest = state.src.slice(state.pos, state.posMax)
+    const match = rest.match(SAFE_VDOING_INLINE_RE)
+    if (!match) return false
+    if (!silent) {
+      const token = state.push('html_inline', '', 0)
+      token.content = match[0]
+    }
+    state.pos += match[0].length
+    return true
+  })
+}
+
 function createRenderer(): MarkdownItInstance {
   const md = new MarkdownIt({
     html: false,
+    // 与 VuePress vdoing 的 markdown.breaks 保持一致：段落内单换行即换行
+    breaks: true,
     linkify: true,
     typographer: false,
   })
@@ -644,6 +672,7 @@ function createRenderer(): MarkdownItInstance {
   md.use(calloutContainersPlugin)
   md.use(mathPlugin)
   md.use(taskListPlugin)
+  md.use(vdoingSafeHtmlPlugin)
   md.use(lineAndHeadingPlugin)
 
   // 统一代码块渲染（含标题、行高亮、Shiki 双主题与 Mermaid 占位）
@@ -718,7 +747,7 @@ export function renderMarkdown(source: string): RenderMarkdownResult {
     toc: [],
     slugCounts: new Map<string, number>(),
   }
-  const rawHtml = markdownRenderer.render(source ?? '', env)
+  const rawHtml = markdownRenderer.render(preprocessVdoingMarkdown(source ?? ''), env)
   const cleanHtml = DOMPurify.sanitize(rawHtml, PURIFY_CONFIG) as string
   return {
     html: cleanHtml,

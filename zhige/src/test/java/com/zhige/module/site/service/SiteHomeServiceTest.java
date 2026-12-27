@@ -1,6 +1,8 @@
 package com.zhige.module.site.service;
 
+import com.zhige.common.api.ErrorCode;
 import com.zhige.common.api.PageVO;
+import com.zhige.common.exception.BizException;
 import com.zhige.module.doc.entity.DocNode;
 import com.zhige.module.doc.mapper.DocContentMapper;
 import com.zhige.module.doc.mapper.DocNodeMapper;
@@ -9,9 +11,13 @@ import com.zhige.module.doc.service.ReaderCacheService;
 import com.zhige.module.site.dto.UpdateSiteSettingsRequest;
 import com.zhige.module.site.entity.SysConfig;
 import com.zhige.module.site.mapper.SysConfigMapper;
+import com.zhige.module.site.vo.HomeShowcaseSectionVO;
 import com.zhige.module.site.vo.HomeVO;
 import com.zhige.module.site.vo.RecentDocVO;
+import com.zhige.module.site.vo.ShowcaseDocVO;
+import com.zhige.module.site.vo.ShowcaseSubGroupVO;
 import com.zhige.module.site.vo.SiteInfoVO;
+import com.zhige.module.site.vo.SiteNavLinkVO;
 import com.zhige.module.site.vo.TaxonomyCountVO;
 import com.zhige.module.user.entity.SysUser;
 import com.zhige.module.user.mapper.SysUserMapper;
@@ -26,6 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -293,6 +300,226 @@ class SiteHomeServiceTest {
         assertThat(ownerPage.getSize()).isEqualTo(50);
         assertThat(ownerPage.getTotal()).isEqualTo(3);
         assertThat(ownerPage.getRecords()).extracting(RecentDocVO::getSlug).containsExactly("priv", "a2", "a1");
+    }
+
+    @Test
+    void getHomeBuildsShowcaseSectionsWithSubPreviewAndRoundRobinFeaturedDocs() {
+        stubDefaultSiteConfig();
+        LocalDateTime now = LocalDateTime.of(2026, 12, 15, 10, 0);
+
+        // Section 1: Java with 4 subGroups (Maven, Spring, MyBatis, Docker) + 1 hidden private subGroup
+        DocNode javaRoot = DocNode.builder().id(1L).parentId(0L).nodeType("GROUP").slug("java").title("Java 体系")
+                .visibility("PUBLIC").depth(1).sortOrder(10).isPublished(false).deletedTs(0L).build();
+        DocNode maven = DocNode.builder().id(11L).parentId(1L).nodeType("GROUP").slug("maven").title("Maven")
+                .visibility("PUBLIC").depth(2).sortOrder(10).isPublished(false).deletedTs(0L).build();
+        DocNode spring = DocNode.builder().id(12L).parentId(1L).nodeType("GROUP").slug("spring").title("Spring")
+                .visibility("PUBLIC").depth(2).sortOrder(20).isPublished(false).deletedTs(0L).build();
+        DocNode mybatis = DocNode.builder().id(13L).parentId(1L).nodeType("GROUP").slug("mybatis").title("MyBatis")
+                .visibility("PUBLIC").depth(2).sortOrder(30).isPublished(false).deletedTs(0L).build();
+        DocNode docker = DocNode.builder().id(14L).parentId(1L).nodeType("GROUP").slug("docker").title("Docker")
+                .visibility("PUBLIC").depth(2).sortOrder(40).isPublished(false).deletedTs(0L).build();
+        DocNode privGroup = DocNode.builder().id(15L).parentId(1L).nodeType("GROUP").slug("internal").title("内部")
+                .visibility("PUBLIC").depth(2).sortOrder(50).isPublished(false).deletedTs(0L).build();
+
+        DocNode m1 = DocNode.builder().id(111L).parentId(11L).nodeType("DOC").slug("maven-1").title("Maven 1")
+                .visibility("PUBLIC").category("构建").excerpt("em1").depth(3).sortOrder(10).isPublished(true).wordCount(100).lastPublishedAt(now).deletedTs(0L).build();
+        DocNode m2 = DocNode.builder().id(112L).parentId(11L).nodeType("DOC").slug("maven-2").title("Maven 2")
+                .visibility("PUBLIC").category("构建").excerpt("em2").depth(3).sortOrder(20).isPublished(true).wordCount(110).lastPublishedAt(now).deletedTs(0L).build();
+        DocNode m3 = DocNode.builder().id(113L).parentId(11L).nodeType("DOC").slug("maven-3").title("Maven 3")
+                .visibility("PUBLIC").category("构建").excerpt("em3").depth(3).sortOrder(30).isPublished(true).wordCount(120).lastPublishedAt(now).deletedTs(0L).build();
+        DocNode s1 = DocNode.builder().id(121L).parentId(12L).nodeType("DOC").slug("spring-1").title("Spring 1")
+                .visibility("PUBLIC").category("框架").excerpt("es1").depth(3).sortOrder(10).isPublished(true).wordCount(200).lastPublishedAt(now).deletedTs(0L).build();
+        DocNode s2 = DocNode.builder().id(122L).parentId(12L).nodeType("DOC").slug("spring-2").title("Spring 2")
+                .visibility("PUBLIC").category("框架").excerpt("es2").depth(3).sortOrder(20).isPublished(true).wordCount(210).lastPublishedAt(now).deletedTs(0L).build();
+        DocNode mb1 = DocNode.builder().id(131L).parentId(13L).nodeType("DOC").slug("mybatis-1").title("MyBatis 1")
+                .visibility("PUBLIC").category("ORM").excerpt("emb1").depth(3).sortOrder(10).isPublished(true).wordCount(150).lastPublishedAt(now).deletedTs(0L).build();
+        DocNode dk1 = DocNode.builder().id(141L).parentId(14L).nodeType("DOC").slug("docker-1").title("Docker 1")
+                .visibility("PUBLIC").category("容器").excerpt("edk1").depth(3).sortOrder(10).isPublished(true).wordCount(180).lastPublishedAt(now).deletedTs(0L).build();
+        DocNode privDoc = DocNode.builder().id(151L).parentId(15L).nodeType("DOC").slug("priv-1").title("私密 1")
+                .visibility("PRIVATE").category("内部").excerpt("ep1").depth(3).sortOrder(10).isPublished(true).wordCount(50).lastPublishedAt(now).deletedTs(0L).build();
+
+        // Section 2: flat GROUP with direct published docs only (no subGroups)
+        DocNode flatRoot = DocNode.builder().id(2L).parentId(0L).nodeType("GROUP").slug("essay").title("随笔")
+                .visibility("PUBLIC").depth(1).sortOrder(20).isPublished(false).deletedTs(0L).build();
+        DocNode e1 = DocNode.builder().id(201L).parentId(2L).nodeType("DOC").slug("e1").title("第一篇")
+                .visibility("PUBLIC").depth(2).sortOrder(10).isPublished(true).wordCount(50).lastPublishedAt(now).deletedTs(0L).build();
+        DocNode e2 = DocNode.builder().id(202L).parentId(2L).nodeType("DOC").slug("e2").title("第二篇")
+                .visibility("PUBLIC").depth(2).sortOrder(20).isPublished(true).wordCount(50).lastPublishedAt(now).deletedTs(0L).build();
+        DocNode e3 = DocNode.builder().id(203L).parentId(2L).nodeType("DOC").slug("e3").title("第三篇")
+                .visibility("PUBLIC").depth(2).sortOrder(30).isPublished(true).wordCount(50).lastPublishedAt(now).deletedTs(0L).build();
+        DocNode e4 = DocNode.builder().id(204L).parentId(2L).nodeType("DOC").slug("e4").title("第四篇")
+                .visibility("PUBLIC").depth(2).sortOrder(40).isPublished(true).wordCount(50).lastPublishedAt(now).deletedTs(0L).build();
+
+        when(docNodeMapper.selectList(any())).thenReturn(List.of(
+                javaRoot, maven, spring, mybatis, docker, privGroup,
+                m1, m2, m3, s1, s2, mb1, dk1, privDoc,
+                flatRoot, e1, e2, e3, e4
+        ));
+
+        HomeVO anonHome = siteHomeService.getHome(false);
+        assertThat(anonHome.getShowcaseSections()).hasSize(2);
+
+        HomeShowcaseSectionVO javaSection = anonHome.getShowcaseSections().get(0);
+        assertThat(javaSection.getId()).isEqualTo("1");
+        assertThat(javaSection.getDocCount()).isEqualTo(7);
+        assertThat(javaSection.getFirstDocSlug()).isEqualTo("maven-1");
+        assertThat(javaSection.getSubPreview()).isEqualTo("Maven / Spring / MyBatis");
+        assertThat(javaSection.getSubGroups())
+                .extracting(ShowcaseSubGroupVO::getTitle, ShowcaseSubGroupVO::getDocCount, ShowcaseSubGroupVO::getFirstDocSlug)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("Maven", 3, "maven-1"),
+                        org.assertj.core.groups.Tuple.tuple("Spring", 2, "spring-1"),
+                        org.assertj.core.groups.Tuple.tuple("MyBatis", 1, "mybatis-1"),
+                        org.assertj.core.groups.Tuple.tuple("Docker", 1, "docker-1")
+                );
+        // Round-robin picks 1st from each subGroup, then 2nd round fills remaining 2 slots
+        assertThat(javaSection.getFeaturedDocs())
+                .extracting(ShowcaseDocVO::getSlug, ShowcaseDocVO::getSubGroupId, ShowcaseDocVO::getSubGroupTitle)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("maven-1", "11", "Maven"),
+                        org.assertj.core.groups.Tuple.tuple("spring-1", "12", "Spring"),
+                        org.assertj.core.groups.Tuple.tuple("mybatis-1", "13", "MyBatis"),
+                        org.assertj.core.groups.Tuple.tuple("docker-1", "14", "Docker"),
+                        org.assertj.core.groups.Tuple.tuple("maven-2", "11", "Maven"),
+                        org.assertj.core.groups.Tuple.tuple("spring-2", "12", "Spring")
+                );
+
+        HomeShowcaseSectionVO flatSection = anonHome.getShowcaseSections().get(1);
+        assertThat(flatSection.getSubGroups()).isEmpty();
+        assertThat(flatSection.getSubPreview()).isEqualTo("第一篇 / 第二篇 / 第三篇");
+        assertThat(flatSection.getFeaturedDocs())
+                .extracting(ShowcaseDocVO::getSlug, ShowcaseDocVO::getSubGroupId, ShowcaseDocVO::getSubGroupTitle)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("e1", "", ""),
+                        org.assertj.core.groups.Tuple.tuple("e2", "", ""),
+                        org.assertj.core.groups.Tuple.tuple("e3", "", ""),
+                        org.assertj.core.groups.Tuple.tuple("e4", "", "")
+                );
+
+        // Authenticated sees private subGroup too
+        HomeVO ownerHome = siteHomeService.getHome(true);
+        assertThat(ownerHome.getShowcaseSections().getFirst().getSubGroups()).hasSize(5);
+    }
+
+    @Test
+    void listSectionDocsScopesBySubGroupRespectsDfsOrderAndClampsLimit() {
+        DocNode section = DocNode.builder().id(1L).parentId(0L).nodeType("GROUP").slug("java").title("Java")
+                .visibility("PUBLIC").depth(1).sortOrder(10).isPublished(false).deletedTs(0L).build();
+        DocNode sg1 = DocNode.builder().id(11L).parentId(1L).nodeType("GROUP").slug("maven").title("Maven")
+                .visibility("PUBLIC").depth(2).sortOrder(10).isPublished(false).deletedTs(0L).build();
+        DocNode sg2 = DocNode.builder().id(12L).parentId(1L).nodeType("GROUP").slug("spring").title("Spring")
+                .visibility("PUBLIC").depth(2).sortOrder(20).isPublished(false).deletedTs(0L).build();
+        DocNode m1 = DocNode.builder().id(111L).parentId(11L).nodeType("DOC").slug("m1").title("M1")
+                .visibility("PUBLIC").depth(3).sortOrder(10).isPublished(true).deletedTs(0L).build();
+        DocNode m2 = DocNode.builder().id(112L).parentId(11L).nodeType("DOC").slug("m2").title("M2")
+                .visibility("PUBLIC").depth(3).sortOrder(20).isPublished(true).deletedTs(0L).build();
+        DocNode mPriv = DocNode.builder().id(113L).parentId(11L).nodeType("DOC").slug("m-priv").title("M Priv")
+                .visibility("PRIVATE").depth(3).sortOrder(30).isPublished(true).deletedTs(0L).build();
+        DocNode s1 = DocNode.builder().id(121L).parentId(12L).nodeType("DOC").slug("s1").title("S1")
+                .visibility("PUBLIC").depth(3).sortOrder(10).isPublished(true).deletedTs(0L).build();
+
+        when(docNodeMapper.selectList(any())).thenReturn(List.of(section, sg1, sg2, m1, m2, mPriv, s1));
+
+        // DFS order across whole section (limit=3)
+        List<ShowcaseDocVO> sectionAll = siteHomeService.listSectionDocs(1L, null, 3, false);
+        assertThat(sectionAll).extracting(ShowcaseDocVO::getSlug).containsExactly("m1", "m2", "s1");
+
+        // Scoped to subGroup 11 (anonymous hides m-priv)
+        List<ShowcaseDocVO> sgAnon = siteHomeService.listSectionDocs(1L, 11L, 6, false);
+        assertThat(sgAnon)
+                .extracting(ShowcaseDocVO::getSlug, ShowcaseDocVO::getSubGroupId, ShowcaseDocVO::getSubGroupTitle)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("m1", "11", "Maven"),
+                        org.assertj.core.groups.Tuple.tuple("m2", "11", "Maven")
+                );
+
+        // Authenticated includes private doc
+        List<ShowcaseDocVO> sgOwner = siteHomeService.listSectionDocs(1L, 11L, 99, true);
+        assertThat(sgOwner).extracting(ShowcaseDocVO::getSlug).containsExactly("m1", "m2", "m-priv");
+
+        // limit < 1 clamps to 1
+        List<ShowcaseDocVO> clampedLow = siteHomeService.listSectionDocs(1L, null, 0, false);
+        assertThat(clampedLow).hasSize(1);
+        assertThat(clampedLow.getFirst().getSlug()).isEqualTo("m1");
+
+        // Missing section or unknown subGroup returns empty list
+        assertThat(siteHomeService.listSectionDocs(999L, null, 6, false)).isEmpty();
+        assertThat(siteHomeService.listSectionDocs(1L, 999L, 6, false)).isEmpty();
+    }
+
+    @Test
+    void navLinksValidatePersistAndFallbackSafely() {
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_SITE_TITLE)).thenReturn(null);
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_SITE_TAGLINE)).thenReturn(null);
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_UPLOAD_MAX_IMAGE_MB)).thenReturn(null);
+        when(sysUserMapper.selectOne(any())).thenReturn(null);
+
+        // Malformed JSON falls back to empty list
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_SITE_NAV_LINKS)).thenReturn(
+                SysConfig.builder().configKey(SiteConfigService.KEY_SITE_NAV_LINKS).configValue("{not-json").build());
+        assertThat(siteConfigService.getNavLinks()).isEmpty();
+        assertThat(siteConfigService.getSiteInfo().getNavLinks()).isEmpty();
+
+        // Valid JSON parses cleanly and filters unsafe URLs
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_SITE_NAV_LINKS)).thenReturn(
+                SysConfig.builder().configKey(SiteConfigService.KEY_SITE_NAV_LINKS)
+                        .configValue("[{\"title\":\"GitHub\",\"url\":\"https://github.com/zhige\"},{\"title\":\"Bad\",\"url\":\"javascript:alert(1)\"}]")
+                        .build());
+        assertThat(siteConfigService.getNavLinks())
+                .containsExactly(new SiteNavLinkVO("GitHub", "https://github.com/zhige"));
+
+        // Persist valid links (max 6, trimmed)
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_SITE_NAV_LINKS)).thenReturn(null);
+        siteConfigService.updateSiteSettings(new UpdateSiteSettingsRequest(
+                "知阁",
+                "笔记",
+                10,
+                List.of(
+                        new SiteNavLinkVO("  Docs  ", "  https://docs.example.com/guide  "),
+                        new SiteNavLinkVO("Blog", "http://blog.example.com")
+                )
+        ));
+        org.mockito.ArgumentCaptor<SysConfig> captor = org.mockito.ArgumentCaptor.forClass(SysConfig.class);
+        verify(sysConfigMapper, org.mockito.Mockito.atLeastOnce()).insert(captor.capture());
+        assertThat(captor.getAllValues())
+                .filteredOn(c -> SiteConfigService.KEY_SITE_NAV_LINKS.equals(c.getConfigKey()))
+                .singleElement()
+                .extracting(SysConfig::getConfigValue)
+                .isEqualTo("[{\"title\":\"Docs\",\"url\":\"https://docs.example.com/guide\"},{\"title\":\"Blog\",\"url\":\"http://blog.example.com\"}]");
+
+        // Reject javascript: URL
+        assertThatThrownBy(() -> siteConfigService.updateSiteSettings(new UpdateSiteSettingsRequest(
+                "知阁", "笔记", 10, List.of(new SiteNavLinkVO("XSS", "javascript:alert(1)"))
+        )))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.BAD_REQUEST);
+
+        // Reject > 6 links
+        List<SiteNavLinkVO> sevenLinks = new ArrayList<>();
+        for (int i = 1; i <= 7; i++) {
+            sevenLinks.add(new SiteNavLinkVO("Link" + i, "https://example.com/" + i));
+        }
+        assertThatThrownBy(() -> siteConfigService.updateSiteSettings(new UpdateSiteSettingsRequest(
+                "知阁", "笔记", 10, sevenLinks
+        )))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.BAD_REQUEST);
+
+        // Reject blank title, title > 24 chars, relative URL, empty host https://
+        assertThatThrownBy(() -> siteConfigService.updateSiteSettings(new UpdateSiteSettingsRequest(
+                "知阁", "笔记", 10, List.of(new SiteNavLinkVO("   ", "https://example.com"))
+        ))).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> siteConfigService.updateSiteSettings(new UpdateSiteSettingsRequest(
+                "知阁", "笔记", 10, List.of(new SiteNavLinkVO("a".repeat(25), "https://example.com"))
+        ))).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> siteConfigService.updateSiteSettings(new UpdateSiteSettingsRequest(
+                "知阁", "笔记", 10, List.of(new SiteNavLinkVO("Rel", "/notes/intro"))
+        ))).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> siteConfigService.updateSiteSettings(new UpdateSiteSettingsRequest(
+                "知阁", "笔记", 10, List.of(new SiteNavLinkVO("EmptyHost", "https://"))
+        ))).isInstanceOf(BizException.class);
     }
 
     private void stubDefaultSiteConfig() {

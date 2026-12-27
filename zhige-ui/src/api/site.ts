@@ -4,6 +4,7 @@ import type {
   HomeArticlesQuery,
   HomeData,
   RecentDoc,
+  ShowcaseDoc,
   SiteInfo,
   UpdateSiteSettingsPayload,
 } from '@/types/site'
@@ -18,6 +19,27 @@ export async function getSiteInfo(): Promise<SiteInfo> {
 /** 获取首页聚合数据（GET /api/home） */
 export async function getHomeData(): Promise<HomeData> {
   return http.get<HomeData>('/home', {
+    skipAuthRefresh: !getAccessToken(),
+  })
+}
+
+/** 按一级专题与二级子目录筛选首页导览文章（GET /api/home/section-docs） */
+export async function getHomeSectionDocs(params: {
+  sectionId: string
+  subGroupId?: string
+  limit?: number
+}): Promise<ShowcaseDoc[]> {
+  const query: Record<string, string | number> = {
+    sectionId: params.sectionId,
+  }
+  if (params.subGroupId?.trim()) {
+    query.subGroupId = params.subGroupId.trim()
+  }
+  if (params.limit && params.limit > 0) {
+    query.limit = params.limit
+  }
+  return http.get<ShowcaseDoc[]>('/home/section-docs', {
+    params: query,
     skipAuthRefresh: !getAccessToken(),
   })
 }

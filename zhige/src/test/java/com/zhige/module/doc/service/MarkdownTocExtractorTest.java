@@ -94,4 +94,24 @@ class MarkdownTocExtractorTest {
         assertThat(MarkdownTocExtractor.countWords("   ")).isZero();
         assertThat(MarkdownTocExtractor.countWords(null)).isZero();
     }
+
+    @Test
+    void supportsVdoingRawHtmlHeadingsAndStripsHtmlInWordCount() {
+        String md = """
+                <h1>真实标题</h1>
+
+                <h2>这里以SpringBoot3为例</h2>
+                <h3><strong>RBAC</strong></h3>
+                <figure><img src="https://cdn.example.com/a.png" alt="架构图" /><figcaption>架构图</figcaption></figure>
+                正文<font color="red">红色文字</font>
+                """;
+
+        assertThat(MarkdownTocExtractor.extractFirstH1(md)).isEqualTo("真实标题");
+        List<TocItemVO> toc = MarkdownTocExtractor.extractToc(md);
+        assertThat(toc).extracting(TocItemVO::getTitle)
+                .containsExactly("这里以SpringBoot3为例", "RBAC");
+        assertThat(toc).extracting(TocItemVO::getLevel).containsExactly(2, 3);
+        // 真实标题(4) + 这里以(3) SpringBoot3(1) 为例(2) + RBAC(1) + 架构图(3) + 正文(2) 红色文字(4)
+        assertThat(MarkdownTocExtractor.countWords(md)).isEqualTo(20);
+    }
 }

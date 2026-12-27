@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, provide, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import {
   NButton,
   NForm,
@@ -15,8 +15,13 @@ import {
   type SelectOption,
 } from 'naive-ui'
 import {
+  Check,
+  ChevronsUpDown,
   FilePlus2,
+  FileText,
+  Folder,
   FolderPlus,
+  FolderTree,
   Link2,
   Upload,
 } from 'lucide-vue-next'
@@ -38,10 +43,13 @@ import type {
 import {
   ROOT_PARENT_ID,
   collectAncestorIds,
-  collectExpandableIds,
+  extractTopSections,
+  findNodeById,
   findNodeBySlug,
-  validateDropToRootEnd,
+  resolveSidebarScope,
+  validateDropToParentEnd,
   validateTreeDrop,
+  type TopSectionItem,
 } from '@/utils/docTree'
 import { toastError, toastSuccess, toastWarning } from '@/utils/feedback'
 import {
@@ -57,11 +65,13 @@ const props = withDefaults(
   defineProps<{
     nodes: NoteTreeNode[]
     activeSlug?: string
+    preferredSectionSlug?: string
     ownerMode?: boolean
     loading?: boolean
   }>(),
   {
     activeSlug: '',
+    preferredSectionSlug: '',
     ownerMode: false,
     loading: false,
   },
@@ -69,6 +79,8 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'select-node', node: NoteTreeNode): void
+  (e: 'select-section', section: TopSectionItem): void
+  (e: 'active-section-change', sectionId: string | null): void
   (e: 'tree-updated', nodes: NoteTreeNode[]): void
   (e: 'node-created', node: NoteTreeNode): void
   (e: 'node-updated', node: NoteTreeNode): void
@@ -80,41 +92,169 @@ const dialog = useDialog()
 const importInputRef = ref<HTMLInputElement | null>(null)
 const importing = ref(false)
 
+const scopeMode = ref<'section' | 'all'>('section')
+const switcherOpen = ref(false)
+const switcherRef = ref<HTMLElement | null>(null)
+
 const expandedIds = ref<Set<string>>(new Set())
-const initializedExpand = ref(false)
+const lastExpandedSlug = ref<string | null>(null)
+const lastExpandedSectionId = ref<string | null>(null)
 const draggedId = ref<string | null>(null)
 const dropIndicator = ref<DropIndicatorState | null>(null)
 const rootEndHover = ref(false)
+const rootEndAllowed = ref(true)
+const rootEndReason = ref('')
 const busyMove = ref(false)
 
-function ensureAncestorsExpanded(): void {
-  if (!initializedExpand.value && props.nodes.length > 0) {
-    const initial = new Set<string>(collectExpandableIds(props.nodes))
-    expandedIds.value = initial
-    initializedExpand.value = true
+const topSections = computed(() => extractTopSections(props.nodes))
+const selectableSections = computed(() =>
+  props.ownerMode
+    ? topSections.value
+    : topSections.value.filter((section) => Boolean(section.firstDocSlug)),
+)
+const resolvedScope = computed(() =>
+  resolveSidebarScope(props.nodes, props.activeSlug, props.preferredSectionSlug),
+)
+const activeSection = computed(() => resolvedScope.value.activeSection)
+const effectiveScopeMode = computed<'section' | 'all'>(() =>
+  props.ownerMode ? scopeMode.value : 'section',
+)
+const displayNodes = computed(() =>
+  effectiveScopeMode.value === 'all' ? props.nodes : resolvedScope.value.scopedNodes,
+)
+const effectiveDepthOffset = computed(() =>
+  effectiveScopeMode.value === 'all' ? 0 : resolvedScope.value.depthOffset,
+)
+const defaultCreateParentId = computed(() =>
+  effectiveScopeMode.value === 'all'
+    ? ROOT_PARENT_ID
+    : resolvedScope.value.defaultCreateParentId,
+)
+const showScopeToggle = computed(
+  () => props.ownerMode && (activeSection.value !== null || topSections.value.length > 0),
+)
+const switcherTitle = computed(() => {
+  if (effectiveScopeMode.value === 'all') return '全部目录'
+  return activeSection.value?.title ?? '全部目录'
+})
+const hasSwitcherMenu = computed(() => selectableSections.value.length > 0)
+const createContextLabel = computed(() => {
+  if (effectiveScopeMode.value === 'all' || !activeSection.value) {
+    return '根目录'
   }
+  return '本专题'
+})
+const dropTargetParentId = computed(() =>
+  effectiveScopeMode.value === 'section' && activeSection.value
+    ? activeSection.value.id
+    : ROOT_PARENT_ID,
+)
+const canDropToEnd = computed(() =>
+  Boolean(draggedId.value && draggedId.value !== dropTargetParentId.value),
+)
+const dropEndLabel = computed(() => {
+  if (dropTargetParentId.value !== ROOT_PARENT_ID && activeSection.value) {
+    return `移至「${activeSection.value.title}」末尾`
+  }
+  return '移至根目录末尾'
+})
+const emptyHintText = computed(() => {
+  if (effectiveScopeMode.value === 'section' && activeSection.value) {
+    return `「${activeSection.value.title}」暂无文档`
+  }
+  return '暂无目录内容'
+})
+
+watch(
+  () => activeSection.value?.id ?? null,
+  (sectionId) => {
+    emit('active-section-change', sectionId)
+  },
+  { immediate: true },
+)
+
+watch(
+  () => props.ownerMode,
+  (isOwner) => {
+    if (!isOwner) {
+      scopeMode.value = 'section'
+    }
+  },
+)
+
+/** 手风琴自动展开：切换文档时仅展开当前文档的祖先路径（及自身若有子项） */
+function syncAccordionExpansion(): void {
+  if (props.nodes.length === 0) return
+
   if (props.activeSlug) {
     const current = findNodeBySlug(props.nodes, props.activeSlug)
-    if (current) {
-      const ancestors = collectAncestorIds(props.nodes, current.id)
-      if (ancestors && ancestors.length > 0) {
-        const next = new Set(expandedIds.value)
-        for (const id of ancestors) {
-          next.add(id)
-        }
-        expandedIds.value = next
-      }
+    if (!current) return
+    if (lastExpandedSlug.value === props.activeSlug) return
+    const ancestors = collectAncestorIds(props.nodes, current.id) ?? []
+    const next = new Set<string>(ancestors)
+    if ((current.children?.length ?? 0) > 0) {
+      next.add(current.id)
     }
+    expandedIds.value = next
+    lastExpandedSlug.value = props.activeSlug
+    lastExpandedSectionId.value = activeSection.value?.id ?? null
+    return
+  }
+
+  const sectionId = activeSection.value?.id ?? null
+  if (lastExpandedSlug.value !== '' || lastExpandedSectionId.value !== sectionId) {
+    expandedIds.value = sectionId ? new Set([sectionId]) : new Set()
+    lastExpandedSlug.value = ''
+    lastExpandedSectionId.value = sectionId
   }
 }
 
 watch(
-  [() => props.nodes, () => props.activeSlug],
+  [() => props.nodes, () => props.activeSlug, () => activeSection.value?.id],
   () => {
-    ensureAncestorsExpanded()
+    syncAccordionExpansion()
   },
   { immediate: true },
 )
+
+function toggleSwitcher(): void {
+  if (!hasSwitcherMenu.value) return
+  switcherOpen.value = !switcherOpen.value
+}
+
+function closeSwitcher(): void {
+  switcherOpen.value = false
+}
+
+function handlePickSection(section: TopSectionItem): void {
+  closeSwitcher()
+  scopeMode.value = 'section'
+  emit('select-section', section)
+}
+
+function handleSwitcherOutsideClick(event: MouseEvent): void {
+  if (!switcherOpen.value) return
+  const target = event.target as Node | null
+  if (target && switcherRef.value && !switcherRef.value.contains(target)) {
+    closeSwitcher()
+  }
+}
+
+function handleSwitcherKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && switcherOpen.value) {
+    closeSwitcher()
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('click', handleSwitcherOutsideClick)
+  document.addEventListener('keydown', handleSwitcherKeydown)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', handleSwitcherOutsideClick)
+  document.removeEventListener('keydown', handleSwitcherKeydown)
+})
 
 function toggleExpand(nodeId: string): void {
   const next = new Set(expandedIds.value)
@@ -228,7 +368,12 @@ const formRules: FormRules = {
   ],
 }
 
-function openCreate(type: NoteNodeType, parentId = ROOT_PARENT_ID): void {
+const createParentLabel = computed(() => {
+  if (formModel.parentId === ROOT_PARENT_ID) return ''
+  return findNodeById(props.nodes, formModel.parentId)?.title ?? ''
+})
+
+function openCreate(type: NoteNodeType, parentId = defaultCreateParentId.value): void {
   modalMode.value = 'create'
   editingNodeId.value = null
   formModel.parentId = parentId
@@ -369,8 +514,14 @@ async function handleImportChange(event: Event): Promise<void> {
   }
 
   importing.value = true
+  const targetParentId = defaultCreateParentId.value
   try {
-    const created = await importMarkdownNote(file, ROOT_PARENT_ID, 'PUBLIC')
+    const created = await importMarkdownNote(file, targetParentId, 'PUBLIC')
+    if (targetParentId !== ROOT_PARENT_ID) {
+      const next = new Set(expandedIds.value)
+      next.add(targetParentId)
+      expandedIds.value = next
+    }
     toastSuccess(`已导入「${created.title}」（草稿状态）`)
     emit('node-created', created)
   } catch (error: unknown) {
@@ -403,6 +554,8 @@ function clearDrag(): void {
   draggedId.value = null
   dropIndicator.value = null
   rootEndHover.value = false
+  rootEndAllowed.value = true
+  rootEndReason.value = ''
 }
 
 async function commitDrop(targetId: string, position: DropPosition): Promise<void> {
@@ -442,25 +595,40 @@ async function commitDrop(targetId: string, position: DropPosition): Promise<voi
 }
 
 function handleRootEndDragOver(event: DragEvent): void {
-  if (!props.ownerMode || !draggedId.value) return
+  if (!props.ownerMode || !draggedId.value || !canDropToEnd.value) return
   event.preventDefault()
   dropIndicator.value = null
+  const check = validateDropToParentEnd(props.nodes, draggedId.value, dropTargetParentId.value)
   rootEndHover.value = true
+  rootEndAllowed.value = check.allowed
+  rootEndReason.value = check.reason ?? ''
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = check.allowed ? 'move' : 'none'
+  }
 }
 
 function handleRootEndDragLeave(): void {
   rootEndHover.value = false
+  rootEndAllowed.value = true
+  rootEndReason.value = ''
 }
 
 async function handleRootEndDrop(event: DragEvent): Promise<void> {
-  if (!props.ownerMode || !draggedId.value) return
+  if (!props.ownerMode || !draggedId.value || !canDropToEnd.value) return
   event.preventDefault()
   const sourceId = draggedId.value
+  const targetParentId = dropTargetParentId.value
   clearDrag()
   if (busyMove.value) return
 
-  const check = validateDropToRootEnd(props.nodes, sourceId)
-  if (!check.allowed || check.isNoOp || check.targetParentId === undefined || check.targetIndex === undefined) {
+  const check = validateDropToParentEnd(props.nodes, sourceId, targetParentId)
+  if (!check.allowed) {
+    if (!check.isNoOp && check.reason) {
+      toastWarning(check.reason)
+    }
+    return
+  }
+  if (check.isNoOp || check.targetParentId === undefined || check.targetIndex === undefined) {
     return
   }
 
@@ -470,6 +638,11 @@ async function handleRootEndDrop(event: DragEvent): Promise<void> {
       targetParentId: check.targetParentId,
       targetIndex: check.targetIndex,
     })
+    if (check.targetParentId !== ROOT_PARENT_ID) {
+      const nextExpanded = new Set(expandedIds.value)
+      nextExpanded.add(check.targetParentId)
+      expandedIds.value = nextExpanded
+    }
     emit('tree-updated', nextTree)
   } catch (error: unknown) {
     toastError(error instanceof ApiError ? error.message : '移动节点失败')
@@ -482,6 +655,7 @@ async function handleRootEndDrop(event: DragEvent): Promise<void> {
 provide(NOTE_TREE_CTX_KEY, {
   ownerMode: computed(() => props.ownerMode),
   activeSlug: computed(() => props.activeSlug),
+  depthOffset: effectiveDepthOffset,
   expandedIds,
   draggedId,
   dropIndicator,
@@ -500,47 +674,162 @@ provide(NOTE_TREE_CTX_KEY, {
 
 <template>
   <nav class="nst-wrap" aria-label="目录">
-    <!-- 顶部栏：标题 + 站长原地工具栏 -->
+    <!-- 顶部栏：专题切换下拉 + 站长「本专题 / 全站」切换 -->
     <div class="nst-header">
-      <span class="nst-label">目录</span>
-      <div v-if="ownerMode" class="nst-toolbar">
-        <button
-          type="button"
-          class="nst-tool-btn"
-          title="新建文档"
-          aria-label="新建文档"
-          @click="openCreate('DOC')"
+      <div class="nst-scope-row">
+        <div ref="switcherRef" class="nst-switcher-wrap">
+          <button
+            v-if="hasSwitcherMenu"
+            type="button"
+            class="nst-switcher-btn"
+            :class="{ 'is-open': switcherOpen }"
+            :aria-expanded="switcherOpen"
+            aria-haspopup="menu"
+            :title="`当前范围：${switcherTitle}（点击切换专题）`"
+            @click="toggleSwitcher"
+          >
+            <FolderTree
+              v-if="effectiveScopeMode === 'all' || !activeSection"
+              :size="13.5"
+              :stroke-width="1.95"
+              class="nst-switcher-icon"
+            />
+            <Folder
+              v-else-if="activeSection.nodeType === 'GROUP'"
+              :size="13.5"
+              :stroke-width="1.95"
+              class="nst-switcher-icon is-accent"
+            />
+            <FileText
+              v-else
+              :size="13.5"
+              :stroke-width="1.95"
+              class="nst-switcher-icon is-accent"
+            />
+            <span class="nst-switcher-label">{{ switcherTitle }}</span>
+            <ChevronsUpDown :size="13" class="nst-switcher-caret" />
+          </button>
+
+          <div v-else class="nst-static-title">
+            <FolderTree :size="13.5" :stroke-width="1.95" class="nst-switcher-icon" />
+            <span class="nst-switcher-label">{{ switcherTitle }}</span>
+          </div>
+
+          <Transition name="nst-pop">
+            <div
+              v-if="switcherOpen"
+              class="nst-switcher-menu"
+              role="menu"
+              aria-label="切换专题"
+            >
+              <div class="nst-menu-head">切换专题</div>
+              <ul class="nst-menu-list">
+                <li v-for="section in selectableSections" :key="section.id">
+                  <button
+                    type="button"
+                    class="nst-menu-item"
+                    :class="{
+                      'is-active':
+                        effectiveScopeMode === 'section' && activeSection?.id === section.id,
+                    }"
+                    role="menuitem"
+                    @click="handlePickSection(section)"
+                  >
+                    <Folder
+                      v-if="section.nodeType === 'GROUP'"
+                      :size="13.5"
+                      :stroke-width="1.85"
+                      class="nst-menu-item-icon"
+                    />
+                    <FileText
+                      v-else
+                      :size="13.5"
+                      :stroke-width="1.85"
+                      class="nst-menu-item-icon"
+                    />
+                    <span class="min-w-0 flex-1 truncate text-left">{{ section.title }}</span>
+                    <span class="nst-menu-count">{{ section.docCount }}</span>
+                    <Check
+                      v-if="effectiveScopeMode === 'section' && activeSection?.id === section.id"
+                      :size="13"
+                      :stroke-width="2.2"
+                      class="shrink-0 text-accent-text"
+                    />
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </Transition>
+        </div>
+
+        <!-- 站长视图范围切换：本专题 | 全站 -->
+        <div
+          v-if="showScopeToggle"
+          class="nst-seg"
+          role="group"
+          aria-label="目录范围"
         >
-          <FilePlus2 :size="14" />
-        </button>
-        <button
-          type="button"
-          class="nst-tool-btn"
-          title="新建分组"
-          aria-label="新建分组"
-          @click="openCreate('GROUP')"
-        >
-          <FolderPlus :size="14" />
-        </button>
-        <button
-          type="button"
-          class="nst-tool-btn"
-          title="新建外链"
-          aria-label="新建外链"
-          @click="openCreate('LINK')"
-        >
-          <Link2 :size="14" />
-        </button>
-        <button
-          type="button"
-          class="nst-tool-btn"
-          :disabled="importing"
-          title="导入 .md 文件"
-          aria-label="导入 Markdown"
-          @click="triggerImportMd"
-        >
-          <Upload :size="14" />
-        </button>
+          <button
+            type="button"
+            class="nst-seg-btn"
+            :class="{ 'is-active': scopeMode === 'section' }"
+            @click="scopeMode = 'section'"
+          >
+            本专题
+          </button>
+          <button
+            type="button"
+            class="nst-seg-btn"
+            :class="{ 'is-active': scopeMode === 'all' }"
+            @click="scopeMode = 'all'"
+          >
+            全站
+          </button>
+        </div>
+      </div>
+
+      <!-- 站长原地操作条 -->
+      <div v-if="ownerMode" class="nst-action-row">
+        <span class="nst-action-hint">新建至{{ createContextLabel }}</span>
+        <div class="nst-toolbar">
+          <button
+            type="button"
+            class="nst-tool-btn"
+            :title="`新建文档（至${createContextLabel}）`"
+            aria-label="新建文档"
+            @click="openCreate('DOC')"
+          >
+            <FilePlus2 :size="14" />
+          </button>
+          <button
+            type="button"
+            class="nst-tool-btn"
+            :title="`新建分组（至${createContextLabel}）`"
+            aria-label="新建分组"
+            @click="openCreate('GROUP')"
+          >
+            <FolderPlus :size="14" />
+          </button>
+          <button
+            type="button"
+            class="nst-tool-btn"
+            :title="`新建外链（至${createContextLabel}）`"
+            aria-label="新建外链"
+            @click="openCreate('LINK')"
+          >
+            <Link2 :size="14" />
+          </button>
+          <button
+            type="button"
+            class="nst-tool-btn"
+            :disabled="importing"
+            :title="`导入 .md 文件（至${createContextLabel}）`"
+            aria-label="导入 Markdown"
+            @click="triggerImportMd"
+          >
+            <Upload :size="14" />
+          </button>
+        </div>
       </div>
     </div>
 
@@ -558,8 +847,8 @@ provide(NOTE_TREE_CTX_KEY, {
     </div>
 
     <!-- 空目录提示 -->
-    <div v-else-if="nodes.length === 0" class="nst-empty">
-      <p>暂无目录内容</p>
+    <div v-else-if="displayNodes.length === 0" class="nst-empty">
+      <p>{{ emptyHintText }}</p>
       <button
         v-if="ownerMode"
         type="button"
@@ -574,23 +863,25 @@ provide(NOTE_TREE_CTX_KEY, {
     <template v-else>
       <ul class="nst-list">
         <NoteSidebarNode
-          v-for="node in nodes"
+          v-for="node in displayNodes"
           :key="node.id"
           :node="node"
-          :level="0"
         />
       </ul>
 
-      <!-- 拖拽到根目录末尾热区 -->
+      <!-- 拖拽到当前作用域末尾热区 -->
       <div
-        v-if="ownerMode && draggedId"
+        v-if="ownerMode && canDropToEnd"
         class="nst-root-drop"
-        :class="{ 'is-active': rootEndHover }"
+        :class="{
+          'is-active': rootEndHover && rootEndAllowed,
+          'is-invalid': rootEndHover && !rootEndAllowed,
+        }"
         @dragover="handleRootEndDragOver"
         @dragleave="handleRootEndDragLeave"
         @drop="handleRootEndDrop"
       >
-        移至根目录末尾
+        {{ rootEndHover && !rootEndAllowed && rootEndReason ? rootEndReason : dropEndLabel }}
       </div>
     </template>
 
@@ -603,6 +894,12 @@ provide(NOTE_TREE_CTX_KEY, {
       :mask-closable="!modalSubmitting"
       :closable="!modalSubmitting"
     >
+      <p
+        v-if="modalMode === 'create' && createParentLabel"
+        class="nst-modal-parent-hint"
+      >
+        所属父级：<span>{{ createParentLabel }}</span>
+      </p>
       <NForm
         ref="formRef"
         :model="formModel"
@@ -700,19 +997,252 @@ provide(NOTE_TREE_CTX_KEY, {
 
 .nst-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 8px;
-  padding: 0 6px 10px;
-  margin-bottom: 6px;
+  padding: 0 2px 10px;
+  margin-bottom: 8px;
   border-bottom: 1px solid var(--zg-border-subtle);
 }
 
-.nst-label {
-  font-size: 12px;
-  font-weight: 620;
+.nst-scope-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nst-switcher-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.nst-switcher-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
   color: var(--zg-text-primary);
-  letter-spacing: 0.02em;
+  font-size: 13px;
+  font-weight: 620;
+  cursor: pointer;
+  min-width: 0;
+  transition: background-color 120ms var(--zg-ease), border-color 120ms var(--zg-ease);
+}
+
+.nst-switcher-btn:hover,
+.nst-switcher-btn.is-open {
+  background-color: var(--zg-bg-hover);
+  border-color: var(--zg-border-default);
+}
+
+.nst-static-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 6px;
+  color: var(--zg-text-primary);
+  font-size: 13px;
+  font-weight: 620;
+  min-width: 0;
+}
+
+.nst-switcher-icon {
+  flex-shrink: 0;
+  color: var(--zg-text-muted);
+}
+
+.nst-switcher-icon.is-accent {
+  color: var(--zg-accent-text);
+}
+
+.nst-switcher-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  letter-spacing: -0.01em;
+}
+
+.nst-switcher-caret {
+  flex-shrink: 0;
+  color: var(--zg-text-faint);
+}
+
+.nst-switcher-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  min-width: 214px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-elevated);
+  box-shadow: var(--zg-shadow-popover), var(--zg-specular-top);
+}
+
+.nst-menu-head {
+  padding: 3px 8px 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--zg-text-faint);
+}
+
+.nst-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(52vh, 320px);
+  overflow-y: auto;
+}
+
+.nst-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 6.5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--zg-text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 110ms var(--zg-ease), color 110ms var(--zg-ease);
+}
+
+.nst-menu-item:hover {
+  background-color: var(--zg-bg-hover);
+  color: var(--zg-text-primary);
+}
+
+.nst-menu-item.is-active {
+  background-color: var(--zg-accent-soft);
+  color: var(--zg-accent-text);
+  font-weight: 580;
+}
+
+.nst-menu-item-icon {
+  flex-shrink: 0;
+  color: var(--zg-text-faint);
+}
+
+.nst-menu-item.is-active .nst-menu-item-icon {
+  color: var(--zg-accent-text);
+}
+
+.nst-menu-count {
+  flex-shrink: 0;
+  padding: 0 5.5px;
+  border-radius: 999px;
+  background-color: var(--zg-bg-muted);
+  color: var(--zg-text-faint);
+  font-family: var(--zg-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+}
+
+.nst-menu-item.is-active .nst-menu-count {
+  background-color: var(--zg-bg-elevated);
+  color: var(--zg-accent-text);
+}
+
+.nst-pop-enter-active,
+.nst-pop-leave-active {
+  transition: opacity 120ms var(--zg-ease), transform 120ms var(--zg-ease);
+}
+
+.nst-pop-enter-from,
+.nst-pop-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.985);
+}
+
+.nst-seg {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1px solid var(--zg-border-subtle);
+  background-color: var(--zg-bg-muted);
+}
+
+.nst-seg-btn {
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--zg-text-muted);
+  font-size: 11px;
+  font-weight: 540;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms var(--zg-ease), color 120ms var(--zg-ease),
+    box-shadow 120ms var(--zg-ease);
+}
+
+.nst-seg-btn:hover:not(.is-active) {
+  color: var(--zg-text-primary);
+}
+
+.nst-seg-btn.is-active {
+  background-color: var(--zg-bg-elevated);
+  color: var(--zg-text-primary);
+  font-weight: 600;
+  box-shadow: var(--zg-shadow-soft);
+}
+
+.nst-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px 0 6px;
+}
+
+.nst-action-hint {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--zg-text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nst-modal-parent-hint {
+  margin: -4px 0 12px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background-color: var(--zg-bg-subtle);
+  border: 1px solid var(--zg-border-subtle);
+  font-size: 12px;
+  color: var(--zg-text-muted);
+}
+
+.nst-modal-parent-hint span {
+  font-weight: 580;
+  color: var(--zg-text-primary);
 }
 
 .nst-toolbar {
@@ -771,6 +1301,12 @@ provide(NOTE_TREE_CTX_KEY, {
   border-color: var(--zg-accent);
   background-color: var(--zg-accent-soft);
   color: var(--zg-accent-text);
+}
+
+.nst-root-drop.is-invalid {
+  border-color: var(--zg-status-err);
+  background-color: var(--zg-status-err-bg);
+  color: var(--zg-status-err);
 }
 
 .nst-skeleton {

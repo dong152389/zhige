@@ -1,5 +1,6 @@
 package com.zhige.module.site.dto;
 
+import com.zhige.module.site.vo.SiteNavLinkVO;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -7,6 +8,8 @@ import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import java.util.List;
 
 @Data
 @NoArgsConstructor
@@ -23,4 +26,10 @@ public class UpdateSiteSettingsRequest {
     @Min(value = 1, message = "图片上传上限最小为 1 MB")
     @Max(value = 100, message = "图片上传上限最大为 100 MB")
     private Integer uploadMaxImageMb;
+
+    private List<SiteNavLinkVO> navLinks;
+
+    public UpdateSiteSettingsRequest(String title, String tagline, Integer uploadMaxImageMb) {
+        this(title, tagline, uploadMaxImageMb, null);
+    }
 }

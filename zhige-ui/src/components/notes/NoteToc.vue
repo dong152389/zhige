@@ -13,11 +13,19 @@ const props = withDefaults(
   },
 )
 
+const emit = defineEmits<{
+  (e: 'active-change', id: string): void
+}>()
+
 const filteredItems = computed(() =>
   props.items.filter((item) => item.id && (item.level === 2 || item.level === 3 || item.level === 4)),
 )
 
 const activeId = ref('')
+
+watch(activeId, (id) => {
+  emit('active-change', id)
+})
 
 let headingObserver: IntersectionObserver | null = null
 let observedHeadings: HTMLElement[] = []

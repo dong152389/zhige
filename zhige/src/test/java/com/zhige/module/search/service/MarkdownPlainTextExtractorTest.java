@@ -66,6 +66,33 @@ class MarkdownPlainTextExtractorTest {
     }
 
     @Test
+    void stripsVdoingRawHtmlButKeepsTextContent() {
+        String markdown = """
+                <figure>
+                  <img src="https://cdn.example.com/arch.png" alt="架构图" />
+                  <figcaption>MySQL 架构图</figcaption>
+                </figure>
+
+                <font color="red">重点内容</font>与<span class="orange">高亮文本</span>
+
+                <ul><li>条目一</li><li>条目二</li></ul>
+                """;
+
+        String plain = MarkdownPlainTextExtractor.toPlainText(markdown);
+
+        assertThat(plain)
+                .contains("MySQL 架构图")
+                .contains("重点内容")
+                .contains("高亮文本")
+                .contains("条目一")
+                .contains("条目二")
+                .doesNotContain("<")
+                .doesNotContain(">")
+                .doesNotContain("figcaption")
+                .doesNotContain("arch.png");
+    }
+
+    @Test
     void handlesBlankAndShortInputsGracefully() {
         assertThat(MarkdownPlainTextExtractor.toPlainText(null)).isEmpty();
         assertThat(MarkdownPlainTextExtractor.toPlainText("   ")).isEmpty();

@@ -11,7 +11,7 @@
     SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 
   /* 布局尺寸 */
-  --zg-header-height: 56px;
+  --zg-header-height: 60px;
   --zg-sidebar-width: 268px;
   --zg-toc-width: 224px;
   --zg-prose-max-width: 740px;
@@ -29,19 +29,20 @@
   color-scheme: light;
 
   /* 表面层级 */
+  --zg-bg-page: #f5f7fa;
   --zg-bg-canvas: #ffffff;
-  --zg-bg-subtle: #fafafb;
+  --zg-bg-subtle: #f8fafc;
   --zg-bg-elevated: #ffffff;
-  --zg-bg-muted: #f3f5f8;
-  --zg-bg-hover: rgba(15, 23, 42, 0.04);
-  --zg-bg-active: rgba(13, 148, 136, 0.08);
-  --zg-header-bg: rgba(255, 255, 255, 0.78);
+  --zg-bg-muted: #eef2f6;
+  --zg-bg-hover: rgba(15, 23, 42, 0.045);
+  --zg-bg-active: rgba(13, 148, 136, 0.085);
+  --zg-header-bg: rgba(255, 255, 255, 0.84);
   --zg-overlay-bg: rgba(15, 23, 42, 0.36);
 
   /* 边框体系 */
-  --zg-border-subtle: rgba(15, 23, 42, 0.055);
-  --zg-border-default: rgba(15, 23, 42, 0.08);
-  --zg-border-strong: rgba(15, 23, 42, 0.14);
+  --zg-border-subtle: rgba(15, 23, 42, 0.06);
+  --zg-border-default: rgba(15, 23, 42, 0.09);
+  --zg-border-strong: rgba(15, 23, 42, 0.16);
 
   /* 文字层级 */
   --zg-text-primary: #0f172a;
@@ -76,6 +77,10 @@
   --zg-callout-info-border: rgba(59, 130, 246, 0.2);
   --zg-callout-info-title: #1d4ed8;
 
+  --zg-callout-note-bg: rgba(139, 92, 246, 0.055);
+  --zg-callout-note-border: rgba(139, 92, 246, 0.22);
+  --zg-callout-note-title: #6d28d9;
+
   --zg-callout-warning-bg: rgba(217, 119, 6, 0.06);
   --zg-callout-warning-border: rgba(217, 119, 6, 0.24);
   --zg-callout-warning-title: #b45309;
@@ -87,6 +92,9 @@
   --zg-callout-details-bg: #fafafb;
   --zg-callout-details-border: rgba(15, 23, 42, 0.09);
   --zg-callout-details-title: #334155;
+
+  /* 高亮文本（<mark> / vdoing 笔记高亮） */
+  --zg-mark-bg: rgba(250, 204, 21, 0.38);
 
   /* 代码块与行内代码 */
   --zg-code-bg: #f8fafc;
@@ -108,12 +116,17 @@
   --zg-syn-cmt: #94a3b8;
   --zg-syn-prop: #334155;
 
-  /* 阴影（克制层级感） */
-  --zg-shadow-soft: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --zg-shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 24px -16px rgba(15, 23, 42, 0.12);
-  --zg-shadow-popover: 0 16px 48px -12px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  /* 阴影（多层柔和投影 + 顶部高光发丝线） */
+  --zg-shadow-soft: 0 1px 2px rgba(15, 23, 42, 0.045), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --zg-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -10px rgba(15, 23, 42, 0.09);
+  --zg-shadow-card-hover: 0 2px 6px rgba(15, 23, 42, 0.05), 0 16px 36px -14px rgba(15, 23, 42, 0.14);
+  --zg-shadow-showcase: 0 1px 2px rgba(15, 23, 42, 0.05), 0 18px 44px -22px rgba(15, 23, 42, 0.15);
+  --zg-specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --zg-shadow-popover: 0 4px 12px rgba(15, 23, 42, 0.06), 0 20px 48px -12px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.06);
 
-  /* 广场极淡环境光 */
+  /* 广场与首页环境光 */
+  --zg-page-atmosphere: radial-gradient(960px 420px at 18% -6%, rgba(13, 148, 136, 0.075), transparent 68%),
+    radial-gradient(760px 360px at 84% -4%, rgba(59, 130, 246, 0.055), transparent 66%);
   --zg-hero-glow: radial-gradient(640px 260px at 50% 0%, rgba(13, 148, 136, 0.075), transparent 72%);
   --zg-grid-dot: rgba(15, 23, 42, 0.055);
 
@@ -129,19 +142,20 @@
   color-scheme: dark;
 
   /* 表面层级 */
+  --zg-bg-page: #080c14;
   --zg-bg-canvas: #0b0f17;
-  --zg-bg-subtle: #0f141f;
-  --zg-bg-elevated: #121826;
-  --zg-bg-muted: #172031;
-  --zg-bg-hover: rgba(255, 255, 255, 0.05);
+  --zg-bg-subtle: #0e1420;
+  --zg-bg-elevated: #111827;
+  --zg-bg-muted: #182234;
+  --zg-bg-hover: rgba(255, 255, 255, 0.055);
   --zg-bg-active: rgba(45, 212, 191, 0.12);
-  --zg-header-bg: rgba(11, 15, 23, 0.78);
+  --zg-header-bg: rgba(8, 12, 20, 0.82);
   --zg-overlay-bg: rgba(2, 6, 15, 0.68);
 
   /* 边框体系 */
-  --zg-border-subtle: rgba(255, 255, 255, 0.055);
-  --zg-border-default: rgba(255, 255, 255, 0.08);
-  --zg-border-strong: rgba(255, 255, 255, 0.15);
+  --zg-border-subtle: rgba(255, 255, 255, 0.065);
+  --zg-border-default: rgba(255, 255, 255, 0.09);
+  --zg-border-strong: rgba(255, 255, 255, 0.16);
 
   /* 文字层级 */
   --zg-text-primary: #e2e8f0;
@@ -176,6 +190,10 @@
   --zg-callout-info-border: rgba(96, 165, 250, 0.22);
   --zg-callout-info-title: #93c5fd;
 
+  --zg-callout-note-bg: rgba(167, 139, 250, 0.075);
+  --zg-callout-note-border: rgba(167, 139, 250, 0.24);
+  --zg-callout-note-title: #c4b5fd;
+
   --zg-callout-warning-bg: rgba(251, 191, 36, 0.075);
   --zg-callout-warning-border: rgba(251, 191, 36, 0.24);
   --zg-callout-warning-title: #fcd34d;
@@ -187,6 +205,9 @@
   --zg-callout-details-bg: #101622;
   --zg-callout-details-border: rgba(255, 255, 255, 0.09);
   --zg-callout-details-title: #cbd5e1;
+
+  /* 高亮文本（<mark> / vdoing 笔记高亮） */
+  --zg-mark-bg: rgba(250, 204, 21, 0.26);
 
   /* 代码块与行内代码 */
   --zg-code-bg: #0f1522;
@@ -208,12 +229,17 @@
   --zg-syn-cmt: #64748b;
   --zg-syn-prop: #cbd5e1;
 
-  /* 阴影 */
-  --zg-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --zg-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px -18px rgba(0, 0, 0, 0.72);
-  --zg-shadow-popover: 0 20px 56px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.09);
+  /* 阴影（暗黑多层深投影 + Linear 式顶部微光） */
+  --zg-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25);
+  --zg-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px -16px rgba(0, 0, 0, 0.72);
+  --zg-shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.4), 0 20px 44px -18px rgba(0, 0, 0, 0.82);
+  --zg-shadow-showcase: 0 2px 4px rgba(0, 0, 0, 0.45), 0 24px 56px -24px rgba(0, 0, 0, 0.85);
+  --zg-specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.065);
+  --zg-shadow-popover: 0 6px 16px rgba(0, 0, 0, 0.45), 0 24px 56px -12px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.09);
 
-  /* 广场极淡环境光 */
+  /* 广场与首页环境光 */
+  --zg-page-atmosphere: radial-gradient(960px 420px at 18% -6%, rgba(45, 212, 191, 0.11), transparent 68%),
+    radial-gradient(760px 360px at 84% -4%, rgba(99, 102, 241, 0.085), transparent 66%);
   --zg-hero-glow: radial-gradient(640px 280px at 50% 0%, rgba(45, 212, 191, 0.1), transparent 72%);
   --zg-grid-dot: rgba(255, 255, 255, 0.055);
 

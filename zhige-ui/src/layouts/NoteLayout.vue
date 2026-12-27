@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { X } from 'lucide-vue-next'
+import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-vue-next'
 import SearchModal from '@/components/common/SearchModal.vue'
 import SiteHeader from '@/components/common/SiteHeader.vue'
 
@@ -17,6 +17,10 @@ withDefaults(
     sidebarCollapsed: false,
   },
 )
+
+const emit = defineEmits<{
+  (e: 'toggle-sidebar'): void
+}>()
 
 const route = useRoute()
 const searchOpen = ref(false)
@@ -59,6 +63,22 @@ watch(
 
       <!-- 中栏：正文阅读或原地 CodeMirror 6 编辑器 -->
       <main class="nl-main" :class="{ 'is-editing': editing }">
+        <!-- 桌面端左侧目录折叠 / 展开按钮 -->
+        <div v-if="!editing" class="nl-fold-anchor hidden lg:block">
+          <button
+            type="button"
+            class="nl-fold-btn"
+            :class="{ 'is-collapsed': sidebarCollapsed }"
+            :title="sidebarCollapsed ? '展开左侧目录' : '收起左侧目录'"
+            :aria-label="sidebarCollapsed ? '展开左侧目录' : '收起左侧目录'"
+            :aria-pressed="sidebarCollapsed"
+            @click="emit('toggle-sidebar')"
+          >
+            <PanelLeftOpen v-if="sidebarCollapsed" :size="15" :stroke-width="1.85" />
+            <PanelLeftClose v-else :size="15" :stroke-width="1.85" />
+          </button>
+        </div>
+
         <slot />
       </main>
 
@@ -133,8 +153,9 @@ watch(
 }
 
 .nl-sidebar {
-  border-right: 1px solid var(--zg-border-subtle);
-  background-color: var(--zg-bg-canvas);
+  border-right: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-subtle);
+  transition: var(--zg-theme-transition);
 }
 
 .nl-sidebar.is-collapsed {
@@ -158,6 +179,7 @@ watch(
 }
 
 .nl-main {
+  position: relative;
   min-width: 0;
   padding: 28px 20px 72px;
 }
@@ -172,6 +194,57 @@ watch(
   .nl-main {
     padding: 34px 52px 88px;
   }
+}
+
+.nl-fold-anchor {
+  position: sticky;
+  top: calc(var(--zg-header-height) + 14px);
+  height: 0;
+  overflow: visible;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.nl-fold-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: -26px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--zg-text-faint);
+  cursor: pointer;
+  transition: background-color 140ms var(--zg-ease), border-color 140ms var(--zg-ease),
+    color 140ms var(--zg-ease), box-shadow 140ms var(--zg-ease);
+}
+
+@media (min-width: 1280px) {
+  .nl-fold-btn {
+    margin-left: -38px;
+  }
+}
+
+.nl-fold-btn:hover {
+  background-color: var(--zg-bg-hover);
+  border-color: var(--zg-border-default);
+  color: var(--zg-text-primary);
+}
+
+.nl-fold-btn.is-collapsed {
+  background-color: var(--zg-bg-elevated);
+  border-color: var(--zg-border-default);
+  color: var(--zg-text-secondary);
+  box-shadow: var(--zg-shadow-soft), var(--zg-specular-top);
+}
+
+.nl-fold-btn.is-collapsed:hover {
+  border-color: var(--zg-accent-border);
+  background-color: var(--zg-accent-soft);
+  color: var(--zg-accent-text);
 }
 
 .nl-main.is-editing {

@@ -107,8 +107,25 @@ CREATE TABLE IF NOT EXISTS sys_file (
     KEY idx_sha256 (sha256)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文件资源表';
 
+-- 7. 用户阅读进度记录表
+CREATE TABLE IF NOT EXISTS user_read_progress (
+    id                BIGINT       NOT NULL COMMENT '主键ID',
+    user_id           BIGINT       NOT NULL COMMENT '用户ID',
+    doc_id            BIGINT       NOT NULL COMMENT '文档ID(关联 doc_node.id)',
+    progress_percent  TINYINT      NOT NULL DEFAULT 0 COMMENT '阅读进度百分比 0~100',
+    last_heading_id   VARCHAR(128) NOT NULL DEFAULT '' COMMENT '上次阅读停留的章节锚点ID',
+    read_count        INT          NOT NULL DEFAULT 1 COMMENT '累计阅读次数',
+    last_read_at      DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '最后阅读时间',
+    created_at        DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at        DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_user_doc (user_id, doc_id),
+    KEY idx_user_recent (user_id, last_read_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户阅读进度记录表';
+
 -- 初始站点与系统配置
 INSERT IGNORE INTO sys_config (config_key, config_value, description) VALUES
     ('site.title', '知阁', '站点名称'),
     ('site.tagline', '沉淀思考，构建清晰优雅的技术笔记与数字花园', '首页副标题标语'),
+    ('site.nav_links', '[]', '顶栏自定义外链配置(JSON数组)'),
     ('upload.max_image_mb', '10', '单张图片最大上传体积(MB)');

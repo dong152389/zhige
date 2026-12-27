@@ -20,7 +20,6 @@ defineOptions({ name: 'NoteSidebarNode' })
 
 const props = defineProps<{
   node: NoteTreeNode
-  level: number
 }>()
 
 const ctx = inject(NOTE_TREE_CTX_KEY)
@@ -40,7 +39,8 @@ const safeHref = computed(() =>
 )
 
 const showChevron = computed(() => hasChildren.value || (ctx.ownerMode.value && isGroup.value))
-const indentPx = computed(() => 6 + props.level * 14)
+const visualLevel = computed(() => Math.max(0, props.node.depth - 1 - ctx.depthOffset.value))
+const indentPx = computed(() => 6 + visualLevel.value * 14)
 
 const isDragged = computed(() => ctx.draggedId.value === props.node.id)
 const activeDrop = computed(() => {
@@ -229,7 +229,6 @@ function handleRowClick(): void {
         v-for="child in node.children"
         :key="child.id"
         :node="child"
-        :level="level + 1"
       />
     </ul>
   </li>
@@ -247,16 +246,20 @@ function handleRowClick(): void {
   display: flex;
   align-items: center;
   gap: 5px;
-  min-height: 31px;
-  padding: 4px 6px;
-  border-radius: 7px;
+  min-height: 32px;
+  padding: 4px 7px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   color: var(--zg-text-secondary);
   font-size: 13px;
   line-height: 1.4;
   cursor: pointer;
   user-select: none;
-  transition: background-color 120ms var(--zg-ease), color 120ms var(--zg-ease),
-    box-shadow 120ms var(--zg-ease);
+  transition:
+    background-color 130ms var(--zg-ease),
+    border-color 130ms var(--zg-ease),
+    color 130ms var(--zg-ease),
+    box-shadow 130ms var(--zg-ease);
 }
 
 .nsn-row:hover {
@@ -266,13 +269,15 @@ function handleRowClick(): void {
 
 .nsn-row.is-group {
   color: var(--zg-text-primary);
-  font-weight: 560;
+  font-weight: 580;
 }
 
 .nsn-row.is-active {
   background-color: var(--zg-accent-soft);
+  border-color: var(--zg-accent-border);
   color: var(--zg-accent-text);
-  font-weight: 590;
+  font-weight: 600;
+  box-shadow: var(--zg-specular-top);
 }
 
 .nsn-row.is-dragging {

@@ -141,26 +141,109 @@ class NoteReaderServiceTest {
     }
 
     @Test
-    void dfsPrevNextAndBreadcrumbsWorkAcrossNestedGroups() {
-        DocNode g1 = node(1L, 0L, "GROUP", "PUBLIC", false, 0);
-        DocNode d1 = node(2L, 1L, "DOC", "PUBLIC", true, 0);
-        DocNode d2 = node(3L, 1L, "DOC", "PUBLIC", true, 10);
-        DocNode d3 = node(4L, 0L, "DOC", "PUBLIC", true, 10);
+    void dfsPrevNextNavigatesWithinTopLevelGroupAndStopsAtGroupBoundaries() {
+        DocNode devToolsGroup = node(10L, 0L, "GROUP", "PUBLIC", false, 0, 1);
+        DocNode devToolsLastDoc = node(11L, 10L, "DOC", "PUBLIC", true, 0, 2);
 
-        when(docNodeMapper.selectOne(any())).thenReturn(d2);
-        when(docNodeMapper.selectList(any())).thenReturn(List.of(g1, d1, d2, d3));
+        DocNode javaWebGroup = node(1L, 0L, "GROUP", "PUBLIC", false, 10, 1);
+        DocNode mavenSubGroup = node(2L, 1L, "GROUP", "PUBLIC", false, 0, 2);
+        DocNode mavenDoc = node(3L, 2L, "DOC", "PUBLIC", true, 0, 3);
+        DocNode springSubGroup = node(4L, 1L, "GROUP", "PUBLIC", false, 10, 2);
+        DocNode springDoc = node(5L, 4L, "DOC", "PUBLIC", true, 0, 3);
+
+        DocNode standaloneDoc = node(6L, 0L, "DOC", "PUBLIC", true, 20, 1);
+
+        List<DocNode> allNodes = List.of(
+                devToolsGroup, devToolsLastDoc,
+                javaWebGroup, mavenSubGroup, mavenDoc, springSubGroup, springDoc,
+                standaloneDoc
+        );
+        when(docNodeMapper.selectList(any())).thenReturn(allNodes);
+
+        // Last doc in 开发工具 must NOT jump into Java Web
+        when(docNodeMapper.selectOne(any())).thenReturn(devToolsLastDoc);
+        when(docContentMapper.selectById(11L)).thenReturn(DocContent.builder()
+                .docId(11L)
+                .publishedContent("DevTools")
+                .publishedTocJson("[]")
+                .build());
+        NoteDetailVO devToolsDetail = noteReaderService.getNoteBySlug("s-11", false);
+        assertThat(devToolsDetail.getBreadcrumbs()).extracting(b -> b.getSlug()).containsExactly("s-10", "s-11");
+        assertThat(devToolsDetail.getPrevDoc()).isNull();
+        assertThat(devToolsDetail.getNextDoc()).isNull();
+
+        // First doc in Java Web (under Maven subfolder) has prevDoc=null, nextDoc=springDoc across sibling subfolder
+        when(docNodeMapper.selectOne(any())).thenReturn(mavenDoc);
         when(docContentMapper.selectById(3L)).thenReturn(DocContent.builder()
                 .docId(3L)
                 .publishedContent("## Section\nBody")
                 .publishedTocJson("[{\"id\":\"section\",\"title\":\"Section\",\"level\":2}]")
                 .build());
+        NoteDetailVO mavenDetail = noteReaderService.getNoteBySlug("s-3", false);
+        assertThat(mavenDetail.getBreadcrumbs()).extracting(b -> b.getSlug()).containsExactly("s-1", "s-2", "s-3");
+        assertThat(mavenDetail.getPrevDoc()).isNull();
+        assertThat(mavenDetail.getNextDoc()).isNotNull();
+        assertThat(mavenDetail.getNextDoc().getSlug()).isEqualTo("s-5");
+        assertThat(mavenDetail.getToc()).hasSize(1);
 
-        NoteDetailVO detail = noteReaderService.getNoteBySlug("s-3", false);
+        // Last doc in Java Web (under Spring subfolder) has prevDoc=mavenDoc, nextDoc=null (does NOT jump to standalone doc)
+        when(docNodeMapper.selectOne(any())).thenReturn(springDoc);
+        when(docContentMapper.selectById(5L)).thenReturn(DocContent.builder()
+                .docId(5L)
+                .publishedContent("Spring")
+                .publishedTocJson("[]")
+                .build());
+        NoteDetailVO springDetail = noteReaderService.getNoteBySlug("s-5", false);
+        assertThat(springDetail.getBreadcrumbs()).extracting(b -> b.getSlug()).containsExactly("s-1", "s-4", "s-5");
+        assertThat(springDetail.getPrevDoc()).isNotNull();
+        assertThat(springDetail.getPrevDoc().getSlug()).isEqualTo("s-3");
+        assertThat(springDetail.getNextDoc()).isNull();
+    }
 
-        assertThat(detail.getBreadcrumbs()).extracting(b -> b.getSlug()).containsExactly("s-1", "s-3");
-        assertThat(detail.getPrevDoc().getSlug()).isEqualTo("s-2");
-        assertThat(detail.getNextDoc().getSlug()).isEqualTo("s-4");
-        assertThat(detail.getToc()).hasSize(1);
+    @Test
+    void standaloneTopLevelDocsScopeLeafsTogetherAndParentDocsToSubtree() {
+        DocNode group = node(1L, 0L, "GROUP", "PUBLIC", false, 0, 1);
+        DocNode groupDoc = node(2L, 1L, "DOC", "PUBLIC", true, 0, 2);
+        DocNode standalone1 = node(3L, 0L, "DOC", "PUBLIC", true, 10, 1);
+        DocNode parentDoc = node(4L, 0L, "DOC", "PUBLIC", true, 20, 1);
+        DocNode childDoc = node(5L, 4L, "DOC", "PUBLIC", true, 0, 2);
+        DocNode standalone2 = node(6L, 0L, "DOC", "PUBLIC", true, 30, 1);
+
+        when(docNodeMapper.selectList(any())).thenReturn(List.of(
+                group, groupDoc, standalone1, parentDoc, childDoc, standalone2
+        ));
+
+        when(docNodeMapper.selectOne(any())).thenReturn(standalone1);
+        when(docContentMapper.selectById(3L)).thenReturn(DocContent.builder()
+                .docId(3L).publishedContent("S1").publishedTocJson("[]").build());
+        NoteDetailVO s1Detail = noteReaderService.getNoteBySlug("s-3", false);
+        assertThat(s1Detail.getPrevDoc()).isNull();
+        assertThat(s1Detail.getNextDoc()).isNotNull();
+        assertThat(s1Detail.getNextDoc().getSlug()).isEqualTo("s-6");
+
+        when(docNodeMapper.selectOne(any())).thenReturn(standalone2);
+        when(docContentMapper.selectById(6L)).thenReturn(DocContent.builder()
+                .docId(6L).publishedContent("S2").publishedTocJson("[]").build());
+        NoteDetailVO s2Detail = noteReaderService.getNoteBySlug("s-6", false);
+        assertThat(s2Detail.getPrevDoc()).isNotNull();
+        assertThat(s2Detail.getPrevDoc().getSlug()).isEqualTo("s-3");
+        assertThat(s2Detail.getNextDoc()).isNull();
+
+        when(docNodeMapper.selectOne(any())).thenReturn(parentDoc);
+        when(docContentMapper.selectById(4L)).thenReturn(DocContent.builder()
+                .docId(4L).publishedContent("P").publishedTocJson("[]").build());
+        NoteDetailVO parentDetail = noteReaderService.getNoteBySlug("s-4", false);
+        assertThat(parentDetail.getPrevDoc()).isNull();
+        assertThat(parentDetail.getNextDoc()).isNotNull();
+        assertThat(parentDetail.getNextDoc().getSlug()).isEqualTo("s-5");
+
+        when(docNodeMapper.selectOne(any())).thenReturn(childDoc);
+        when(docContentMapper.selectById(5L)).thenReturn(DocContent.builder()
+                .docId(5L).publishedContent("C").publishedTocJson("[]").build());
+        NoteDetailVO childDetail = noteReaderService.getNoteBySlug("s-5", false);
+        assertThat(childDetail.getPrevDoc()).isNotNull();
+        assertThat(childDetail.getPrevDoc().getSlug()).isEqualTo("s-4");
+        assertThat(childDetail.getNextDoc()).isNull();
     }
 
     @Test
@@ -190,6 +273,10 @@ class NoteReaderServiceTest {
     }
 
     private DocNode node(Long id, Long parentId, String type, String visibility, boolean published, int sortOrder) {
+        return node(id, parentId, type, visibility, published, sortOrder, parentId == 0L ? 1 : 2);
+    }
+
+    private DocNode node(Long id, Long parentId, String type, String visibility, boolean published, int sortOrder, int depth) {
         return DocNode.builder()
                 .id(id)
                 .parentId(parentId)
@@ -202,7 +289,7 @@ class NoteReaderServiceTest {
                 .currentVersionNo(published ? 1 : 0)
                 .wordCount(published ? 100 : 0)
                 .excerpt("excerpt " + id)
-                .depth(parentId == 0L ? 1 : 2)
+                .depth(depth)
                 .sortOrder(sortOrder)
                 .deletedTs(0L)
                 .build();

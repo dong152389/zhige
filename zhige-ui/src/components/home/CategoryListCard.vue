@@ -28,14 +28,12 @@ function handleSelect(name: string, active: boolean): void {
   <section class="cl-card" aria-label="文章分类">
     <header class="cl-header">
       <div class="flex min-w-0 items-center gap-2">
-        <span class="cl-header-icon">
-          <Layers :size="13.5" :stroke-width="2" />
-        </span>
-        <h2 class="text-[13.5px] font-semibold tracking-tight text-ink-primary">文章分类</h2>
+        <Layers :size="14" :stroke-width="2" class="shrink-0 text-accent-text" />
+        <h2 class="text-[13.5px] font-semibold tracking-[-0.015em] text-ink-primary">文章分类</h2>
       </div>
       <span
         v-if="categories.length > 0"
-        class="rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-ink-muted"
+        class="zg-tabular rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-ink-muted"
       >
         {{ categories.length }}
       </span>
@@ -44,7 +42,7 @@ function handleSelect(name: string, active: boolean): void {
     <div class="cl-body">
       <!-- 骨架态 -->
       <div v-if="loading && categories.length === 0" class="space-y-1.5 p-1">
-        <div v-for="n in 4" :key="n" class="h-8 rounded-md bg-muted animate-pulse" />
+        <div v-for="n in 4" :key="n" class="h-8 rounded-[10px] bg-muted animate-pulse" />
       </div>
 
       <template v-else>
@@ -56,11 +54,14 @@ function handleSelect(name: string, active: boolean): void {
           :aria-pressed="!activeCategory"
           @click="emit('select', '')"
         >
-          <span class="truncate">全部文章</span>
-          <span class="cl-count">{{ totalCount }}</span>
+          <span class="flex min-w-0 items-center gap-2">
+            <span class="cl-dot" aria-hidden="true" />
+            <span class="truncate">全部文章</span>
+          </span>
+          <span class="cl-count zg-tabular">{{ totalCount }}</span>
         </button>
 
-        <div v-if="categories.length > 0" class="my-1.5 border-t border-line-subtle" />
+        <div v-if="categories.length > 0" class="my-1.5 mx-2 border-t border-line-subtle" />
 
         <!-- 分类列表 -->
         <ul v-if="categories.length > 0" class="space-y-0.5">
@@ -72,8 +73,11 @@ function handleSelect(name: string, active: boolean): void {
               :aria-pressed="isTaxonomyEqual(cat.name, activeCategory)"
               @click="handleSelect(cat.name, isTaxonomyEqual(cat.name, activeCategory))"
             >
-              <span class="truncate">{{ cat.name }}</span>
-              <span class="cl-count">{{ cat.count }}</span>
+              <span class="flex min-w-0 items-center gap-2">
+                <span class="cl-dot" aria-hidden="true" />
+                <span class="truncate">{{ cat.name }}</span>
+              </span>
+              <span class="cl-count zg-tabular">{{ cat.count }}</span>
             </button>
           </li>
         </ul>
@@ -88,11 +92,12 @@ function handleSelect(name: string, active: boolean): void {
 
 <style scoped>
 .cl-card {
-  border-radius: var(--zg-radius-lg);
+  border-radius: 16px;
   border: 1px solid var(--zg-border-default);
   background-color: var(--zg-bg-elevated);
-  box-shadow: var(--zg-shadow-soft);
+  box-shadow: var(--zg-shadow-card), var(--zg-specular-top);
   overflow: hidden;
+  transition: var(--zg-theme-transition);
 }
 
 .cl-header {
@@ -100,64 +105,55 @@ function handleSelect(name: string, active: boolean): void {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--zg-border-subtle);
-}
-
-.cl-header-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background-color: var(--zg-accent-soft);
-  color: var(--zg-accent-text);
+  padding: 15px 18px 6px;
 }
 
 .cl-body {
-  padding: 8px;
+  padding: 6px 10px 12px;
 }
 
 .cl-row {
-  position: relative;
   display: flex;
   width: 100%;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  height: 34px;
-  padding: 0 10px 0 12px;
+  height: 36px;
+  padding: 0 10px 0 11px;
   border: 0;
-  border-radius: var(--zg-radius-md);
+  border-radius: 10px;
   background: transparent;
   color: var(--zg-text-secondary);
   font-size: 13px;
-  font-weight: 450;
+  font-weight: 460;
   text-align: left;
   cursor: pointer;
   transition:
-    background-color 130ms var(--zg-ease),
-    color 130ms var(--zg-ease);
+    background-color 140ms var(--zg-ease),
+    color 140ms var(--zg-ease);
 }
 
-.cl-row::before {
-  content: "";
-  position: absolute;
-  left: 3px;
-  top: 8px;
-  bottom: 8px;
-  width: 2.5px;
+.cl-dot {
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
-  background-color: var(--zg-accent);
-  opacity: 0;
-  transform: scaleY(0.5);
-  transition: opacity 150ms var(--zg-ease), transform 150ms var(--zg-ease);
+  background-color: var(--zg-border-strong);
+  flex-shrink: 0;
+  opacity: 0.45;
+  transform: scale(0.75);
+  transition:
+    background-color 150ms var(--zg-ease),
+    opacity 150ms var(--zg-ease),
+    transform 150ms var(--zg-ease);
 }
 
 .cl-row:hover {
   background-color: var(--zg-bg-hover);
   color: var(--zg-text-primary);
+}
+
+.cl-row:hover .cl-dot {
+  opacity: 0.7;
 }
 
 .cl-row:focus-visible {
@@ -168,12 +164,13 @@ function handleSelect(name: string, active: boolean): void {
 .cl-row.is-active {
   background-color: var(--zg-accent-soft);
   color: var(--zg-accent-text);
-  font-weight: 590;
+  font-weight: 600;
 }
 
-.cl-row.is-active::before {
+.cl-row.is-active .cl-dot {
+  background-color: var(--zg-accent);
   opacity: 1;
-  transform: scaleY(1);
+  transform: scale(1);
 }
 
 .cl-count {
@@ -188,9 +185,10 @@ function handleSelect(name: string, active: boolean): void {
   font-family: var(--zg-font-mono);
   font-size: 11px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--zg-text-muted);
   flex-shrink: 0;
-  transition: background-color 130ms var(--zg-ease), color 130ms var(--zg-ease);
+  transition: background-color 140ms var(--zg-ease), color 140ms var(--zg-ease);
 }
 
 .cl-row.is-active .cl-count {

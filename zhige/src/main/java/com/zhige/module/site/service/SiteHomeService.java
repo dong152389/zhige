@@ -9,8 +9,11 @@ import com.zhige.module.doc.service.DocTaxonomyUtils;
 import com.zhige.module.doc.service.NoteReaderService;
 import com.zhige.module.doc.vo.NoteTreeNodeVO;
 import com.zhige.module.site.vo.HomeCategoryVO;
+import com.zhige.module.site.vo.HomeShowcaseSectionVO;
 import com.zhige.module.site.vo.HomeVO;
 import com.zhige.module.site.vo.RecentDocVO;
+import com.zhige.module.site.vo.ShowcaseDocVO;
+import com.zhige.module.site.vo.ShowcaseSubGroupVO;
 import com.zhige.module.site.vo.SiteInfoVO;
 import com.zhige.module.site.vo.TaxonomyCountVO;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 @Service
@@ -34,6 +38,10 @@ public class SiteHomeService {
     static final int MAX_RECENT_DOCS = 12;
     static final int MAX_TAG_CLOUD_SIZE = 40;
     static final int MAX_ARTICLES_PAGE_SIZE = 50;
+    static final int MAX_SHOWCASE_DOCS = 6;
+    static final int DEFAULT_SECTION_DOCS_LIMIT = 6;
+    static final int MAX_SECTION_DOCS_LIMIT = 12;
+    static final int MAX_SUB_PREVIEW_ITEMS = 3;
 
     private static final Comparator<RecentCandidate> RECENT_ORDER = Comparator
             .comparing((RecentCandidate c) -> c.node().getLastPublishedAt(),
@@ -65,6 +73,7 @@ public class SiteHomeService {
         String firstDocSlug = findFirstReadableDocSlug(visibleTree);
 
         List<HomeCategoryVO> topCategories = new ArrayList<>();
+        List<HomeShowcaseSectionVO> showcaseSections = new ArrayList<>();
         for (NoteTreeNodeVO root : visibleTree) {
             if (!"0".equals(root.getParentId())) {
                 continue;
@@ -77,14 +86,16 @@ public class SiteHomeService {
             if (docCount <= 0) {
                 continue;
             }
+            String sectionFirstDocSlug = findFirstPublishedDocSlug(root);
             topCategories.add(HomeCategoryVO.builder()
                     .id(root.getId())
                     .title(root.getTitle())
                     .slug(root.getSlug())
                     .nodeType(root.getNodeType())
                     .docCount(docCount)
-                    .firstDocSlug(findFirstPublishedDocSlug(root))
+                    .firstDocSlug(sectionFirstDocSlug)
                     .build());
+            showcaseSections.add(buildShowcaseSection(root, docCount, sectionFirstDocSlug, nodeById));
         }
 
         List<RecentCandidate> publishedCandidates = new ArrayList<>();
@@ -106,10 +117,66 @@ public class SiteHomeService {
                 .firstDocSlug(firstDocSlug)
                 .totalPublishedDocs(totalPublishedDocs)
                 .topCategories(topCategories)
+                .showcaseSections(showcaseSections)
                 .articleCategories(articleCategories)
                 .tagCloud(tagCloud)
                 .recentDocs(recentDocs)
                 .build();
+    }
+
+    /**
+     * Cold/hot separated section doc listing: reads only doc_node (never JOINs doc_content).
+     */
+    public List<ShowcaseDocVO> listSectionDocs(Long sectionId, Long subGroupId, int limit, boolean authenticated) {
+        if (sectionId == null) {
+            return List.of();
+        }
+        int safeLimit = Math.min(Math.max(limit, 1), MAX_SECTION_DOCS_LIMIT);
+        List<DocNode> activeNodes = noteReaderService.loadAllActiveNodes();
+        Map<Long, DocNode> nodeById = new HashMap<>(activeNodes.size());
+        for (DocNode node : activeNodes) {
+            if (node.getId() != null) {
+                nodeById.put(node.getId(), node);
+            }
+        }
+
+        List<NoteTreeNodeVO> visibleTree = noteReaderService.buildVisibleTree(activeNodes, authenticated);
+        String targetSectionId = String.valueOf(sectionId);
+        NoteTreeNodeVO sectionNode = null;
+        for (NoteTreeNodeVO root : visibleTree) {
+            if ("0".equals(root.getParentId()) && Objects.equals(root.getId(), targetSectionId)) {
+                sectionNode = root;
+                break;
+            }
+        }
+        if (sectionNode == null) {
+            return List.of();
+        }
+
+        List<ShowcaseDocVO> docs = new ArrayList<>();
+        if (subGroupId != null) {
+            String targetSubGroupId = String.valueOf(subGroupId);
+            NoteTreeNodeVO subGroupNode = null;
+            if (CollUtil.isNotEmpty(sectionNode.getChildren())) {
+                for (NoteTreeNodeVO child : sectionNode.getChildren()) {
+                    if (Objects.equals(child.getId(), targetSubGroupId)) {
+                        subGroupNode = child;
+                        break;
+                    }
+                }
+            }
+            if (subGroupNode == null) {
+                return List.of();
+            }
+            boolean isSubGroup = isSubGroupCandidate(subGroupNode);
+            String sgId = isSubGroup ? StrUtil.nullToEmpty(subGroupNode.getId()) : "";
+            String sgTitle = isSubGroup ? StrUtil.nullToEmpty(subGroupNode.getTitle()) : "";
+            collectShowcaseDocs(subGroupNode, sgId, sgTitle, nodeById, docs, safeLimit);
+            return docs;
+        }
+
+        collectSectionShowcaseDocsDfs(sectionNode, nodeById, docs, safeLimit);
+        return docs;
     }
 
     /**
@@ -312,6 +379,222 @@ public class SiteHomeService {
                 collectPublishedCandidates(node.getChildren(), nextAncestors, nodeById, out);
             }
         }
+    }
+
+    private HomeShowcaseSectionVO buildShowcaseSection(
+            NoteTreeNodeVO root,
+            int docCount,
+            String firstDocSlug,
+            Map<Long, DocNode> nodeById
+    ) {
+        List<ShowcaseSubGroupVO> subGroups = new ArrayList<>();
+        List<List<ShowcaseDocVO>> subGroupBuckets = new ArrayList<>();
+        if (CollUtil.isNotEmpty(root.getChildren())) {
+            for (NoteTreeNodeVO child : root.getChildren()) {
+                if (!isSubGroupCandidate(child)) {
+                    continue;
+                }
+                int subDocCount = countPublishedDocs(child);
+                if (subDocCount <= 0) {
+                    continue;
+                }
+                String subFirstSlug = findFirstPublishedDocSlug(child);
+                subGroups.add(ShowcaseSubGroupVO.builder()
+                        .id(child.getId())
+                        .title(child.getTitle())
+                        .slug(child.getSlug())
+                        .docCount(subDocCount)
+                        .firstDocSlug(subFirstSlug)
+                        .build());
+
+                List<ShowcaseDocVO> bucket = new ArrayList<>();
+                collectShowcaseDocs(
+                        child,
+                        StrUtil.nullToEmpty(child.getId()),
+                        StrUtil.nullToEmpty(child.getTitle()),
+                        nodeById,
+                        bucket,
+                        Integer.MAX_VALUE
+                );
+                subGroupBuckets.add(bucket);
+            }
+        }
+
+        String subPreview = buildSubPreview(root, subGroups);
+        List<ShowcaseDocVO> allSectionDocs = new ArrayList<>();
+        collectSectionShowcaseDocsDfs(root, nodeById, allSectionDocs, Integer.MAX_VALUE);
+
+        List<ShowcaseDocVO> featuredDocs = new ArrayList<>(Math.min(MAX_SHOWCASE_DOCS, allSectionDocs.size()));
+        Set<String> pickedIds = new HashSet<>();
+        if (!subGroupBuckets.isEmpty()) {
+            int round = 0;
+            while (featuredDocs.size() < MAX_SHOWCASE_DOCS) {
+                boolean addedInRound = false;
+                for (List<ShowcaseDocVO> bucket : subGroupBuckets) {
+                    if (round < bucket.size()) {
+                        ShowcaseDocVO candidate = bucket.get(round);
+                        addedInRound = true;
+                        if (pickedIds.add(candidate.getId())) {
+                            featuredDocs.add(candidate);
+                            if (featuredDocs.size() >= MAX_SHOWCASE_DOCS) {
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (!addedInRound) {
+                    break;
+                }
+                round++;
+            }
+        }
+        if (featuredDocs.size() < MAX_SHOWCASE_DOCS) {
+            for (ShowcaseDocVO candidate : allSectionDocs) {
+                if (pickedIds.add(candidate.getId())) {
+                    featuredDocs.add(candidate);
+                    if (featuredDocs.size() >= MAX_SHOWCASE_DOCS) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return HomeShowcaseSectionVO.builder()
+                .id(root.getId())
+                .title(root.getTitle())
+                .slug(root.getSlug())
+                .nodeType(root.getNodeType())
+                .firstDocSlug(firstDocSlug)
+                .docCount(docCount)
+                .subPreview(subPreview)
+                .subGroups(subGroups)
+                .featuredDocs(featuredDocs)
+                .build();
+    }
+
+    private String buildSubPreview(NoteTreeNodeVO root, List<ShowcaseSubGroupVO> subGroups) {
+        List<String> titles = new ArrayList<>(MAX_SUB_PREVIEW_ITEMS);
+        if (!subGroups.isEmpty()) {
+            for (ShowcaseSubGroupVO subGroup : subGroups) {
+                if (titles.size() >= MAX_SUB_PREVIEW_ITEMS) {
+                    break;
+                }
+                if (StrUtil.isNotBlank(subGroup.getTitle())) {
+                    titles.add(subGroup.getTitle());
+                }
+            }
+        } else if (CollUtil.isNotEmpty(root.getChildren())) {
+            for (NoteTreeNodeVO child : root.getChildren()) {
+                if (titles.size() >= MAX_SUB_PREVIEW_ITEMS) {
+                    break;
+                }
+                if (DocConstants.NODE_TYPE_DOC.equals(child.getNodeType())
+                        && child.isPublished()
+                        && child.isReadable()
+                        && StrUtil.isNotBlank(child.getTitle())) {
+                    titles.add(child.getTitle());
+                }
+            }
+        }
+        return String.join(" / ", titles);
+    }
+
+    private void collectSectionShowcaseDocsDfs(
+            NoteTreeNodeVO sectionNode,
+            Map<Long, DocNode> nodeById,
+            List<ShowcaseDocVO> out,
+            int limit
+    ) {
+        if (sectionNode == null || out.size() >= limit) {
+            return;
+        }
+        if (isPublishedReadableDoc(sectionNode)) {
+            out.add(toShowcaseDocVO(sectionNode, nodeById.get(parseLongSafe(sectionNode.getId())), "", ""));
+            if (out.size() >= limit) {
+                return;
+            }
+        }
+        if (CollUtil.isEmpty(sectionNode.getChildren())) {
+            return;
+        }
+        for (NoteTreeNodeVO child : sectionNode.getChildren()) {
+            if (out.size() >= limit) {
+                return;
+            }
+            if (isSubGroupCandidate(child)) {
+                collectShowcaseDocs(
+                        child,
+                        StrUtil.nullToEmpty(child.getId()),
+                        StrUtil.nullToEmpty(child.getTitle()),
+                        nodeById,
+                        out,
+                        limit
+                );
+            } else {
+                collectShowcaseDocs(child, "", "", nodeById, out, limit);
+            }
+        }
+    }
+
+    private void collectShowcaseDocs(
+            NoteTreeNodeVO node,
+            String subGroupId,
+            String subGroupTitle,
+            Map<Long, DocNode> nodeById,
+            List<ShowcaseDocVO> out,
+            int limit
+    ) {
+        if (node == null || out.size() >= limit) {
+            return;
+        }
+        if (isPublishedReadableDoc(node)) {
+            out.add(toShowcaseDocVO(node, nodeById.get(parseLongSafe(node.getId())), subGroupId, subGroupTitle));
+            if (out.size() >= limit) {
+                return;
+            }
+        }
+        if (CollUtil.isNotEmpty(node.getChildren())) {
+            for (NoteTreeNodeVO child : node.getChildren()) {
+                if (out.size() >= limit) {
+                    return;
+                }
+                collectShowcaseDocs(child, subGroupId, subGroupTitle, nodeById, out, limit);
+            }
+        }
+    }
+
+    private ShowcaseDocVO toShowcaseDocVO(
+            NoteTreeNodeVO treeNode,
+            DocNode entity,
+            String subGroupId,
+            String subGroupTitle
+    ) {
+        return ShowcaseDocVO.builder()
+                .id(treeNode.getId())
+                .slug(treeNode.getSlug())
+                .title(treeNode.getTitle())
+                .excerpt(entity == null ? "" : StrUtil.nullToEmpty(entity.getExcerpt()))
+                .category(entity == null ? "" : StrUtil.trimToEmpty(entity.getCategory()))
+                .subGroupId(StrUtil.nullToEmpty(subGroupId))
+                .subGroupTitle(StrUtil.nullToEmpty(subGroupTitle))
+                .wordCount(treeNode.getWordCount())
+                .lastPublishedAt(treeNode.getLastPublishedAt())
+                .build();
+    }
+
+    private static boolean isSubGroupCandidate(NoteTreeNodeVO node) {
+        if (node == null) {
+            return false;
+        }
+        return DocConstants.NODE_TYPE_GROUP.equals(node.getNodeType())
+                || (DocConstants.NODE_TYPE_DOC.equals(node.getNodeType()) && CollUtil.isNotEmpty(node.getChildren()));
+    }
+
+    private static boolean isPublishedReadableDoc(NoteTreeNodeVO node) {
+        return node != null
+                && DocConstants.NODE_TYPE_DOC.equals(node.getNodeType())
+                && node.isPublished()
+                && node.isReadable();
     }
 
     private static final class TagAccumulator {

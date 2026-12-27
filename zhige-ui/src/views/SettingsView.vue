@@ -10,15 +10,18 @@ import {
   type FormInst,
   type FormRules,
 } from 'naive-ui'
-import { ArrowLeft, Globe, Shield, Upload, User } from 'lucide-vue-next'
+import { ArrowLeft, Globe, Link2, Plus, Shield, Trash2, Upload, User } from 'lucide-vue-next'
 import { uploadImage } from '@/api/file'
 import { ApiError } from '@/api/http'
 import { changePassword, updateProfile } from '@/api/user'
 import SiteLayout from '@/layouts/SiteLayout.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
+import type { SiteNavLink } from '@/types/site'
 import { toastError, toastSuccess, toastWarning } from '@/utils/feedback'
-import { getAvatarInitial } from '@/utils/format'
+import { getAvatarInitial, isSafeExternalUrl } from '@/utils/format'
+
+const MAX_NAV_LINKS = 6
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -27,10 +30,12 @@ const siteStore = useSiteStore()
 // ---------- 1. 站点设置 ----------
 const siteFormRef = ref<FormInst | null>(null)
 const savingSite = ref(false)
+const navLinkErrors = ref<string[]>([])
 const siteForm = reactive({
   title: '',
   tagline: '',
   uploadMaxImageMb: 10,
+  navLinks: [] as SiteNavLink[],
 })
 
 const siteRules: FormRules = {
@@ -46,6 +51,60 @@ const siteRules: FormRules = {
   tagline: [{ max: 160, message: '标语最多 160 个字符', trigger: ['blur', 'input'] }],
 }
 
+function addNavLink(): void {
+  if (siteForm.navLinks.length >= MAX_NAV_LINKS) return
+  siteForm.navLinks.push({ title: '', url: '' })
+  navLinkErrors.value.push('')
+}
+
+function removeNavLink(index: number): void {
+  siteForm.navLinks.splice(index, 1)
+  navLinkErrors.value.splice(index, 1)
+}
+
+function clearNavLinkError(index: number): void {
+  if (navLinkErrors.value[index]) {
+    navLinkErrors.value[index] = ''
+  }
+}
+
+function isValidHttpUrl(raw: string): boolean {
+  if (!isSafeExternalUrl(raw)) return false
+  try {
+    const parsed = new URL(raw.trim())
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+function validateNavLinks(): SiteNavLink[] | null {
+  const errors: string[] = []
+  const cleaned: SiteNavLink[] = []
+  let hasError = false
+
+  for (const link of siteForm.navLinks) {
+    const title = link.title.trim()
+    const url = link.url.trim()
+    if (!title) {
+      errors.push('请输入外链名称')
+      hasError = true
+    } else if (title.length > 24) {
+      errors.push('外链名称最多 24 个字符')
+      hasError = true
+    } else if (!url || !isValidHttpUrl(url)) {
+      errors.push('请输入有效的 http:// 或 https:// 地址')
+      hasError = true
+    } else {
+      errors.push('')
+      cleaned.push({ title, url })
+    }
+  }
+
+  navLinkErrors.value = errors
+  return hasError ? null : cleaned
+}
+
 async function handleSaveSite(): Promise<void> {
   try {
     await siteFormRef.value?.validate()
@@ -53,13 +112,25 @@ async function handleSaveSite(): Promise<void> {
     return
   }
 
+  const cleanedNavLinks = validateNavLinks()
+  if (!cleanedNavLinks) {
+    toastWarning('请先修正顶栏外链中的错误项')
+    return
+  }
+
   savingSite.value = true
   try {
-    await siteStore.saveSettings({
+    const updated = await siteStore.saveSettings({
       title: siteForm.title.trim(),
       tagline: siteForm.tagline.trim(),
       uploadMaxImageMb: siteForm.uploadMaxImageMb || 10,
+      navLinks: cleanedNavLinks,
     })
+    siteForm.navLinks = updated.navLinks.map((item) => ({
+      title: item.title,
+      url: item.url,
+    }))
+    navLinkErrors.value = siteForm.navLinks.map(() => '')
     toastSuccess('站点设置已更新')
   } catch (error: unknown) {
     toastError(error instanceof ApiError ? error.message : '保存站点设置失败')
@@ -203,6 +274,11 @@ onMounted(async () => {
   siteForm.title = siteStore.site.title
   siteForm.tagline = siteStore.site.tagline
   siteForm.uploadMaxImageMb = siteStore.site.uploadMaxImageMb
+  siteForm.navLinks = siteStore.site.navLinks.map((item) => ({
+    title: item.title,
+    url: item.url,
+  }))
+  navLinkErrors.value = siteForm.navLinks.map(() => '')
 
   if (authStore.user) {
     profileForm.nickname = authStore.user.nickname
@@ -280,6 +356,77 @@ onMounted(async () => {
                 class="w-[180px]"
               />
             </NFormItem>
+
+            <!-- 顶栏自定义外链编辑器 -->
+            <div class="mb-5 rounded-card border border-line-subtle bg-subtle/60 p-4">
+              <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <Link2 :size="14" class="text-ink-muted" />
+                  <span class="text-[13px] font-semibold text-ink-primary">顶栏自定义外链</span>
+                  <span class="font-mono text-[11px] text-ink-faint">
+                    {{ siteForm.navLinks.length }}/{{ MAX_NAV_LINKS }}
+                  </span>
+                </div>
+                <NButton
+                  size="small"
+                  secondary
+                  :disabled="savingSite || siteForm.navLinks.length >= MAX_NAV_LINKS"
+                  @click="addNavLink"
+                >
+                  <template #icon><Plus :size="13.5" /></template>
+                  添加外链
+                </NButton>
+              </div>
+
+              <div v-if="siteForm.navLinks.length > 0" class="space-y-2.5">
+                <div
+                  v-for="(link, idx) in siteForm.navLinks"
+                  :key="`nav-link-${idx}`"
+                  class="space-y-1"
+                >
+                  <div class="grid grid-cols-1 items-center gap-2 sm:grid-cols-[180px_minmax(0,1fr)_32px]">
+                    <NInput
+                      v-model:value="link.title"
+                      size="small"
+                      placeholder="名称，如：在线工具"
+                      maxlength="24"
+                      :disabled="savingSite"
+                      @update:value="clearNavLinkError(idx)"
+                    />
+                    <NInput
+                      v-model:value="link.url"
+                      size="small"
+                      placeholder="https://tools.eastfond.com"
+                      maxlength="300"
+                      :disabled="savingSite"
+                      @update:value="clearNavLinkError(idx)"
+                    />
+                    <button
+                      type="button"
+                      class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent bg-transparent text-ink-faint cursor-pointer transition-colors hover:border-[var(--zg-callout-danger-border)] hover:bg-[var(--zg-callout-danger-bg)] hover:text-[var(--zg-callout-danger-title)] disabled:opacity-45"
+                      aria-label="删除外链"
+                      :disabled="savingSite"
+                      @click="removeNavLink(idx)"
+                    >
+                      <Trash2 :size="14" />
+                    </button>
+                  </div>
+                  <p
+                    v-if="navLinkErrors[idx]"
+                    class="pl-0.5 text-[11.5px] text-[var(--zg-callout-danger-title)]"
+                  >
+                    {{ navLinkErrors[idx] }}
+                  </p>
+                </div>
+              </div>
+
+              <p
+                v-else
+                class="rounded-md border border-dashed border-line px-3 py-3 text-center text-[12px] text-ink-faint"
+              >
+                暂未配置顶栏外链，支持最多 {{ MAX_NAV_LINKS }} 个 http(s):// 链接
+              </p>
+            </div>
 
             <div class="flex justify-end pt-1">
               <NButton type="primary" :loading="savingSite" attr-type="submit">

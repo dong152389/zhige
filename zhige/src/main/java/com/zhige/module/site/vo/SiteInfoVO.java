@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -17,4 +19,6 @@ public class SiteInfoVO {
     private String ownerNickname;
     private String ownerAvatarUrl;
     private String ownerBio;
+    @Builder.Default
+    private List<SiteNavLinkVO> navLinks = List.of();
 }

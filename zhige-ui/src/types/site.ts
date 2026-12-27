@@ -1,5 +1,11 @@
 import type { NoteVisibility } from '@/types/note'
 
+/** 顶栏自定义外链 */
+export interface SiteNavLink {
+  title: string
+  url: string
+}
+
 /** 站点基础信息（GET /api/site/info） */
 export interface SiteInfo {
   title: string
@@ -8,6 +14,42 @@ export interface SiteInfo {
   ownerNickname: string
   ownerAvatarUrl: string
   ownerBio: string
+  navLinks: SiteNavLink[]
+}
+
+/** 首页三栏导览中的二级子分组 */
+export interface ShowcaseSubGroup {
+  id: string
+  title: string
+  slug: string
+  docCount: number
+  firstDocSlug: string | null
+}
+
+/** 首页三栏导览中的精选笔记卡片 */
+export interface ShowcaseDoc {
+  id: string
+  slug: string
+  title: string
+  excerpt: string
+  category: string
+  subGroupId: string
+  subGroupTitle: string
+  wordCount: number
+  lastPublishedAt: string | null
+}
+
+/** 首页三栏导览中的一级专题 */
+export interface HomeShowcaseSection {
+  id: string
+  title: string
+  slug: string
+  nodeType: string
+  firstDocSlug: string | null
+  docCount: number
+  subPreview: string
+  subGroups: ShowcaseSubGroup[]
+  featuredDocs: ShowcaseDoc[]
 }
 
 /** 首页一级目录导览卡片 */
@@ -47,6 +89,7 @@ export interface HomeData {
   firstDocSlug: string | null
   totalPublishedDocs: number
   topCategories: HomeCategory[]
+  showcaseSections: HomeShowcaseSection[]
   articleCategories: TaxonomyCount[]
   tagCloud: TaxonomyCount[]
   recentDocs: RecentDoc[]
@@ -65,4 +108,5 @@ export interface UpdateSiteSettingsPayload {
   title: string
   tagline: string
   uploadMaxImageMb: number
+  navLinks?: SiteNavLink[]
 }

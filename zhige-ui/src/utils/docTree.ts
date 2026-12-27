@@ -1,4 +1,4 @@
-import type { DropPosition, NoteTreeNode } from '@/types/note'
+import type { DropPosition, NoteNodeType, NoteTreeNode } from '@/types/note'
 
 export const MAX_TREE_DEPTH = 4
 export const ROOT_PARENT_ID = '0'
@@ -24,6 +24,31 @@ export interface TreeStats {
   groups: number
   links: number
   publishedDocs: number
+}
+
+export interface TopSectionSubGroup {
+  id: string
+  title: string
+  slug: string
+  firstDocSlug: string | null
+  docCount: number
+}
+
+export interface TopSectionItem {
+  id: string
+  title: string
+  slug: string
+  nodeType: NoteNodeType
+  firstDocSlug: string | null
+  docCount: number
+  subGroups: TopSectionSubGroup[]
+}
+
+export interface SidebarScope {
+  activeSection: NoteTreeNode | null
+  scopedNodes: NoteTreeNode[]
+  defaultCreateParentId: string
+  depthOffset: number
 }
 
 export function normalizeParentId(parentId?: string | null): string {
@@ -238,24 +263,212 @@ export function validateTreeDrop(
   }
 }
 
-/** 计算拖放到根目录末尾时的参数 */
-export function validateDropToRootEnd(
+/** 统计专题子树下可见 DOC 节点总数 */
+function countSectionDocs(node: NoteTreeNode): number {
+  let total = node.nodeType === 'DOC' && node.readable ? 1 : 0
+  if (node.children?.length) {
+    for (const child of node.children) {
+      total += countSectionDocs(child)
+    }
+  }
+  return total
+}
+
+/** 提取一级 GROUP 下的二级子目录（depth === 2） */
+function extractSubGroups(sectionNode: NoteTreeNode): TopSectionSubGroup[] {
+  if (sectionNode.nodeType !== 'GROUP' || !sectionNode.children?.length) {
+    return []
+  }
+  const subGroups: TopSectionSubGroup[] = []
+  for (const child of sectionNode.children) {
+    if (child.depth !== 2) continue
+    if (child.nodeType === 'LINK') continue
+    if (child.nodeType === 'DOC' && !child.readable) continue
+    const firstDocSlug =
+      child.nodeType === 'DOC' && child.readable && child.slug
+        ? child.slug
+        : findFirstDocSlug([child])
+    subGroups.push({
+      id: child.id,
+      title: child.title,
+      slug: child.slug,
+      firstDocSlug,
+      docCount: countSectionDocs(child),
+    })
+  }
+  return subGroups
+}
+
+/** 提取顶层（depth === 1）专题列表：所有 GROUP，以及包含子节点的 DOC */
+export function extractTopSections(tree: NoteTreeNode[]): TopSectionItem[] {
+  const sections: TopSectionItem[] = []
+  for (const node of tree) {
+    if (node.depth !== 1) continue
+    const isGroup = node.nodeType === 'GROUP'
+    const isParentDoc = node.nodeType === 'DOC' && (node.children?.length ?? 0) > 0
+    if (!isGroup && !isParentDoc) continue
+
+    sections.push({
+      id: node.id,
+      title: node.title,
+      slug: node.slug,
+      nodeType: node.nodeType,
+      firstDocSlug: findFirstDocSlug([node]),
+      docCount: countSectionDocs(node),
+      subGroups: extractSubGroups(node),
+    })
+  }
+  return sections
+}
+
+function subtreeMatchesSlug(node: NoteTreeNode, slug: string): boolean {
+  if (node.nodeType === 'DOC' && node.slug === slug) {
+    return true
+  }
+  if (!node.children?.length) return false
+  return node.children.some((child) => subtreeMatchesSlug(child, slug))
+}
+
+/** 查找包含指定文章 slug 的顶层（depth === 1）节点 */
+export function findRootContainingSlug(tree: NoteTreeNode[], slug: string): NoteTreeNode | null {
+  if (!slug) return null
+  for (const node of tree) {
+    if (node.depth !== 1) continue
+    if (subtreeMatchesSlug(node, slug)) {
+      return node
+    }
+  }
+  return null
+}
+
+/** 按 slug 或 id 查找顶层专题节点 */
+export function findTopSectionNode(
+  tree: NoteTreeNode[],
+  slugOrId: string,
+): NoteTreeNode | null {
+  const key = slugOrId.trim()
+  if (!key) return null
+  for (const node of tree) {
+    if (node.depth !== 1) continue
+    const isSection =
+      node.nodeType === 'GROUP' ||
+      (node.nodeType === 'DOC' && (node.children?.length ?? 0) > 0)
+    if (!isSection) continue
+    if (node.slug === key || node.id === key) {
+      return node
+    }
+  }
+  return null
+}
+
+/** 解析当前文章对应的左侧边栏作用域（对齐 vuepress-theme-vdoing 多专题侧栏） */
+export function resolveSidebarScope(
+  tree: NoteTreeNode[],
+  activeSlug: string,
+  preferredSectionSlug = '',
+): SidebarScope {
+  const matchedRoot =
+    findRootContainingSlug(tree, activeSlug) ??
+    findTopSectionNode(tree, preferredSectionSlug)
+
+  // Case A：当前文档位于顶层 GROUP 下，直接以子节点作为侧栏顶层（无多余缩进）
+  if (matchedRoot && matchedRoot.nodeType === 'GROUP') {
+    return {
+      activeSection: matchedRoot,
+      scopedNodes: matchedRoot.children ?? [],
+      defaultCreateParentId: matchedRoot.id,
+      depthOffset: 1,
+    }
+  }
+
+  // Case B：当前文档本身是拥有子节点的顶层 DOC
+  if (matchedRoot && matchedRoot.nodeType === 'DOC' && (matchedRoot.children?.length ?? 0) > 0) {
+    return {
+      activeSection: matchedRoot,
+      scopedNodes: [matchedRoot],
+      defaultCreateParentId: matchedRoot.id,
+      depthOffset: 0,
+    }
+  }
+
+  // Case C：独立顶层叶子 DOC / LINK 或尚未定位到专题
+  const standalone = tree.filter(
+    (node) =>
+      node.nodeType !== 'GROUP' &&
+      !(node.nodeType === 'DOC' && (node.children?.length ?? 0) > 0),
+  )
+
+  return {
+    activeSection: null,
+    scopedNodes: standalone.length > 0 ? standalone : tree,
+    defaultCreateParentId: ROOT_PARENT_ID,
+    depthOffset: 0,
+  }
+}
+
+/** 计算拖放到指定父节点末尾（根目录或当前专题末尾）时的参数 */
+export function validateDropToParentEnd(
   nodes: NoteTreeNode[],
   draggedId: string,
+  targetParentId = ROOT_PARENT_ID,
 ): DropValidationResult {
   const draggedLoc = findNodeLocation(nodes, draggedId)
   if (!draggedLoc) {
     return { allowed: false, reason: '节点已变更，请刷新' }
   }
+
+  const normalizedTargetParentId = normalizeParentId(targetParentId)
   const draggedParentId = normalizeParentId(draggedLoc.node.parentId)
-  const isAlreadyRoot = draggedParentId === ROOT_PARENT_ID
-  const targetIndex = isAlreadyRoot ? Math.max(0, nodes.length - 1) : nodes.length
-  const isNoOp = isAlreadyRoot && draggedLoc.index === nodes.length - 1
+
+  if (normalizedTargetParentId === ROOT_PARENT_ID) {
+    const isAlreadyRoot = draggedParentId === ROOT_PARENT_ID
+    const targetIndex = isAlreadyRoot ? Math.max(0, nodes.length - 1) : nodes.length
+    const isNoOp = isAlreadyRoot && draggedLoc.index === nodes.length - 1
+
+    return {
+      allowed: true,
+      targetParentId: ROOT_PARENT_ID,
+      targetIndex,
+      isNoOp,
+    }
+  }
+
+  const parentLoc = findNodeLocation(nodes, normalizedTargetParentId)
+  if (!parentLoc) {
+    return { allowed: false, reason: '目标专题已变更，请刷新' }
+  }
+
+  const parentNode = parentLoc.node
+  if (parentNode.nodeType === 'LINK') {
+    return { allowed: false, reason: '外链不可作为父级' }
+  }
+
+  if (isSelfOrDescendant(draggedLoc.node, parentNode.id)) {
+    return { allowed: false, reason: '不能移入自身子孙节点' }
+  }
+
+  const subtreeHeight = getSubtreeHeight(draggedLoc.node)
+  if (parentNode.depth + subtreeHeight > MAX_TREE_DEPTH) {
+    return { allowed: false, reason: `超过最大 ${MAX_TREE_DEPTH} 级` }
+  }
+
+  const children = parentNode.children ?? []
+  const isSameParent = draggedParentId === parentNode.id
+  const targetIndex = isSameParent ? Math.max(0, children.length - 1) : children.length
+  const isNoOp = isSameParent && draggedLoc.index === children.length - 1
 
   return {
     allowed: true,
-    targetParentId: ROOT_PARENT_ID,
+    targetParentId: parentNode.id,
     targetIndex,
     isNoOp,
   }
+}
+
+/** 计算拖放到根目录末尾时的参数 */
+export function validateDropToRootEnd(
+  nodes: NoteTreeNode[],
+  draggedId: string,
+): DropValidationResult {
+  return validateDropToParentEnd(nodes, draggedId, ROOT_PARENT_ID)
 }

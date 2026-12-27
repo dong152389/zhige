@@ -138,8 +138,7 @@ public class NoteReaderService {
                     .build());
         }
 
-        List<NoteTreeNodeVO> readableDocs = new ArrayList<>();
-        flattenReadableDocs(visibleTree, readableDocs);
+        List<NoteTreeNodeVO> readableDocs = collectScopedReadableDocs(visibleTree, targetDocId);
         DocNavLinkVO prevDoc = null;
         DocNavLinkVO nextDoc = null;
         for (int i = 0; i < readableDocs.size(); i++) {
@@ -275,6 +274,57 @@ public class NoteReaderService {
         } finally {
             visiting.remove(node.getId());
         }
+    }
+
+    private List<NoteTreeNodeVO> collectScopedReadableDocs(List<NoteTreeNodeVO> visibleTree, String targetDocId) {
+        NoteTreeNodeVO activeRoot = findContainingRoot(visibleTree, targetDocId);
+        if (activeRoot == null) {
+            return List.of();
+        }
+        List<NoteTreeNodeVO> scopedDocs = new ArrayList<>();
+        if (DocConstants.NODE_TYPE_GROUP.equals(activeRoot.getNodeType())
+                || CollUtil.isNotEmpty(activeRoot.getChildren())) {
+            flattenReadableDocs(List.of(activeRoot), scopedDocs);
+            return scopedDocs;
+        }
+        for (NoteTreeNodeVO root : visibleTree) {
+            if (DocConstants.NODE_TYPE_DOC.equals(root.getNodeType())
+                    && CollUtil.isEmpty(root.getChildren())
+                    && root.isReadable()) {
+                scopedDocs.add(root);
+            }
+        }
+        return scopedDocs;
+    }
+
+    private NoteTreeNodeVO findContainingRoot(List<NoteTreeNodeVO> visibleTree, String targetDocId) {
+        if (CollUtil.isEmpty(visibleTree)) {
+            return null;
+        }
+        for (NoteTreeNodeVO root : visibleTree) {
+            if (containsNode(root, targetDocId)) {
+                return root;
+            }
+        }
+        return null;
+    }
+
+    private boolean containsNode(NoteTreeNodeVO node, String targetDocId) {
+        if (node == null) {
+            return false;
+        }
+        if (Objects.equals(node.getId(), targetDocId)) {
+            return true;
+        }
+        if (CollUtil.isEmpty(node.getChildren())) {
+            return false;
+        }
+        for (NoteTreeNodeVO child : node.getChildren()) {
+            if (containsNode(child, targetDocId)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void flattenReadableDocs(List<NoteTreeNodeVO> nodes, List<NoteTreeNodeVO> out) {

@@ -65,10 +65,8 @@ function handleClick(name: string, active: boolean): void {
   <section class="tc-card" aria-label="高频标签">
     <header class="tc-header">
       <div class="flex min-w-0 items-center gap-2">
-        <span class="tc-header-icon">
-          <Tag :size="13.5" :stroke-width="2" />
-        </span>
-        <h2 class="text-[13.5px] font-semibold tracking-tight text-ink-primary">高频标签</h2>
+        <Tag :size="14" :stroke-width="2" class="shrink-0 text-accent-text" />
+        <h2 class="text-[13.5px] font-semibold tracking-[-0.015em] text-ink-primary">高频标签</h2>
       </div>
 
       <div class="flex shrink-0 items-center gap-2">
@@ -84,7 +82,7 @@ function handleClick(name: string, active: boolean): void {
         </button>
         <span
           v-if="tags.length > 0"
-          class="rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-ink-muted"
+          class="zg-tabular rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-ink-muted"
         >
           {{ tags.length }}
         </span>
@@ -116,7 +114,7 @@ function handleClick(name: string, active: boolean): void {
         >
           <span class="tc-hash">#</span>
           <span class="tc-name">{{ item.name }}</span>
-          <span class="tc-count">{{ item.count }}</span>
+          <span class="tc-count zg-tabular">{{ item.count }}</span>
         </button>
       </div>
 
@@ -131,11 +129,12 @@ function handleClick(name: string, active: boolean): void {
 
 <style scoped>
 .tc-card {
-  border-radius: var(--zg-radius-lg);
+  border-radius: 16px;
   border: 1px solid var(--zg-border-default);
   background-color: var(--zg-bg-elevated);
-  box-shadow: var(--zg-shadow-soft);
+  box-shadow: var(--zg-shadow-card), var(--zg-specular-top);
   overflow: hidden;
+  transition: var(--zg-theme-transition);
 }
 
 .tc-header {
@@ -143,19 +142,7 @@ function handleClick(name: string, active: boolean): void {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--zg-border-subtle);
-}
-
-.tc-header-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background-color: var(--zg-accent-soft);
-  color: var(--zg-accent-text);
+  padding: 15px 18px 8px;
 }
 
 .tc-reset-btn {
@@ -163,23 +150,24 @@ function handleClick(name: string, active: boolean): void {
   align-items: center;
   gap: 3px;
   height: 22px;
-  padding: 0 7px;
+  padding: 0 7.5px;
   border-radius: 999px;
   border: 1px solid var(--zg-accent-border);
   background-color: var(--zg-accent-soft);
   color: var(--zg-accent-text);
   font-size: 11px;
-  font-weight: 550;
+  font-weight: 560;
   cursor: pointer;
-  transition: background-color 130ms var(--zg-ease);
+  transition: background-color 140ms var(--zg-ease), border-color 140ms var(--zg-ease);
 }
 
 .tc-reset-btn:hover {
+  border-color: var(--zg-accent);
   background-color: var(--zg-accent-soft-hover);
 }
 
 .tc-body {
-  padding: 14px 16px 16px;
+  padding: 6px 18px 18px;
 }
 
 .tc-pill {
@@ -194,11 +182,11 @@ function handleClick(name: string, active: boolean): void {
   line-height: 1.25;
   cursor: pointer;
   transition:
-    transform 150ms var(--zg-ease),
-    border-color 150ms var(--zg-ease),
-    background-color 150ms var(--zg-ease),
-    color 150ms var(--zg-ease),
-    box-shadow 150ms var(--zg-ease);
+    transform 160ms var(--zg-ease),
+    border-color 160ms var(--zg-ease),
+    background-color 160ms var(--zg-ease),
+    color 160ms var(--zg-ease),
+    box-shadow 160ms var(--zg-ease);
 }
 
 .tc-pill:hover {
@@ -215,35 +203,37 @@ function handleClick(name: string, active: boolean): void {
 }
 
 .tc-pill.is-tier-4 {
-  padding: 5.5px 11px;
-  font-size: 15px;
-  font-weight: 600;
+  padding: 5.5px 11.5px;
+  font-size: 14.5px;
+  font-weight: 640;
+  letter-spacing: -0.015em;
   border-color: var(--zg-accent-border);
   background-color: var(--zg-accent-soft);
   color: var(--zg-accent-text);
+  box-shadow: var(--zg-specular-top);
 }
 
 .tc-pill.is-tier-3 {
-  padding: 4.5px 10px;
-  font-size: 13.5px;
-  font-weight: 500;
+  padding: 4.5px 10.5px;
+  font-size: 13px;
+  font-weight: 560;
   border-color: var(--zg-border-default);
-  background-color: var(--zg-bg-subtle);
+  background-color: var(--zg-bg-muted);
   color: var(--zg-text-primary);
 }
 
 .tc-pill.is-tier-2 {
   padding: 3.5px 9px;
-  font-size: 12.5px;
-  font-weight: 400;
+  font-size: 12.25px;
+  font-weight: 450;
   border-color: var(--zg-border-subtle);
   background-color: var(--zg-bg-subtle);
   color: var(--zg-text-secondary);
 }
 
 .tc-pill.is-tier-1 {
-  padding: 3px 8px;
-  font-size: 12px;
+  padding: 3px 8.5px;
+  font-size: 11.75px;
   font-weight: 400;
   border-color: var(--zg-border-subtle);
   background-color: transparent;
@@ -254,7 +244,7 @@ function handleClick(name: string, active: boolean): void {
   border-color: var(--zg-accent);
   background-color: var(--zg-accent);
   color: var(--zg-text-on-accent);
-  box-shadow: 0 2px 10px -4px rgba(13, 148, 136, 0.45);
+  box-shadow: 0 2px 10px -4px rgba(13, 148, 136, 0.48);
 }
 
 .tc-pill.is-active:hover {
@@ -264,7 +254,7 @@ function handleClick(name: string, active: boolean): void {
 }
 
 .tc-hash {
-  opacity: 0.6;
+  opacity: 0.58;
   font-weight: 500;
   flex-shrink: 0;
 }
@@ -286,8 +276,9 @@ function handleClick(name: string, active: boolean): void {
   border-radius: 999px;
   background-color: var(--zg-bg-muted);
   font-family: var(--zg-font-mono);
-  font-size: 10.5px;
-  font-weight: 500;
+  font-size: 10px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   color: var(--zg-text-faint);
   flex-shrink: 0;
@@ -297,6 +288,11 @@ function handleClick(name: string, active: boolean): void {
 .tc-pill.is-tier-4 .tc-count {
   background-color: var(--zg-accent-soft-hover);
   color: var(--zg-accent-text);
+}
+
+.tc-pill.is-tier-3 .tc-count {
+  background-color: var(--zg-bg-elevated);
+  color: var(--zg-text-muted);
 }
 
 .tc-pill:hover .tc-count {

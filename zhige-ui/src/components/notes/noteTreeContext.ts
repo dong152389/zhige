@@ -11,6 +11,7 @@ export interface DropIndicatorState {
 export interface NoteTreeContext {
   ownerMode: Ref<boolean>
   activeSlug: Ref<string>
+  depthOffset: Ref<number>
   expandedIds: Ref<Set<string>>
   draggedId: Ref<string | null>
   dropIndicator: Ref<DropIndicatorState | null>

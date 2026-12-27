@@ -283,6 +283,16 @@
   color: var(--zg-callout-info-title);
 }
 
+.reader-prose .custom-block.note,
+.reader-prose .zg-callout-note {
+  background-color: var(--zg-callout-note-bg);
+  border-color: var(--zg-callout-note-border);
+}
+.reader-prose .custom-block.note .custom-block-title,
+.reader-prose .zg-callout-note .custom-block-title {
+  color: var(--zg-callout-note-title);
+}
+
 .reader-prose .custom-block.warning,
 .reader-prose .zg-callout-warning {
   background-color: var(--zg-callout-warning-bg);
@@ -591,7 +601,7 @@
   background-color: var(--zg-bg-hover);
 }
 
-/* 图片 */
+/* 图片与视频 */
 .reader-prose img {
   display: block;
   max-width: 100%;
@@ -599,6 +609,22 @@
   margin: 1.5rem auto;
   border-radius: var(--zg-radius-lg);
   border: 1px solid var(--zg-border-default);
+}
+
+.reader-prose video {
+  display: block;
+  max-width: 100%;
+  margin: 1.5rem auto;
+  border-radius: var(--zg-radius-lg);
+  border: 1px solid var(--zg-border-default);
+}
+
+/* vdoing / Typora 高亮文本 */
+.reader-prose mark {
+  padding: 0.05em 0.2em;
+  border-radius: 3px;
+  background-color: var(--zg-mark-bg);
+  color: inherit;
 }
 
 /* Mermaid 图表卡片 */

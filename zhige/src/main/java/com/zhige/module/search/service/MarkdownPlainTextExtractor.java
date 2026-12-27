@@ -13,6 +13,7 @@ public final class MarkdownPlainTextExtractor {
     public static final int DEFAULT_SNIPPET_LENGTH = 140;
 
     private static final Pattern HTML_COMMENT_PATTERN = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
+    private static final Pattern HTML_TAG_PATTERN = Pattern.compile("<[^>]+>");
     private static final Pattern FENCE_LINE_PATTERN = Pattern.compile("(?m)^ {0,3}(?:`{3,}|~{3,})[^\\n]*$");
     private static final Pattern CONTAINER_MARKER_PATTERN = Pattern.compile("(?m)^ {0,3}:+:[^\\n]*$");
     private static final Pattern HEADING_PREFIX_PATTERN = Pattern.compile("(?m)^ {0,3}#{1,6}[ \\t]+");
@@ -40,6 +41,8 @@ public final class MarkdownPlainTextExtractor {
         }
         String text = markdown.replace("\r\n", "\n").replace('\r', '\n');
         text = HTML_COMMENT_PATTERN.matcher(text).replaceAll(" ");
+        // 兼容 vdoing / Typora 导出的原始 HTML：去除标签仅保留文本
+        text = HTML_TAG_PATTERN.matcher(text).replaceAll(" ");
         text = FENCE_LINE_PATTERN.matcher(text).replaceAll(" ");
         text = CONTAINER_MARKER_PATTERN.matcher(text).replaceAll(" ");
         text = HR_PATTERN.matcher(text).replaceAll(" ");

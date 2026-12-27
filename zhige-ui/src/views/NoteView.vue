@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   onBeforeRouteLeave,
   onBeforeRouteUpdate,
@@ -41,6 +41,7 @@ import {
   publishNote,
   saveNoteDraft,
 } from '@/api/notes'
+import { upsertReadProgress } from '@/api/progress'
 import MarkdownEditor from '@/components/editor/MarkdownEditor.vue'
 import MarkdownPreview from '@/components/editor/MarkdownPreview.vue'
 import VersionHistoryDrawer from '@/components/editor/VersionHistoryDrawer.vue'
@@ -57,7 +58,14 @@ import type {
   NoteTreeNode,
   NoteVisibility,
 } from '@/types/note'
-import { findFirstDocSlug, isSelfOrDescendant, findNodeById } from '@/utils/docTree'
+import {
+  ROOT_PARENT_ID,
+  findFirstDocSlug,
+  findNodeById,
+  findTopSectionNode,
+  isSelfOrDescendant,
+  type TopSectionItem,
+} from '@/utils/docTree'
 import { toastError, toastSuccess, toastWarning } from '@/utils/feedback'
 import {
   estimateReadMinutes,
@@ -92,6 +100,7 @@ const noteError = ref('')
 const noteErrorStatus = ref<number | null>(null)
 
 const tocItems = ref<TocItem[]>([])
+const activeHeadingId = ref('')
 const articleContainerRef = ref<HTMLElement | null>(null)
 
 // 原地编辑态状态
@@ -137,9 +146,25 @@ const creatingFirst = ref(false)
 let autoSaveTimer: number | null = null
 let activeLoadSeq = 0
 
+let initialProgressTimer: number | null = null
+let scrollProgressTimer: number | null = null
+let trackedDocId: string | null = null
+let maxReportedPercent = -1
+let lastReportedHeadingId = ''
+let lastScrolledHashKey = ''
+
 const currentSlug = computed(() => {
   const raw = route.params.slug
   return typeof raw === 'string' ? raw : ''
+})
+
+const preferredSectionSlug = computed(() =>
+  typeof route.query.section === 'string' ? route.query.section.trim() : '',
+)
+
+const activeEmptySection = computed(() => {
+  if (currentSlug.value || !preferredSectionSlug.value) return null
+  return findTopSectionNode(treeNodes.value, preferredSectionSlug.value)
 })
 
 const ownerMode = computed(() => authStore.isAuthenticated)
@@ -177,6 +202,138 @@ function clearAutoSave(): void {
   }
 }
 
+function clearProgressTimers(): void {
+  if (initialProgressTimer !== null) {
+    window.clearTimeout(initialProgressTimer)
+    initialProgressTimer = null
+  }
+  if (scrollProgressTimer !== null) {
+    window.clearTimeout(scrollProgressTimer)
+    scrollProgressTimer = null
+  }
+}
+
+function resetProgressTracking(): void {
+  clearProgressTimers()
+  trackedDocId = null
+  maxReportedPercent = -1
+  lastReportedHeadingId = ''
+}
+
+function computeScrollProgress(): number {
+  const docEl = document.documentElement
+  const scrollable = docEl.scrollHeight - window.innerHeight
+  if (scrollable <= 24) {
+    return 100
+  }
+  const ratio = window.scrollY / scrollable
+  return Math.max(0, Math.min(100, Math.round(ratio * 100)))
+}
+
+function safeDecodeHash(hash: string): string {
+  const raw = hash.startsWith('#') ? hash.slice(1) : hash
+  if (!raw) return ''
+  try {
+    return decodeURIComponent(raw).trim()
+  } catch {
+    return raw.trim()
+  }
+}
+
+async function scrollToRouteHashIfNeeded(): Promise<void> {
+  const doc = note.value
+  if (!doc || isEditing.value) return
+  const hashId = safeDecodeHash(route.hash)
+  if (!hashId) return
+  const hashKey = `${doc.id}#${hashId}`
+  if (lastScrolledHashKey === hashKey) return
+
+  await nextTick()
+  const target = document.getElementById(hashId)
+  if (!target) return
+
+  lastScrolledHashKey = hashKey
+  activeHeadingId.value = hashId
+  target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+async function sendReadProgress(
+  docId: string,
+  percent: number,
+  headingId: string,
+  force = false,
+): Promise<void> {
+  if (!authStore.isAuthenticated || isEditing.value || note.value?.id !== docId) return
+
+  const clampedPercent = Math.max(0, Math.min(100, Math.round(percent)))
+  const cleanHeading = headingId.trim()
+  const nextPercent = Math.max(clampedPercent, maxReportedPercent >= 0 ? maxReportedPercent : 0)
+  const percentIncreased =
+    maxReportedPercent < 0 ||
+    clampedPercent >= maxReportedPercent + 5 ||
+    (clampedPercent === 100 && maxReportedPercent < 100)
+  const headingChanged = Boolean(cleanHeading) && cleanHeading !== lastReportedHeadingId
+
+  if (!force && !percentIncreased && !headingChanged) return
+
+  maxReportedPercent = Math.max(maxReportedPercent, nextPercent)
+  if (cleanHeading) {
+    lastReportedHeadingId = cleanHeading
+  }
+
+  try {
+    await upsertReadProgress(docId, {
+      progressPercent: nextPercent,
+      ...(cleanHeading ? { lastHeadingId: cleanHeading } : {}),
+    })
+  } catch {
+    // 静默忽略阅读进度上报异常，绝不打断阅读体验
+  }
+}
+
+function scheduleInitialProgressReport(docId: string): void {
+  clearProgressTimers()
+  if (!authStore.isAuthenticated || isEditing.value) return
+
+  trackedDocId = docId
+  maxReportedPercent = -1
+  lastReportedHeadingId = ''
+
+  initialProgressTimer = window.setTimeout(() => {
+    initialProgressTimer = null
+    if (!authStore.isAuthenticated || isEditing.value || note.value?.id !== docId) return
+    const percent = computeScrollProgress()
+    void sendReadProgress(docId, percent, activeHeadingId.value, true)
+  }, 800)
+}
+
+function scheduleScrollProgressReport(): void {
+  if (!authStore.isAuthenticated || isEditing.value || !note.value) return
+  const docId = note.value.id
+  if (trackedDocId !== docId) return
+  if (scrollProgressTimer !== null) {
+    window.clearTimeout(scrollProgressTimer)
+  }
+  scrollProgressTimer = window.setTimeout(() => {
+    scrollProgressTimer = null
+    if (!authStore.isAuthenticated || isEditing.value || note.value?.id !== docId) return
+    const percent = computeScrollProgress()
+    void sendReadProgress(docId, percent, activeHeadingId.value, false)
+  }, 2000)
+}
+
+function handleReaderScroll(): void {
+  if (!authStore.isAuthenticated || isEditing.value || !note.value) return
+  scheduleScrollProgressReport()
+}
+
+function handleActiveHeadingChange(id: string): void {
+  activeHeadingId.value = id
+  if (id && trackedDocId && authStore.isAuthenticated && !isEditing.value) {
+    scheduleScrollProgressReport()
+  }
+}
+
 function updateDocumentTitle(): void {
   const siteTitle = siteStore.site.title || '知阁'
   if (note.value?.title) {
@@ -192,6 +349,7 @@ async function fetchTree(): Promise<NoteTreeNode[]> {
     const list = await getNoteTree()
     treeNodes.value = list
     treeLoadedOnce.value = true
+    siteStore.setTopSectionsFromTree(list)
     return list
   } catch (error: unknown) {
     if (!treeLoadedOnce.value) {
@@ -222,13 +380,19 @@ async function loadNote(slug: string): Promise<void> {
     if (seq !== activeLoadSeq) return
     note.value = detail
     tocItems.value = detail.toc ?? []
+    activeHeadingId.value = ''
     updateDocumentTitle()
 
     // 若 URL 带 ?edit=1 且已登录，自动切入原地编辑态
     if (route.query.edit === '1' && authStore.isAuthenticated) {
+      resetProgressTracking()
       await enterEditMode(detail)
     } else if (route.query.edit === '1' && !authStore.isAuthenticated) {
       void router.replace({ path: route.path })
+      void scrollToRouteHashIfNeeded()
+    } else {
+      void scrollToRouteHashIfNeeded()
+      scheduleInitialProgressReport(detail.id)
     }
   } catch (error: unknown) {
     if (seq !== activeLoadSeq) return
@@ -249,6 +413,21 @@ async function loadNote(slug: string): Promise<void> {
 
 async function handleIndexRoute(): Promise<void> {
   const list = await fetchTree()
+  if (preferredSectionSlug.value) {
+    const section = findTopSectionNode(list, preferredSectionSlug.value)
+    if (section) {
+      const firstInSection = findFirstDocSlug([section])
+      if (firstInSection) {
+        await router.replace(`/notes/${encodeURIComponent(firstInSection)}`)
+        return
+      }
+      note.value = null
+      noteError.value = ''
+      isEditing.value = false
+      updateDocumentTitle()
+      return
+    }
+  }
   const firstSlug = findFirstDocSlug(list)
   if (firstSlug) {
     await router.replace(`/notes/${encodeURIComponent(firstSlug)}`)
@@ -289,6 +468,7 @@ async function enterEditMode(targetNote?: NoteDetail): Promise<void> {
   if (!doc || !authStore.isAuthenticated) return
 
   clearAutoSave()
+  resetProgressTracking()
   draftLoading.value = true
   isEditing.value = true
   void loadTaxonomies()
@@ -451,7 +631,6 @@ async function exitEditMode(): Promise<void> {
 async function finalizeExitEdit(): Promise<void> {
   clearAutoSave()
   isEditing.value = false
-  sidebarCollapsed.value = false
   const nextQuery = { ...route.query }
   delete nextQuery.edit
   await router.replace({ path: route.path, query: nextQuery })
@@ -530,8 +709,22 @@ async function handleSelectNode(node: NoteTreeNode): Promise<void> {
   await router.push(`/notes/${encodeURIComponent(node.slug)}`)
 }
 
+async function handleSelectSection(section: TopSectionItem): Promise<void> {
+  if (section.firstDocSlug) {
+    if (section.firstDocSlug === currentSlug.value && !route.query.edit) return
+    await router.push(`/notes/${encodeURIComponent(section.firstDocSlug)}`)
+    return
+  }
+  await router.push({ path: '/notes', query: { section: section.slug } })
+}
+
+function handleActiveSectionChange(sectionId: string | null): void {
+  siteStore.setActiveSectionId(sectionId)
+}
+
 function handleTreeUpdated(nextNodes: NoteTreeNode[]): void {
   treeNodes.value = nextNodes
+  siteStore.setTopSectionsFromTree(nextNodes)
 }
 
 async function handleNodeCreated(created: NoteTreeNode): Promise<void> {
@@ -596,17 +789,19 @@ async function handleNodeDeleted(deleted: NoteTreeNode): Promise<void> {
   if (currentInSubtree) {
     isEditing.value = false
     clearAutoSave()
+    resetProgressTracking()
     note.value = null
     await router.replace('/notes')
     await handleIndexRoute()
   }
 }
 
-async function handleCreateFirstNote(): Promise<void> {
+async function handleCreateFirstNote(parentId = ROOT_PARENT_ID): Promise<void> {
   if (creatingFirst.value) return
   creatingFirst.value = true
   try {
     const created = await createNoteNode({
+      ...(parentId !== ROOT_PARENT_ID ? { parentId } : {}),
       nodeType: 'DOC',
       title: '未命名笔记',
       visibility: 'PUBLIC',
@@ -671,13 +866,15 @@ onBeforeRouteUpdate(async (to, from) => {
   }
   if (to.params.slug !== from.params.slug) {
     clearAutoSave()
+    resetProgressTracking()
+    lastScrolledHashKey = ''
     isEditing.value = false
   }
   return true
 })
 
 watch(
-  [() => route.params.slug, () => route.query._r],
+  [() => route.params.slug, () => route.query._r, () => route.query.section],
   async ([slug], prev) => {
     const slugStr = typeof slug === 'string' ? slug : ''
     const refreshChanged = prev && route.query._r !== undefined
@@ -696,6 +893,24 @@ watch(
 )
 
 watch(
+  () => tocItems.value,
+  () => {
+    void scrollToRouteHashIfNeeded()
+  },
+  { flush: 'post' },
+)
+
+watch(
+  () => route.hash,
+  (nextHash, prevHash) => {
+    if (nextHash !== prevHash) {
+      lastScrolledHashKey = ''
+      void scrollToRouteHashIfNeeded()
+    }
+  },
+)
+
+watch(
   () => authStore.isAuthenticated,
   async () => {
     await fetchTree()
@@ -703,9 +918,11 @@ watch(
       if (!authStore.isAuthenticated) {
         isEditing.value = false
         clearAutoSave()
+        resetProgressTracking()
       }
       await loadNote(currentSlug.value)
     } else {
+      resetProgressTracking()
       await handleIndexRoute()
     }
   },
@@ -718,6 +935,7 @@ watch(
 
 onMounted(async () => {
   window.addEventListener('beforeunload', handleBeforeUnload)
+  window.addEventListener('scroll', handleReaderScroll, { passive: true })
   if (!currentSlug.value) {
     await handleIndexRoute()
   } else {
@@ -727,7 +945,10 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   clearAutoSave()
+  resetProgressTracking()
+  siteStore.setActiveSectionId(null)
   window.removeEventListener('beforeunload', handleBeforeUnload)
+  window.removeEventListener('scroll', handleReaderScroll)
 })
 </script>
 
@@ -735,16 +956,20 @@ onBeforeUnmount(() => {
   <NoteLayout
     :editing="isEditing"
     :hide-toc="isEditing || !note || displayedToc.length === 0"
-    :sidebar-collapsed="isEditing && sidebarCollapsed"
+    :sidebar-collapsed="sidebarCollapsed"
+    @toggle-sidebar="sidebarCollapsed = !sidebarCollapsed"
   >
     <!-- 左栏：目录树 -->
     <template #sidebar>
       <NoteSidebarTree
         :nodes="treeNodes"
         :active-slug="currentSlug"
+        :preferred-section-slug="preferredSectionSlug"
         :owner-mode="ownerMode"
         :loading="treeLoading"
         @select-node="handleSelectNode"
+        @select-section="handleSelectSection"
+        @active-section-change="handleActiveSectionChange"
         @tree-updated="handleTreeUpdated"
         @node-created="handleNodeCreated"
         @node-updated="handleNodeUpdated"
@@ -755,7 +980,11 @@ onBeforeUnmount(() => {
 
     <!-- 右栏：大纲 TOC -->
     <template #toc>
-      <NoteToc :items="displayedToc" :container-el="activeArticleEl" />
+      <NoteToc
+        :items="displayedToc"
+        :container-el="activeArticleEl"
+        @active-change="handleActiveHeadingChange"
+      />
     </template>
 
     <!-- ========== 原地编辑态（CodeMirror 6 Studio） ========== -->
@@ -989,20 +1218,27 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 尚无任何笔记的空状态 -->
+      <!-- 尚无任何笔记的空状态（或选中了空专题） -->
       <div
         v-else-if="!currentSlug && !noteLoading"
         class="flex flex-col items-center justify-center rounded-card border border-dashed border-line-strong bg-subtle/50 px-6 py-24 text-center"
       >
         <span class="inline-flex h-12 w-12 items-center justify-center rounded-card bg-muted text-ink-faint">
-          <FileText :size="22" />
+          <Folder v-if="activeEmptySection" :size="22" />
+          <FileText v-else :size="22" />
         </span>
-        <h1 class="mt-4 text-[18px] font-semibold text-ink-primary">暂无可阅读的笔记</h1>
+        <h1 class="mt-4 text-[18px] font-semibold text-ink-primary">
+          {{ activeEmptySection ? `「${activeEmptySection.title}」暂无文档` : '暂无可阅读的笔记' }}
+        </h1>
         <p class="mt-1.5 max-w-[380px] text-[13.5px] text-ink-muted">
           {{
-            ownerMode
-              ? '你可以在左侧目录栏新建文档或导入 .md 文件，也可以直接点击下方开始写作。'
-              : '站长正在准备内容，请稍后再来访问。'
+            activeEmptySection
+              ? ownerMode
+                ? '可以在左侧目录栏添加文档/子分组/导入 .md，或直接在该专题下新建第一篇笔记。'
+                : '该专题内容正在准备中，请稍后再来访问。'
+              : ownerMode
+                ? '你可以在左侧目录栏新建文档或导入 .md 文件，也可以直接点击下方开始写作。'
+                : '站长正在准备内容，请稍后再来访问。'
           }}
         </p>
         <button
@@ -1010,10 +1246,10 @@ onBeforeUnmount(() => {
           type="button"
           :disabled="creatingFirst"
           class="mt-6 inline-flex h-9 items-center gap-1.5 rounded-control bg-accent px-4 text-[13.5px] font-medium text-[var(--zg-text-on-accent)] cursor-pointer transition-colors hover:bg-accent-hover disabled:opacity-50"
-          @click="handleCreateFirstNote"
+          @click="handleCreateFirstNote(activeEmptySection ? activeEmptySection.id : ROOT_PARENT_ID)"
         >
           <FilePlus2 :size="15" />
-          新建第一篇笔记
+          {{ activeEmptySection ? '在该专题新建文档' : '新建第一篇笔记' }}
         </button>
       </div>
 
@@ -1070,11 +1306,11 @@ onBeforeUnmount(() => {
 
         <!-- 标题与状态标签 -->
         <header class="mb-8 border-b border-line-subtle pb-6">
-          <h1 class="text-[clamp(1.8rem,3.2vw,2.25rem)] font-bold leading-[1.24] tracking-[-0.03em] text-ink-primary">
+          <h1 class="text-[clamp(1.65rem,2.8vw,2.15rem)] font-bold leading-[1.22] tracking-[-0.03em] text-ink-primary [text-wrap:balance]">
             {{ note.title }}
           </h1>
 
-          <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-ink-muted">
+          <div class="zg-tabular mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-ink-muted">
             <span class="inline-flex items-center gap-1.5">
               <Calendar :size="13" class="text-ink-faint" />
               {{ formatDate(note.lastPublishedAt || note.updatedAt) }}
@@ -1237,42 +1473,52 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
+  width: 31px;
+  height: 31px;
+  border-radius: 8px;
   border: 1px solid var(--zg-border-default);
   background-color: var(--zg-bg-elevated);
   color: var(--zg-text-secondary);
   cursor: pointer;
-  transition: border-color 140ms var(--zg-ease), color 140ms var(--zg-ease),
-    background-color 140ms var(--zg-ease);
+  box-shadow: var(--zg-shadow-soft), var(--zg-specular-top);
+  transition:
+    border-color 140ms var(--zg-ease),
+    color 140ms var(--zg-ease),
+    background-color 140ms var(--zg-ease),
+    box-shadow 140ms var(--zg-ease);
 }
 
 .nv-header-icon-btn:hover {
   border-color: var(--zg-border-strong);
-  background-color: var(--zg-bg-hover);
+  background-color: var(--zg-bg-subtle);
   color: var(--zg-text-primary);
 }
 
 .nv-edit-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 11px;
-  border-radius: 7px;
+  gap: 5.5px;
+  height: 31px;
+  padding: 0 12.5px;
+  border-radius: 8px;
   border: 1px solid var(--zg-accent-border);
-  background-color: var(--zg-accent-soft);
+  background-color: var(--zg-bg-elevated);
   color: var(--zg-accent-text);
   font-size: 12.5px;
-  font-weight: 580;
+  font-weight: 600;
   cursor: pointer;
-  transition: background-color 140ms var(--zg-ease), border-color 140ms var(--zg-ease);
+  box-shadow: var(--zg-shadow-soft), var(--zg-specular-top);
+  transition:
+    background-color 140ms var(--zg-ease),
+    border-color 140ms var(--zg-ease),
+    box-shadow 140ms var(--zg-ease),
+    transform 140ms var(--zg-ease);
 }
 
 .nv-edit-btn:hover {
-  background-color: var(--zg-accent-soft-hover);
+  background-color: var(--zg-accent-soft);
   border-color: var(--zg-accent);
+  transform: translateY(-0.5px);
 }
 
 /* 原地编辑器外壳 */

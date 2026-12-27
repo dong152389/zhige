@@ -1,12 +1,21 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
 import { NConfigProvider, NDialogProvider, NMessageProvider, dateZhCN, zhCN } from 'naive-ui'
 import AppBridge from '@/components/common/AppBridge.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
 import { useThemeStore } from '@/stores/theme'
 
+const authStore = useAuthStore()
 const themeStore = useThemeStore()
 const siteStore = useSiteStore()
+
+watch(
+  () => authStore.isAuthenticated,
+  () => {
+    void siteStore.fetchTopSections(true)
+  },
+)
 
 onMounted(() => {
   void siteStore.fetchSiteInfo()

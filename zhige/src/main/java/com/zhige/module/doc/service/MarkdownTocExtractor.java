@@ -19,6 +19,9 @@ public final class MarkdownTocExtractor {
     private static final Pattern FENCE_OPEN_PATTERN = Pattern.compile("^ {0,3}(`{3,}|~{3,})(.*)$");
     private static final Pattern H1_PATTERN = Pattern.compile("^ {0,3}#[ \\t]+(.+?)(?:[ \\t]+#+[ \\t]*)?$");
     private static final Pattern TOC_HEADING_PATTERN = Pattern.compile("^ {0,3}(#{2,4})[ \\t]+(.+?)(?:[ \\t]+#+[ \\t]*)?$");
+    private static final Pattern HTML_HEADING_PATTERN = Pattern.compile("^ {0,3}<h([2-4])\\b[^>]*>(.*?)</h\\1>\\s*$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HTML_H1_PATTERN = Pattern.compile("^ {0,3}<h1\\b[^>]*>(.*?)</h1>\\s*$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HTML_TAG_PATTERN = Pattern.compile("<[^>]+>");
 
     private static final Pattern INLINE_IMAGE_PATTERN = Pattern.compile("!\\[([^\\]]*)]\\([^)]*\\)");
     private static final Pattern INLINE_LINK_PATTERN = Pattern.compile("\\[([^\\]]+)]\\([^)]*\\)");
@@ -57,11 +60,21 @@ public final class MarkdownTocExtractor {
                 continue;
             }
             Matcher matcher = TOC_HEADING_PATTERN.matcher(line);
-            if (!matcher.matches()) {
-                continue;
+            int level;
+            String rawTitle;
+            if (matcher.matches()) {
+                level = matcher.group(1).length();
+                rawTitle = matcher.group(2);
+            } else {
+                // 兼容 vdoing / Typora 导出的原始 HTML 标题
+                Matcher htmlMatcher = HTML_HEADING_PATTERN.matcher(line);
+                if (!htmlMatcher.matches()) {
+                    continue;
+                }
+                level = Integer.parseInt(htmlMatcher.group(1));
+                rawTitle = stripHtml(htmlMatcher.group(2));
             }
-            int level = matcher.group(1).length();
-            String title = cleanInlineMarkdown(matcher.group(2)).trim();
+            String title = cleanInlineMarkdown(rawTitle).trim();
             if (title.isEmpty()) {
                 continue;
             }
@@ -91,6 +104,13 @@ public final class MarkdownTocExtractor {
                     return title;
                 }
             }
+            Matcher htmlMatcher = HTML_H1_PATTERN.matcher(line);
+            if (htmlMatcher.matches()) {
+                String title = cleanInlineMarkdown(stripHtml(htmlMatcher.group(1))).trim();
+                if (!title.isEmpty()) {
+                    return title;
+                }
+            }
         }
         return null;
     }
@@ -114,7 +134,8 @@ public final class MarkdownTocExtractor {
             if (CONTAINER_MARKER_PATTERN.matcher(line).matches() || HR_PATTERN.matcher(line).matches()) {
                 continue;
             }
-            String stripped = HEADING_PREFIX_PATTERN.matcher(line).replaceFirst("");
+            String stripped = stripHtml(line);
+            stripped = HEADING_PREFIX_PATTERN.matcher(stripped).replaceFirst("");
             stripped = BLOCKQUOTE_PREFIX_PATTERN.matcher(stripped).replaceFirst("");
             stripped = LIST_PREFIX_PATTERN.matcher(stripped).replaceFirst("");
             stripped = cleanInlineMarkdown(stripped);
@@ -128,6 +149,10 @@ public final class MarkdownTocExtractor {
             count++;
         }
         return count;
+    }
+
+    private static String stripHtml(String text) {
+        return text == null ? "" : HTML_TAG_PATTERN.matcher(text).replaceAll(" ");
     }
 
     static String slugify(String title) {

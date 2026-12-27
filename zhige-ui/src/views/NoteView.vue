@@ -1565,7 +1565,11 @@ onBeforeUnmount(() => {
 
         <!-- 底部上下篇导航 -->
         <div class="mt-14">
-          <NotePrevNext :prev-doc="note.prevDoc" :next-doc="note.nextDoc" />
+          <NotePrevNext
+            :prev-doc="note.prevDoc"
+            :next-doc="note.nextDoc"
+            :accent-key="note.category || note.title"
+          />
         </div>
       </article>
     </div>

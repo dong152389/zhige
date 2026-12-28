@@ -145,37 +145,44 @@
   --zg-hue-7-border: rgba(79, 70, 229, 0.23);
   --zg-hue-7-on-solid: #ffffff;
 
-  /* 信息框容器色彩（tip / info / warning / danger / details） */
-  --zg-callout-tip-bg: rgba(13, 148, 136, 0.055);
-  --zg-callout-tip-border: rgba(13, 148, 136, 0.2);
+  /* 信息框容器色彩（tip / info / note / warning / danger / details / theorem） */
+  --zg-callout-tip-accent: #0d9488;
+  --zg-callout-tip-bg: rgba(13, 148, 136, 0.045);
+  --zg-callout-tip-border: rgba(13, 148, 136, 0.22);
   --zg-callout-tip-title: #0f766e;
 
-  --zg-callout-info-bg: rgba(59, 130, 246, 0.05);
-  --zg-callout-info-border: rgba(59, 130, 246, 0.2);
+  --zg-callout-info-accent: #2563eb;
+  --zg-callout-info-bg: rgba(37, 99, 235, 0.045);
+  --zg-callout-info-border: rgba(37, 99, 235, 0.2);
   --zg-callout-info-title: #1d4ed8;
 
-  --zg-callout-note-bg: rgba(139, 92, 246, 0.055);
-  --zg-callout-note-border: rgba(139, 92, 246, 0.22);
+  --zg-callout-note-accent: #7c3aed;
+  --zg-callout-note-bg: rgba(124, 58, 237, 0.045);
+  --zg-callout-note-border: rgba(124, 58, 237, 0.22);
   --zg-callout-note-title: #6d28d9;
 
-  --zg-callout-warning-bg: rgba(217, 119, 6, 0.06);
-  --zg-callout-warning-border: rgba(217, 119, 6, 0.24);
+  --zg-callout-warning-accent: #d97706;
+  --zg-callout-warning-bg: rgba(217, 119, 6, 0.055);
+  --zg-callout-warning-border: rgba(217, 119, 6, 0.25);
   --zg-callout-warning-title: #b45309;
 
-  --zg-callout-danger-bg: rgba(225, 29, 72, 0.055);
+  --zg-callout-danger-accent: #e11d48;
+  --zg-callout-danger-bg: rgba(225, 29, 72, 0.048);
   --zg-callout-danger-border: rgba(225, 29, 72, 0.22);
   --zg-callout-danger-title: #be123c;
 
-  --zg-callout-details-bg: #fafafb;
-  --zg-callout-details-border: rgba(15, 23, 42, 0.09);
-  --zg-callout-details-title: #334155;
+  --zg-callout-details-bg: #ffffff;
+  --zg-callout-details-header-bg: #f8fafc;
+  --zg-callout-details-border: rgba(15, 23, 42, 0.1);
+  --zg-callout-details-title: #1e293b;
 
-  --zg-callout-theorem-bg: rgba(15, 23, 42, 0.035);
-  --zg-callout-theorem-border: rgba(15, 23, 42, 0.14);
+  --zg-callout-theorem-bg: #fafbfd;
+  --zg-callout-theorem-border: rgba(15, 23, 42, 0.12);
   --zg-callout-theorem-title: #0f172a;
 
   /* 高亮文本（<mark>） */
-  --zg-mark-bg: rgba(250, 204, 21, 0.38);
+  --zg-mark-bg: rgba(250, 204, 21, 0.34);
+  --zg-mark-border: rgba(202, 138, 4, 0.28);
 
   /* 代码块与行内代码 */
   --zg-code-bg: #f8fafc;
@@ -340,36 +347,43 @@
   --zg-hue-7-on-solid: #090d16;
 
   /* 信息框容器色彩 */
-  --zg-callout-tip-bg: rgba(45, 212, 191, 0.075);
+  --zg-callout-tip-accent: #2dd4bf;
+  --zg-callout-tip-bg: rgba(45, 212, 191, 0.07);
   --zg-callout-tip-border: rgba(45, 212, 191, 0.22);
   --zg-callout-tip-title: #5eead4;
 
+  --zg-callout-info-accent: #60a5fa;
   --zg-callout-info-bg: rgba(96, 165, 250, 0.075);
   --zg-callout-info-border: rgba(96, 165, 250, 0.22);
   --zg-callout-info-title: #93c5fd;
 
+  --zg-callout-note-accent: #a78bfa;
   --zg-callout-note-bg: rgba(167, 139, 250, 0.075);
   --zg-callout-note-border: rgba(167, 139, 250, 0.24);
   --zg-callout-note-title: #c4b5fd;
 
+  --zg-callout-warning-accent: #fbbf24;
   --zg-callout-warning-bg: rgba(251, 191, 36, 0.075);
   --zg-callout-warning-border: rgba(251, 191, 36, 0.24);
   --zg-callout-warning-title: #fcd34d;
 
+  --zg-callout-danger-accent: #fb7185;
   --zg-callout-danger-bg: rgba(251, 113, 133, 0.08);
   --zg-callout-danger-border: rgba(251, 113, 133, 0.24);
   --zg-callout-danger-title: #fda4af;
 
   --zg-callout-details-bg: #101622;
-  --zg-callout-details-border: rgba(255, 255, 255, 0.09);
-  --zg-callout-details-title: #cbd5e1;
+  --zg-callout-details-header-bg: #141c2d;
+  --zg-callout-details-border: rgba(255, 255, 255, 0.1);
+  --zg-callout-details-title: #e2e8f0;
 
-  --zg-callout-theorem-bg: rgba(148, 163, 184, 0.08);
-  --zg-callout-theorem-border: rgba(148, 163, 184, 0.22);
+  --zg-callout-theorem-bg: #101623;
+  --zg-callout-theorem-border: rgba(148, 163, 184, 0.2);
   --zg-callout-theorem-title: #e2e8f0;
 
   /* 高亮文本（<mark>） */
-  --zg-mark-bg: rgba(250, 204, 21, 0.26);
+  --zg-mark-bg: rgba(250, 204, 21, 0.22);
+  --zg-mark-border: rgba(250, 204, 21, 0.32);
 
   /* 代码块与行内代码 */
   --zg-code-bg: #0f1522;

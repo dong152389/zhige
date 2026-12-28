@@ -1,0 +1,1490 @@
+-- ZhiGe (知阁) 幂等替换「开始使用」默认教程脚本（手动执行）
+-- 说明：适用于已有数据库，幂等确保「开始使用」分组（slug = getting-started）存在，
+--       并将默认入门文档（slug = welcome）更新为最新版综合使用指南与 Markdown 拓展教程。
+-- 提示：若服务端开启了 Redis 文档缓存，执行本脚本后可清理对应缓存键或等待缓存自动过期后刷新查看。
+
+USE zhige;
+
+-- 1. 确保「开始使用」顶层分组存在且处于未删除公开状态
+INSERT INTO doc_node (
+    id, parent_id, node_type, slug, title, visibility, category, tags, sort_order, depth,
+    is_published, has_unpublished_changes, current_version_no, word_count, excerpt, last_published_at, deleted_ts
+) VALUES (
+    1001, 0, 'GROUP', 'getting-started', '开始使用', 'PUBLIC', '', '', 0, 1,
+    0, 0, 0, 0, '', NULL, 0
+) ON DUPLICATE KEY UPDATE
+    title = VALUES(title),
+    visibility = 'PUBLIC',
+    deleted_ts = 0,
+    delete_source = NULL;
+
+SET @getting_started_id = (
+    SELECT id FROM doc_node WHERE slug = 'getting-started' AND deleted_ts = 0 LIMIT 1
+);
+
+-- 2. 替换或创建「开始使用」下的综合教程文档（slug = welcome）
+INSERT INTO doc_node (
+    id, parent_id, node_type, slug, title, visibility, category, tags, sort_order, depth,
+    is_published, has_unpublished_changes, current_version_no, word_count, excerpt, last_published_at, deleted_ts
+) VALUES (
+    1002, @getting_started_id, 'DOC', 'welcome', '知阁使用指南与 Markdown 拓展教程', 'PUBLIC',
+    '使用指南', '知阁,Markdown,写作指南,排版容器', 0, 2,
+    1, 0, 1, 5073,
+    '欢迎来到知阁（ZhiGe）个人笔记与技术博客系统。本文按「语法→讲解→案例→效果展示」一站式介绍全部 Markdown 拓展语法：代码组、经典与新版信息框容器、布局对齐、折叠详情、定理容器、普通与图文卡片列表、Mermaid 与 KaTeX。',
+    NOW(3), 0
+) ON DUPLICATE KEY UPDATE
+    parent_id = @getting_started_id,
+    title = VALUES(title),
+    visibility = 'PUBLIC',
+    category = VALUES(category),
+    tags = VALUES(tags),
+    is_published = 1,
+    has_unpublished_changes = 0,
+    current_version_no = GREATEST(current_version_no, 1),
+    word_count = VALUES(word_count),
+    excerpt = VALUES(excerpt),
+    last_published_at = NOW(3),
+    deleted_ts = 0,
+    delete_source = NULL;
+
+SET @welcome_doc_id = (
+    SELECT id FROM doc_node WHERE slug = 'welcome' AND deleted_ts = 0 LIMIT 1
+);
+
+-- 3. 同步写入草稿正文、已发布正文与预提取大纲 JSON
+INSERT INTO doc_content (doc_id, draft_content, published_content, published_toc_json)
+VALUES (
+    @welcome_doc_id,
+    '# 知阁使用指南与 Markdown 拓展教程
+
+欢迎来到 **知阁（ZhiGe）** —— 一套纯粹、现代、克制的个人笔记与技术博客系统。本文整合了站点上手指引与全站全部 Markdown 拓展语法，每个拓展模块均按 **「语法 → 讲解 → 案例 → 效果展示」** 编排，案例源码与渲染效果 100% 一一对应，你可以直接对照或复制使用。
+
+## 阅读与写作一体化
+
+点击页面右上角的 **账户** 登录后，无需跳转到复杂后台即可原地完成全部创作与管理：
+
+- **左侧目录树**：原地新建文档、分组与外链（最多 4 级），支持拖拽排序与单篇 `.md` 导入；
+- **当前正文区**：点击右上角 **编辑** 原地切换至 CodeMirror 6 分栏编辑器，草稿 1500ms 防抖自动保存；
+- **右侧章节大纲**：自动提取正文中的 `H2` / `H3` / `H4` 标题并随阅读滚动实时高亮；
+- **快捷交互**：按 `Ctrl + K`（macOS 为 `Cmd + K`）唤起全站瞬时搜索；在编辑器中输入 `/` 唤起快捷块面板，直接粘贴或拖拽图片会自动上传。
+
+::: tip 默认账号提示
+初始管理员账号与密码均为 `admin`，登录后建议尽快前往右上角「站点与账号设置」修改密码、站点名称与个人简介。
+:::
+
+## 基础排版与代码增强
+
+知阁支持标准 GFM 语法，并针对中文技术笔记做了专项优化（单换行即换行、外链自动附带右上箭头、容器内标题不污染大纲、支持 `<mark>` 高亮文本）。
+
+| 能力 | 写法 | 说明 |
+| :--- | :--- | :--- |
+| 标题与大纲 | `## 二级标题` ~ `#### 四级标题` | `H2–H4` 自动生成锚点并进入右侧大纲 |
+| 文本强调 | `**加粗**`、`*斜体*`、`~~删除线~~`、`` `行内代码` `` | 支持 `<mark>荧光高亮</mark>` 标注重点 |
+| 引用块 | `> 引用内容` | 支持多行与嵌套，无圆角竖线排版 |
+| 外链增强 | `[文字](https://...)` | 自动新窗口打开并附加右上箭头图标 |
+| 任务清单 | `- [x] 已完成` / `- [ ] 待办` | 渲染为高对比度自定义青翠复选框 |
+| 数学公式 | 行内 `$a^2 + b^2 = c^2$` / 块级 `$$...$$` | 基于 KaTeX 离线渲染 |
+| Mermaid 图表 | 围栏语言标注 `mermaid` | 点阵画布渲染，自动随主题切换配色 |
+
+> 好的技术文档排版应当像精印的纸面书籍——克制、清晰、层次分明，让内容本身成为唯一主角。
+
+### 代码块与行聚焦
+
+**语法**
+
+````text
+```语言{高亮行号或区间} [自定义标题]
+代码内容...
+```
+````
+
+**讲解**
+
+- `语言`：支持 Shiki 全语种亮暗双主题语法高亮，切换主题无闪屏；
+- `{高亮行号或区间}`（可选）：支持单行与区间并用英文逗号分隔，如 `{2,4-6}`，高亮行同时点亮行号；
+- `[自定义标题]`（可选）：显示在代码卡片左上角（如文件名），省略时默认显示语言名；右上角自带一键复制按钮。
+
+**案例**
+
+````markdown
+```java{2,4} [HelloZhiGe.java]
+public class HelloZhiGe {
+    public static void main(String[] args) {
+        String site = "知阁 ZhiGe";
+        System.out.println("Hello, " + site + "!");
+    }
+}
+```
+````
+
+**效果展示**
+
+```java{2,4} [HelloZhiGe.java]
+public class HelloZhiGe {
+    public static void main(String[] args) {
+        String site = "知阁 ZhiGe";
+        System.out.println("Hello, " + site + "!");
+    }
+}
+```
+
+### 多标签代码组（code-group）
+
+**语法**
+
+````text
+::: code-group
+```语言 [标签1]
+代码 1
+```
+```语言 [标签2]
+代码 2
+```
+:::
+````
+
+**讲解**
+
+- 将多语言实现或多包管理器命令合并为一张可切换的卡片，避免页面被重复代码块拉长；
+- 每个围栏块的 `[标签]` 作为顶栏 Tab 标题，未填写时回退为语言名；
+- 点击右上角「复制」按钮时，仅复制当前激活 Tab 内的代码内容。
+
+**案例**
+
+````markdown
+::: code-group
+```bash [pnpm]
+pnpm install
+pnpm dev
+```
+
+```bash [npm]
+npm install
+npm run dev
+```
+
+```ts [renderer.ts]
+import { renderMarkdown } from ''@/markdown/renderer''
+
+const { html, toc } = renderMarkdown(''# Hello, 知阁'')
+```
+:::
+````
+
+**效果展示**
+
+::: code-group
+```bash [pnpm]
+pnpm install
+pnpm dev
+```
+
+```bash [npm]
+npm install
+npm run dev
+```
+
+```ts [renderer.ts]
+import { renderMarkdown } from ''@/markdown/renderer''
+
+const { html, toc } = renderMarkdown(''# Hello, 知阁'')
+```
+:::
+
+### 任务清单、数学公式与 Mermaid
+
+**语法**
+
+````text
+- [x] 已完成事项
+- [ ] 待完成事项
+
+行内公式：$E = mc^2$
+
+$$
+\\mathcal{L}(\\theta) = -\\frac{1}{N} \\sum_{i=1}^{N} y_i \\log \\hat{y}_i
+$$
+
+```mermaid
+flowchart LR
+  A[草稿] --> B[发布]
+```
+````
+
+**讲解**
+
+- **任务清单**：使用 `- [x]` 与 `- [ ]`，前端渲染为自定义青翠复选框，避免浏览器禁用态灰暗显示；
+- **数学公式**：支持 KaTeX 行内（`$...$`）与块级（`$$...$$`）公式，自动规避 `$100 和 $200` 等货币误判；
+- **Mermaid 图表**：围栏语言写 `mermaid`，支持 `flowchart`、`sequenceDiagram`、`classDiagram`、`stateDiagram` 等图表类型，渲染在精密点阵画布中并随亮暗主题自动重绘。
+
+**案例**
+
+````markdown
+- [x] 阅读端与编辑器预览 100% 共用同一渲染管线
+- [x] 支持亮色纸感与深邃暗黑双主题无闪屏切换
+- [ ] 在左侧目录树中新建你的第一篇技术笔记
+
+行内公式示例：质能方程 $E = mc^2$ 与勾股定理 $a^2 + b^2 = c^2$。
+
+$$
+\\mathcal{L}(\\theta) = -\\frac{1}{N} \\sum_{i=1}^{N} \\left[ y_i \\log \\hat{y}_i + (1 - y_i) \\log(1 - \\hat{y}_i) \\right]
+$$
+
+```mermaid
+flowchart LR
+  A[原地写作] --> B[1500ms 防抖存草稿]
+  B --> C[点击发布]
+  C --> D[生成版本快照]
+  C --> E[更新检索索引]
+```
+````
+
+**效果展示**
+
+- [x] 阅读端与编辑器预览 100% 共用同一渲染管线
+- [x] 支持亮色纸感与深邃暗黑双主题无闪屏切换
+- [ ] 在左侧目录树中新建你的第一篇技术笔记
+
+行内公式示例：质能方程 $E = mc^2$ 与勾股定理 $a^2 + b^2 = c^2$。
+
+$$
+\\mathcal{L}(\\theta) = -\\frac{1}{N} \\sum_{i=1}^{N} \\left[ y_i \\log \\hat{y}_i + (1 - y_i) \\log(1 - \\hat{y}_i) \\right]
+$$
+
+```mermaid
+flowchart LR
+  A[原地写作] --> B[1500ms 防抖存草稿]
+  B --> C[点击发布]
+  C --> D[生成版本快照]
+  C --> E[更新检索索引]
+```
+
+## 信息框容器（Callout）
+
+知阁同时支持两套信息框容器：**经典预设容器**与**新版自定义信息框容器**（支持 10 种自适应色板、20 个内置线性图标、任意 Emoji 与无标题模式）。
+
+### 经典预设容器
+
+**语法**
+
+```text
+::: tip|info|note|warning|danger [自定义标题]
+正文内容……
+:::
+```
+
+**讲解**
+
+| 预设类型 | 默认标题 | 语义图标 | 适用场景 |
+| :--- | :--- | :--- | :--- |
+| `tip` | 提示 | 灯泡 | 最佳实践、快捷技巧与推荐方案 |
+| `info` | 说明 | 信息圆圈 | 背景说明、版本信息与上下文补充 |
+| `note` | 笔记 | 钢笔 | 补充笔记、嵌套列表与代码要点 |
+| `warning` | 注意 | 警示三角 | 边界条件、兼容性差异与易错配置 |
+| `danger` | 警告 | 叉号圆圈 | 不可逆操作、安全红线与高危警告 |
+
+- 仅写预设名（可附带自定义标题）时使用经典语义样式，容器内可正常书写列表、行内代码与多段落；
+- 容器内的标题会自动降级为普通强调段落，不会污染右侧章节大纲。
+
+**案例**
+
+```markdown
+::: tip 提示（tip）
+适合记录最佳实践、快捷技巧与推荐方案，自带灯泡语义图标。
+:::
+
+::: info 说明（info）
+适合补充背景知识、版本说明或上下文信息，自带信息圆圈图标。
+:::
+
+::: note 笔记（note）
+支持在容器内嵌套列表与行内代码 `tokens.css`：
+- 容器内标题自动降级，不进入右侧大纲；
+- 所有容器按嵌套深度正确配对闭合。
+:::
+
+::: warning 注意（warning）
+适合提醒边界条件、兼容性差异或容易踩坑的配置项。
+:::
+
+::: danger 警告（danger）
+适合标识不可逆操作、安全红线或高风险变更。
+:::
+```
+
+**效果展示**
+
+::: tip 提示（tip）
+适合记录最佳实践、快捷技巧与推荐方案，自带灯泡语义图标。
+:::
+
+::: info 说明（info）
+适合补充背景知识、版本说明或上下文信息，自带信息圆圈图标。
+:::
+
+::: note 笔记（note）
+支持在容器内嵌套列表与行内代码 `tokens.css`：
+- 容器内标题自动降级，不进入右侧大纲；
+- 所有容器按嵌套深度正确配对闭合。
+:::
+
+::: warning 注意（warning）
+适合提醒边界条件、兼容性差异或容易踩坑的配置项。
+:::
+
+::: danger 警告（danger）
+适合标识不可逆操作、安全红线或高风险变更。
+:::
+
+### 新版信息框（位置语法）
+
+**语法**
+
+```text
+::: [颜色或预设] [图标] [标题]
+正文内容……
+:::
+```
+
+**讲解**
+
+从左到右按位置依次解析：
+
+1. **第一格（必填）**：命名色板、十六进制色（如 `#16a34a`）或预设名（`note / tip / info / warning / danger`）；
+2. **第二格（可选）**：图标。仅当命中 20 个内置图标名或为 Emoji 时才识别为图标，否则连同后文一并视为标题；
+3. **剩余文字（可选）**：标题文本。通用色板省略标题时不渲染标题栏；预设做底省略标题时回退预设默认标题；
+4. 若标题首词恰好与图标名重名（如 `flag`），用引号包住标题即可规避：`::: red "flag 的含义"`。
+
+**案例**
+
+```markdown
+::: blue flag 里程碑目标
+新版信息框采用柔和通透色相底纹、发丝全框与 22px 圆角图标徽章。
+:::
+
+::: danger warn 高危变更提醒
+使用预设做底 + 图标即可切换为新版信息框样式。
+:::
+
+::: orange 🔥 Emoji 图标支持
+第二格也可以直接写任意 Emoji，视觉基线与内置线性图标完全一致。
+:::
+
+::: green
+不写标题时不显示标题栏，上下留白对称舒适。
+:::
+```
+
+**效果展示**
+
+::: blue flag 里程碑目标
+新版信息框采用柔和通透色相底纹、发丝全框与 22px 圆角图标徽章。
+:::
+
+::: danger warn 高危变更提醒
+使用预设做底 + 图标即可切换为新版信息框样式。
+:::
+
+::: orange 🔥 Emoji 图标支持
+第二格也可以直接写任意 Emoji，视觉基线与内置线性图标完全一致。
+:::
+
+::: green
+不写标题时不显示标题栏，上下留白对称舒适。
+:::
+
+### 新版信息框（高级选项与色板图标）
+
+**语法**
+
+```text
+::: {color=色板或#hex,icon=图标或Emoji,title="标题",notitle} [裸标题]
+正文内容……
+:::
+```
+
+**讲解**
+
+| 选项 | 取值 | 说明 |
+| :--- | :--- | :--- |
+| `color` | 命名色板 / `#rgb` / `#rrggbb` | 信息框主题强调色，非法值自动回退默认色 |
+| `icon` | 内置图标名 / 任意 Emoji | 标题栏左侧 22px 徽章内展示的图标 |
+| `title` | 任意文本（含空格需引号） | 自定义标题文字，优先级高于 `}` 后的裸标题 |
+| `notitle` | 布尔标志（`notitle` 或 `notitle=true`） | 强制隐藏标题栏（图标与标题均不显示） |
+
+- **10 种内置命名色板**（自动适配亮 / 暗主题）：`black` · `gray`（`grey`） · `blue` · `green` · `orange` · `red` · `purple` · `cyan` · `yellow` · `pink`；
+- **20 个内置线性图标**：`flag` · `warn` · `info` · `check` · `star` · `pin` · `fire` · `bulb` · `note` · `question` · `heart` · `zap` · `bell` · `book` · `code` · `clock` · `link` · `bookmark` · `shield` · `x`。
+
+**案例**
+
+```markdown
+::: {color=purple,icon=star,title="高级选项：自定义标题与颜色"}
+支持 `color`、`icon`、`title`、`notitle` 四个选项，也可与预设混用，例如 `::: warning 标题 {color=black,icon=shield}`。
+:::
+
+::: {color=cyan,notitle}
+开启 `notitle` 后隐藏标题栏，适合简洁高亮一段总结。
+:::
+
+::: black shield 深墨色系自适应演示
+`black` 色板在亮色纸感主题下为深墨灰，在暗黑主题下自动提亮为浅灰蓝，确保对比度。
+:::
+```
+
+**效果展示**
+
+::: {color=purple,icon=star,title="高级选项：自定义标题与颜色"}
+支持 `color`、`icon`、`title`、`notitle` 四个选项，也可与预设混用，例如 `::: warning 标题 {color=black,icon=shield}`。
+:::
+
+::: {color=cyan,notitle}
+开启 `notitle` 后隐藏标题栏，适合简洁高亮一段总结。
+:::
+
+::: black shield 深墨色系自适应演示
+`black` 色板在亮色纸感主题下为深墨灰，在暗黑主题下自动提亮为浅灰蓝，确保对比度。
+:::
+
+## 布局、折叠与定理容器
+
+### 对齐布局容器（center / right / left / justify）
+
+**语法**
+
+```text
+::: center | right | left | justify
+内容（文字、图片、列表等）……
+:::
+```
+
+**讲解**
+
+| 容器名 | 对齐方式 | 典型用途 |
+| :--- | :--- | :--- |
+| `center` | 水平居中 | 居中标题、居中配图、居中强调句与居中列表 |
+| `right` | 靠右对齐 | 图片落款、引言署名、日期注记 |
+| `left` | 靠左对齐 | 在居中或右对齐上下文中恢复局部左对齐 |
+| `justify` | 两端对齐 | 中文长段落排版，启用 `inter-ideograph` 对齐策略 |
+
+- 容器名须精确匹配且不接受标题或参数；
+- 图片会随 `center / right / left` 自动调整左右对齐；表格、代码块与卡片列表始终保持自身左对齐语义。
+
+**案例**
+
+```markdown
+::: center
+**居中布局（center）与居中配图**
+
+![知阁写作指南配图](/images/tutorial/cover-guide.svg)
+:::
+
+::: right
+—— 右对齐布局（right），常用于署名与图注落款
+:::
+
+::: left
+左对齐布局（left），适合在复杂排版中显式复位至左对齐基线。
+:::
+
+::: justify
+两端对齐布局（justify）启用了中文排版友好的 `inter-ideograph` 对齐策略，适合较长的中文阐述段落，使左右版心边缘整齐统一，同时在窄屏设备上自然折行，不影响阅读节奏。
+:::
+```
+
+**效果展示**
+
+::: center
+**居中布局（center）与居中配图**
+
+![知阁写作指南配图](/images/tutorial/cover-guide.svg)
+:::
+
+::: right
+—— 右对齐布局（right），常用于署名与图注落款
+:::
+
+::: left
+左对齐布局（left），适合在复杂排版中显式复位至左对齐基线。
+:::
+
+::: justify
+两端对齐布局（justify）启用了中文排版友好的 `inter-ideograph` 对齐策略，适合较长的中文阐述段落，使左右版心边缘整齐统一，同时在窄屏设备上自然折行，不影响阅读节奏。
+:::
+
+### 折叠详情容器（details）
+
+**语法**
+
+```text
+::: details [自定义标题]
+默认收起的折叠内容……
+:::
+```
+
+**讲解**
+
+- 用于折叠长配置、参考答案、排查日志等补充信息，未填写标题时默认显示「详情」；
+- 点击标题栏展开后，左侧箭头平滑旋转 90° 并点亮品牌青翠色，内部可嵌套代码块、表格、列表等任意 Markdown；
+- 仅支持经典折叠样式，不参与新版信息框的位置与 `{...}` 选项解析。
+
+**案例**
+
+````markdown
+::: details 点击展开查看示例配置
+展开后可查看完整配置，内部支持代码块与列表嵌套：
+
+```yaml [application-local.yml]
+zhige:
+  search:
+    provider: mysql
+  storage:
+    provider: local
+```
+:::
+````
+
+**效果展示**
+
+::: details 点击展开查看示例配置
+展开后可查看完整配置，内部支持代码块与列表嵌套：
+
+```yaml [application-local.yml]
+zhige:
+  search:
+    provider: mysql
+  storage:
+    provider: local
+```
+:::
+
+### 定理容器与嵌套署名（theorem）
+
+**语法**
+
+```text
+::: theorem [定理标题]
+定理或核心结论陈述……
+
+::: right
+来源署名
+:::
+:::
+```
+
+**讲解**
+
+- 渲染为带书签图标与虚线题头分隔的学术卡片，正文采用主文字色提升权威阅读对比度；
+- 支持按嵌套深度配对闭合：内部嵌套 `::: right` 写来源署名时，内层与外层须各自使用单独一行 `:::` 闭合。
+
+**案例**
+
+```markdown
+::: theorem CAP 定理（Brewer''s Theorem）
+在一个分布式数据存储系统中，最多只能同时满足 **一致性**（Consistency）、**可用性**（Availability）与 **分区容错性**（Partition Tolerance）中的两项。
+
+::: right
+—— Eric Brewer, PODC 2000
+:::
+:::
+```
+
+**效果展示**
+
+::: theorem CAP 定理（Brewer''s Theorem）
+在一个分布式数据存储系统中，最多只能同时满足 **一致性**（Consistency）、**可用性**（Availability）与 **分区容错性**（Partition Tolerance）中的两项。
+
+::: right
+—— Eric Brewer, PODC 2000
+:::
+:::
+
+## 卡片列表容器
+
+知阁提供两种 YAML 驱动的卡片网格容器：**普通卡片列表**（`cardList`）与 **图文卡片列表**（`cardImgList`），均对链接与颜色做严格白名单校验。
+
+### 普通卡片列表（cardList）
+
+**语法**
+
+````text
+::: cardList
+```yaml
+- name: 卡片标题          # 与 desc 至少填一项
+  desc: 一句话简介        # 可选，最多显示两行
+  avatar: /path/to/a.png  # 可选，圆形头像
+  link: https://...       # 可选，外链新窗打开 / 站内写 /notes/xxx
+  bgColor: ''#E0F2FE''      # 可选，带 # 必须加引号
+  textColor: ''#0C4A6E''    # 可选，不写时按背景亮度自动选对比色
+```
+:::
+````
+
+**讲解**
+
+| 字段 | 必填 | 说明 |
+| :--- | :--- | :--- |
+| `name` | 否（与 `desc` 至少一项） | 卡片标题，单行省略保护 |
+| `desc` | 否 | 卡片简介，最多展示两行，超出省略 |
+| `avatar` | 否 | 左侧圆形头像（带 1px 细腻描边环），仅放行 `http(s)` 与站内绝对路径 |
+| `link` | 否 | 整卡跳转链接；外链右上角展示 `↗` 并新窗打开，站内链展示 `›`，不写则为静态卡 |
+| `bgColor` | 否 | 自定义背景色（`#hex` / `rgb()` / `var(--token)`），带 `#` 时必须加引号避免被当成 YAML 注释 |
+| `textColor` | 否 | 自定义文字色；省略且 `bgColor` 为十六进制色时，按背景亮度自动匹配深/浅对比色 |
+
+**案例**
+
+````markdown
+::: cardList
+```yaml
+- name: Vue 3 官方文档
+  desc: 渐进式 JavaScript 框架，外链卡片新窗口打开并展示右上箭头。
+  avatar: /images/tutorial/avatar-vue.svg
+  link: https://cn.vuejs.org/
+- name: 知阁使用指南
+  desc: 站内路径卡片当前窗口平滑跳转，右侧展示克制的尖括号提示。
+  avatar: /images/tutorial/avatar-zhige.svg
+  link: /notes/welcome
+- name: 自定义浅色配色卡片
+  desc: 同时指定 bgColor 与 textColor，自动保留细腻内描边与顶部高光。
+  avatar: /images/tutorial/avatar-doc.svg
+  bgColor: ''#E0F2FE''
+  textColor: ''#0C4A6E''
+  link: https://vitepress.dev/
+- name: 深色底自动对比色卡片
+  desc: 仅填写十六进制 bgColor 且省略 link，自动选浅色文字并渲染为静态卡片。
+  avatar: /images/tutorial/avatar-zhige.svg
+  bgColor: ''#1E3A5F''
+```
+:::
+````
+
+**效果展示**
+
+::: cardList
+```yaml
+- name: Vue 3 官方文档
+  desc: 渐进式 JavaScript 框架，外链卡片新窗口打开并展示右上箭头。
+  avatar: /images/tutorial/avatar-vue.svg
+  link: https://cn.vuejs.org/
+- name: 知阁使用指南
+  desc: 站内路径卡片当前窗口平滑跳转，右侧展示克制的尖括号提示。
+  avatar: /images/tutorial/avatar-zhige.svg
+  link: /notes/welcome
+- name: 自定义浅色配色卡片
+  desc: 同时指定 bgColor 与 textColor，自动保留细腻内描边与顶部高光。
+  avatar: /images/tutorial/avatar-doc.svg
+  bgColor: ''#E0F2FE''
+  textColor: ''#0C4A6E''
+  link: https://vitepress.dev/
+- name: 深色底自动对比色卡片
+  desc: 仅填写十六进制 bgColor 且省略 link，自动选浅色文字并渲染为静态卡片。
+  avatar: /images/tutorial/avatar-zhige.svg
+  bgColor: ''#1E3A5F''
+```
+:::
+
+### 图文卡片列表（cardImgList）
+
+**语法**
+
+````text
+::: cardImgList
+```yaml
+- img: /path/to/cover.jpg   # 可选，16:9 封面图
+  link: https://...         # 可选，跳转链接
+  name: 卡片标题            # 与 desc 至少填一项
+  desc: 一句话描述          # 可选，最多显示两行
+  author: 作者名            # 可选，底部作者栏
+  avatar: /path/to/a.png    # 可选，底部作者圆形头像
+```
+:::
+````
+
+**讲解**
+
+| 字段 | 必填 | 说明 |
+| :--- | :--- | :--- |
+| `img` | 否 | 顶部 16:9 封面图（`object-fit: cover` 裁切，悬停轻柔缩放），省略时不渲染封面区 |
+| `name` | 否（与 `desc` 至少一项） | 卡片标题，链接卡片悬停切换强调色并带方向箭头 |
+| `desc` | 否 | 卡片描述，最多显示两行，超出自动省略 |
+| `link` | 否 | 整卡跳转链接（外链新窗打开、站内路径当前窗口跳转、不写为静态卡片） |
+| `author` | 否 | 底部作者栏展示的作者名，由细线与正文区隔 |
+| `avatar` | 否 | 底部作者圆形头像（22px 带细腻描边环） |
+
+- 桌面阅读宽度下自动按自适应画廊网格排布（3 张卡片一行并排展示，窄屏自动折行），摘要与搜索仅提取 `name`、`desc` 与 `author`。
+
+**案例**
+
+````markdown
+::: cardImgList
+```yaml
+- img: /images/tutorial/cover-guide.svg
+  link: /notes/welcome
+  name: 知阁笔记写作指南
+  desc: 从基础语法到信息框容器、布局容器与卡片列表，一篇讲清全站 Markdown 拓展能力。
+  author: 知阁
+  avatar: /images/tutorial/avatar-zhige.svg
+- img: /images/tutorial/cover-design.svg
+  link: https://mintlify.com/
+  name: 技术文档视觉体系
+  desc: 对标 Mintlify 与 Linear 的亮暗双主题阅读美学，由统一视觉令牌驱动。
+  author: 设计规范
+  avatar: /images/tutorial/avatar-vue.svg
+- img: /images/tutorial/cover-notes.svg
+  name: 原地写作与知识沉淀
+  desc: 省略 link 时渲染为静态图文卡片，支持 1500ms 自动存稿与版本快照回滚。
+  author: 工程实践
+  avatar: /images/tutorial/avatar-doc.svg
+```
+:::
+````
+
+**效果展示**
+
+::: cardImgList
+```yaml
+- img: /images/tutorial/cover-guide.svg
+  link: /notes/welcome
+  name: 知阁笔记写作指南
+  desc: 从基础语法到信息框容器、布局容器与卡片列表，一篇讲清全站 Markdown 拓展能力。
+  author: 知阁
+  avatar: /images/tutorial/avatar-zhige.svg
+- img: /images/tutorial/cover-design.svg
+  link: https://mintlify.com/
+  name: 技术文档视觉体系
+  desc: 对标 Mintlify 与 Linear 的亮暗双主题阅读美学，由统一视觉令牌驱动。
+  author: 设计规范
+  avatar: /images/tutorial/avatar-vue.svg
+- img: /images/tutorial/cover-notes.svg
+  name: 原地写作与知识沉淀
+  desc: 省略 link 时渲染为静态图文卡片，支持 1500ms 自动存稿与版本快照回滚。
+  author: 工程实践
+  avatar: /images/tutorial/avatar-doc.svg
+```
+:::
+
+## 使用规范与速查
+
+1. **YAML 颜色必须加引号**：在 `cardList` 中写十六进制色时必须包裹引号（如 `bgColor: ''#E0F2FE''`），否则 `#` 会被识别为 YAML 注释。
+2. **标题首词与图标重名时加引号**：如 `::: red "flag 的含义"`，或改用高级语法 `::: {color=red} flag 的含义`，避免首词被解析为图标。
+3. **成对闭合容器**：嵌套容器（如 `theorem` 内嵌 `right`）时，内层与外层均需单独一行 `:::` 闭合；代码块与行内代码中的 `:::` 不会被解析。
+4. **安全与视觉边界**：渲染管线始终保持 `html: false` 并经 DOMPurify 严格白名单清洗；所有样式由全站令牌统一驱动，确保亮暗双主题长期一致。
+',
+    '# 知阁使用指南与 Markdown 拓展教程
+
+欢迎来到 **知阁（ZhiGe）** —— 一套纯粹、现代、克制的个人笔记与技术博客系统。本文整合了站点上手指引与全站全部 Markdown 拓展语法，每个拓展模块均按 **「语法 → 讲解 → 案例 → 效果展示」** 编排，案例源码与渲染效果 100% 一一对应，你可以直接对照或复制使用。
+
+## 阅读与写作一体化
+
+点击页面右上角的 **账户** 登录后，无需跳转到复杂后台即可原地完成全部创作与管理：
+
+- **左侧目录树**：原地新建文档、分组与外链（最多 4 级），支持拖拽排序与单篇 `.md` 导入；
+- **当前正文区**：点击右上角 **编辑** 原地切换至 CodeMirror 6 分栏编辑器，草稿 1500ms 防抖自动保存；
+- **右侧章节大纲**：自动提取正文中的 `H2` / `H3` / `H4` 标题并随阅读滚动实时高亮；
+- **快捷交互**：按 `Ctrl + K`（macOS 为 `Cmd + K`）唤起全站瞬时搜索；在编辑器中输入 `/` 唤起快捷块面板，直接粘贴或拖拽图片会自动上传。
+
+::: tip 默认账号提示
+初始管理员账号与密码均为 `admin`，登录后建议尽快前往右上角「站点与账号设置」修改密码、站点名称与个人简介。
+:::
+
+## 基础排版与代码增强
+
+知阁支持标准 GFM 语法，并针对中文技术笔记做了专项优化（单换行即换行、外链自动附带右上箭头、容器内标题不污染大纲、支持 `<mark>` 高亮文本）。
+
+| 能力 | 写法 | 说明 |
+| :--- | :--- | :--- |
+| 标题与大纲 | `## 二级标题` ~ `#### 四级标题` | `H2–H4` 自动生成锚点并进入右侧大纲 |
+| 文本强调 | `**加粗**`、`*斜体*`、`~~删除线~~`、`` `行内代码` `` | 支持 `<mark>荧光高亮</mark>` 标注重点 |
+| 引用块 | `> 引用内容` | 支持多行与嵌套，无圆角竖线排版 |
+| 外链增强 | `[文字](https://...)` | 自动新窗口打开并附加右上箭头图标 |
+| 任务清单 | `- [x] 已完成` / `- [ ] 待办` | 渲染为高对比度自定义青翠复选框 |
+| 数学公式 | 行内 `$a^2 + b^2 = c^2$` / 块级 `$$...$$` | 基于 KaTeX 离线渲染 |
+| Mermaid 图表 | 围栏语言标注 `mermaid` | 点阵画布渲染，自动随主题切换配色 |
+
+> 好的技术文档排版应当像精印的纸面书籍——克制、清晰、层次分明，让内容本身成为唯一主角。
+
+### 代码块与行聚焦
+
+**语法**
+
+````text
+```语言{高亮行号或区间} [自定义标题]
+代码内容...
+```
+````
+
+**讲解**
+
+- `语言`：支持 Shiki 全语种亮暗双主题语法高亮，切换主题无闪屏；
+- `{高亮行号或区间}`（可选）：支持单行与区间并用英文逗号分隔，如 `{2,4-6}`，高亮行同时点亮行号；
+- `[自定义标题]`（可选）：显示在代码卡片左上角（如文件名），省略时默认显示语言名；右上角自带一键复制按钮。
+
+**案例**
+
+````markdown
+```java{2,4} [HelloZhiGe.java]
+public class HelloZhiGe {
+    public static void main(String[] args) {
+        String site = "知阁 ZhiGe";
+        System.out.println("Hello, " + site + "!");
+    }
+}
+```
+````
+
+**效果展示**
+
+```java{2,4} [HelloZhiGe.java]
+public class HelloZhiGe {
+    public static void main(String[] args) {
+        String site = "知阁 ZhiGe";
+        System.out.println("Hello, " + site + "!");
+    }
+}
+```
+
+### 多标签代码组（code-group）
+
+**语法**
+
+````text
+::: code-group
+```语言 [标签1]
+代码 1
+```
+```语言 [标签2]
+代码 2
+```
+:::
+````
+
+**讲解**
+
+- 将多语言实现或多包管理器命令合并为一张可切换的卡片，避免页面被重复代码块拉长；
+- 每个围栏块的 `[标签]` 作为顶栏 Tab 标题，未填写时回退为语言名；
+- 点击右上角「复制」按钮时，仅复制当前激活 Tab 内的代码内容。
+
+**案例**
+
+````markdown
+::: code-group
+```bash [pnpm]
+pnpm install
+pnpm dev
+```
+
+```bash [npm]
+npm install
+npm run dev
+```
+
+```ts [renderer.ts]
+import { renderMarkdown } from ''@/markdown/renderer''
+
+const { html, toc } = renderMarkdown(''# Hello, 知阁'')
+```
+:::
+````
+
+**效果展示**
+
+::: code-group
+```bash [pnpm]
+pnpm install
+pnpm dev
+```
+
+```bash [npm]
+npm install
+npm run dev
+```
+
+```ts [renderer.ts]
+import { renderMarkdown } from ''@/markdown/renderer''
+
+const { html, toc } = renderMarkdown(''# Hello, 知阁'')
+```
+:::
+
+### 任务清单、数学公式与 Mermaid
+
+**语法**
+
+````text
+- [x] 已完成事项
+- [ ] 待完成事项
+
+行内公式：$E = mc^2$
+
+$$
+\\mathcal{L}(\\theta) = -\\frac{1}{N} \\sum_{i=1}^{N} y_i \\log \\hat{y}_i
+$$
+
+```mermaid
+flowchart LR
+  A[草稿] --> B[发布]
+```
+````
+
+**讲解**
+
+- **任务清单**：使用 `- [x]` 与 `- [ ]`，前端渲染为自定义青翠复选框，避免浏览器禁用态灰暗显示；
+- **数学公式**：支持 KaTeX 行内（`$...$`）与块级（`$$...$$`）公式，自动规避 `$100 和 $200` 等货币误判；
+- **Mermaid 图表**：围栏语言写 `mermaid`，支持 `flowchart`、`sequenceDiagram`、`classDiagram`、`stateDiagram` 等图表类型，渲染在精密点阵画布中并随亮暗主题自动重绘。
+
+**案例**
+
+````markdown
+- [x] 阅读端与编辑器预览 100% 共用同一渲染管线
+- [x] 支持亮色纸感与深邃暗黑双主题无闪屏切换
+- [ ] 在左侧目录树中新建你的第一篇技术笔记
+
+行内公式示例：质能方程 $E = mc^2$ 与勾股定理 $a^2 + b^2 = c^2$。
+
+$$
+\\mathcal{L}(\\theta) = -\\frac{1}{N} \\sum_{i=1}^{N} \\left[ y_i \\log \\hat{y}_i + (1 - y_i) \\log(1 - \\hat{y}_i) \\right]
+$$
+
+```mermaid
+flowchart LR
+  A[原地写作] --> B[1500ms 防抖存草稿]
+  B --> C[点击发布]
+  C --> D[生成版本快照]
+  C --> E[更新检索索引]
+```
+````
+
+**效果展示**
+
+- [x] 阅读端与编辑器预览 100% 共用同一渲染管线
+- [x] 支持亮色纸感与深邃暗黑双主题无闪屏切换
+- [ ] 在左侧目录树中新建你的第一篇技术笔记
+
+行内公式示例：质能方程 $E = mc^2$ 与勾股定理 $a^2 + b^2 = c^2$。
+
+$$
+\\mathcal{L}(\\theta) = -\\frac{1}{N} \\sum_{i=1}^{N} \\left[ y_i \\log \\hat{y}_i + (1 - y_i) \\log(1 - \\hat{y}_i) \\right]
+$$
+
+```mermaid
+flowchart LR
+  A[原地写作] --> B[1500ms 防抖存草稿]
+  B --> C[点击发布]
+  C --> D[生成版本快照]
+  C --> E[更新检索索引]
+```
+
+## 信息框容器（Callout）
+
+知阁同时支持两套信息框容器：**经典预设容器**与**新版自定义信息框容器**（支持 10 种自适应色板、20 个内置线性图标、任意 Emoji 与无标题模式）。
+
+### 经典预设容器
+
+**语法**
+
+```text
+::: tip|info|note|warning|danger [自定义标题]
+正文内容……
+:::
+```
+
+**讲解**
+
+| 预设类型 | 默认标题 | 语义图标 | 适用场景 |
+| :--- | :--- | :--- | :--- |
+| `tip` | 提示 | 灯泡 | 最佳实践、快捷技巧与推荐方案 |
+| `info` | 说明 | 信息圆圈 | 背景说明、版本信息与上下文补充 |
+| `note` | 笔记 | 钢笔 | 补充笔记、嵌套列表与代码要点 |
+| `warning` | 注意 | 警示三角 | 边界条件、兼容性差异与易错配置 |
+| `danger` | 警告 | 叉号圆圈 | 不可逆操作、安全红线与高危警告 |
+
+- 仅写预设名（可附带自定义标题）时使用经典语义样式，容器内可正常书写列表、行内代码与多段落；
+- 容器内的标题会自动降级为普通强调段落，不会污染右侧章节大纲。
+
+**案例**
+
+```markdown
+::: tip 提示（tip）
+适合记录最佳实践、快捷技巧与推荐方案，自带灯泡语义图标。
+:::
+
+::: info 说明（info）
+适合补充背景知识、版本说明或上下文信息，自带信息圆圈图标。
+:::
+
+::: note 笔记（note）
+支持在容器内嵌套列表与行内代码 `tokens.css`：
+- 容器内标题自动降级，不进入右侧大纲；
+- 所有容器按嵌套深度正确配对闭合。
+:::
+
+::: warning 注意（warning）
+适合提醒边界条件、兼容性差异或容易踩坑的配置项。
+:::
+
+::: danger 警告（danger）
+适合标识不可逆操作、安全红线或高风险变更。
+:::
+```
+
+**效果展示**
+
+::: tip 提示（tip）
+适合记录最佳实践、快捷技巧与推荐方案，自带灯泡语义图标。
+:::
+
+::: info 说明（info）
+适合补充背景知识、版本说明或上下文信息，自带信息圆圈图标。
+:::
+
+::: note 笔记（note）
+支持在容器内嵌套列表与行内代码 `tokens.css`：
+- 容器内标题自动降级，不进入右侧大纲；
+- 所有容器按嵌套深度正确配对闭合。
+:::
+
+::: warning 注意（warning）
+适合提醒边界条件、兼容性差异或容易踩坑的配置项。
+:::
+
+::: danger 警告（danger）
+适合标识不可逆操作、安全红线或高风险变更。
+:::
+
+### 新版信息框（位置语法）
+
+**语法**
+
+```text
+::: [颜色或预设] [图标] [标题]
+正文内容……
+:::
+```
+
+**讲解**
+
+从左到右按位置依次解析：
+
+1. **第一格（必填）**：命名色板、十六进制色（如 `#16a34a`）或预设名（`note / tip / info / warning / danger`）；
+2. **第二格（可选）**：图标。仅当命中 20 个内置图标名或为 Emoji 时才识别为图标，否则连同后文一并视为标题；
+3. **剩余文字（可选）**：标题文本。通用色板省略标题时不渲染标题栏；预设做底省略标题时回退预设默认标题；
+4. 若标题首词恰好与图标名重名（如 `flag`），用引号包住标题即可规避：`::: red "flag 的含义"`。
+
+**案例**
+
+```markdown
+::: blue flag 里程碑目标
+新版信息框采用柔和通透色相底纹、发丝全框与 22px 圆角图标徽章。
+:::
+
+::: danger warn 高危变更提醒
+使用预设做底 + 图标即可切换为新版信息框样式。
+:::
+
+::: orange 🔥 Emoji 图标支持
+第二格也可以直接写任意 Emoji，视觉基线与内置线性图标完全一致。
+:::
+
+::: green
+不写标题时不显示标题栏，上下留白对称舒适。
+:::
+```
+
+**效果展示**
+
+::: blue flag 里程碑目标
+新版信息框采用柔和通透色相底纹、发丝全框与 22px 圆角图标徽章。
+:::
+
+::: danger warn 高危变更提醒
+使用预设做底 + 图标即可切换为新版信息框样式。
+:::
+
+::: orange 🔥 Emoji 图标支持
+第二格也可以直接写任意 Emoji，视觉基线与内置线性图标完全一致。
+:::
+
+::: green
+不写标题时不显示标题栏，上下留白对称舒适。
+:::
+
+### 新版信息框（高级选项与色板图标）
+
+**语法**
+
+```text
+::: {color=色板或#hex,icon=图标或Emoji,title="标题",notitle} [裸标题]
+正文内容……
+:::
+```
+
+**讲解**
+
+| 选项 | 取值 | 说明 |
+| :--- | :--- | :--- |
+| `color` | 命名色板 / `#rgb` / `#rrggbb` | 信息框主题强调色，非法值自动回退默认色 |
+| `icon` | 内置图标名 / 任意 Emoji | 标题栏左侧 22px 徽章内展示的图标 |
+| `title` | 任意文本（含空格需引号） | 自定义标题文字，优先级高于 `}` 后的裸标题 |
+| `notitle` | 布尔标志（`notitle` 或 `notitle=true`） | 强制隐藏标题栏（图标与标题均不显示） |
+
+- **10 种内置命名色板**（自动适配亮 / 暗主题）：`black` · `gray`（`grey`） · `blue` · `green` · `orange` · `red` · `purple` · `cyan` · `yellow` · `pink`；
+- **20 个内置线性图标**：`flag` · `warn` · `info` · `check` · `star` · `pin` · `fire` · `bulb` · `note` · `question` · `heart` · `zap` · `bell` · `book` · `code` · `clock` · `link` · `bookmark` · `shield` · `x`。
+
+**案例**
+
+```markdown
+::: {color=purple,icon=star,title="高级选项：自定义标题与颜色"}
+支持 `color`、`icon`、`title`、`notitle` 四个选项，也可与预设混用，例如 `::: warning 标题 {color=black,icon=shield}`。
+:::
+
+::: {color=cyan,notitle}
+开启 `notitle` 后隐藏标题栏，适合简洁高亮一段总结。
+:::
+
+::: black shield 深墨色系自适应演示
+`black` 色板在亮色纸感主题下为深墨灰，在暗黑主题下自动提亮为浅灰蓝，确保对比度。
+:::
+```
+
+**效果展示**
+
+::: {color=purple,icon=star,title="高级选项：自定义标题与颜色"}
+支持 `color`、`icon`、`title`、`notitle` 四个选项，也可与预设混用，例如 `::: warning 标题 {color=black,icon=shield}`。
+:::
+
+::: {color=cyan,notitle}
+开启 `notitle` 后隐藏标题栏，适合简洁高亮一段总结。
+:::
+
+::: black shield 深墨色系自适应演示
+`black` 色板在亮色纸感主题下为深墨灰，在暗黑主题下自动提亮为浅灰蓝，确保对比度。
+:::
+
+## 布局、折叠与定理容器
+
+### 对齐布局容器（center / right / left / justify）
+
+**语法**
+
+```text
+::: center | right | left | justify
+内容（文字、图片、列表等）……
+:::
+```
+
+**讲解**
+
+| 容器名 | 对齐方式 | 典型用途 |
+| :--- | :--- | :--- |
+| `center` | 水平居中 | 居中标题、居中配图、居中强调句与居中列表 |
+| `right` | 靠右对齐 | 图片落款、引言署名、日期注记 |
+| `left` | 靠左对齐 | 在居中或右对齐上下文中恢复局部左对齐 |
+| `justify` | 两端对齐 | 中文长段落排版，启用 `inter-ideograph` 对齐策略 |
+
+- 容器名须精确匹配且不接受标题或参数；
+- 图片会随 `center / right / left` 自动调整左右对齐；表格、代码块与卡片列表始终保持自身左对齐语义。
+
+**案例**
+
+```markdown
+::: center
+**居中布局（center）与居中配图**
+
+![知阁写作指南配图](/images/tutorial/cover-guide.svg)
+:::
+
+::: right
+—— 右对齐布局（right），常用于署名与图注落款
+:::
+
+::: left
+左对齐布局（left），适合在复杂排版中显式复位至左对齐基线。
+:::
+
+::: justify
+两端对齐布局（justify）启用了中文排版友好的 `inter-ideograph` 对齐策略，适合较长的中文阐述段落，使左右版心边缘整齐统一，同时在窄屏设备上自然折行，不影响阅读节奏。
+:::
+```
+
+**效果展示**
+
+::: center
+**居中布局（center）与居中配图**
+
+![知阁写作指南配图](/images/tutorial/cover-guide.svg)
+:::
+
+::: right
+—— 右对齐布局（right），常用于署名与图注落款
+:::
+
+::: left
+左对齐布局（left），适合在复杂排版中显式复位至左对齐基线。
+:::
+
+::: justify
+两端对齐布局（justify）启用了中文排版友好的 `inter-ideograph` 对齐策略，适合较长的中文阐述段落，使左右版心边缘整齐统一，同时在窄屏设备上自然折行，不影响阅读节奏。
+:::
+
+### 折叠详情容器（details）
+
+**语法**
+
+```text
+::: details [自定义标题]
+默认收起的折叠内容……
+:::
+```
+
+**讲解**
+
+- 用于折叠长配置、参考答案、排查日志等补充信息，未填写标题时默认显示「详情」；
+- 点击标题栏展开后，左侧箭头平滑旋转 90° 并点亮品牌青翠色，内部可嵌套代码块、表格、列表等任意 Markdown；
+- 仅支持经典折叠样式，不参与新版信息框的位置与 `{...}` 选项解析。
+
+**案例**
+
+````markdown
+::: details 点击展开查看示例配置
+展开后可查看完整配置，内部支持代码块与列表嵌套：
+
+```yaml [application-local.yml]
+zhige:
+  search:
+    provider: mysql
+  storage:
+    provider: local
+```
+:::
+````
+
+**效果展示**
+
+::: details 点击展开查看示例配置
+展开后可查看完整配置，内部支持代码块与列表嵌套：
+
+```yaml [application-local.yml]
+zhige:
+  search:
+    provider: mysql
+  storage:
+    provider: local
+```
+:::
+
+### 定理容器与嵌套署名（theorem）
+
+**语法**
+
+```text
+::: theorem [定理标题]
+定理或核心结论陈述……
+
+::: right
+来源署名
+:::
+:::
+```
+
+**讲解**
+
+- 渲染为带书签图标与虚线题头分隔的学术卡片，正文采用主文字色提升权威阅读对比度；
+- 支持按嵌套深度配对闭合：内部嵌套 `::: right` 写来源署名时，内层与外层须各自使用单独一行 `:::` 闭合。
+
+**案例**
+
+```markdown
+::: theorem CAP 定理（Brewer''s Theorem）
+在一个分布式数据存储系统中，最多只能同时满足 **一致性**（Consistency）、**可用性**（Availability）与 **分区容错性**（Partition Tolerance）中的两项。
+
+::: right
+—— Eric Brewer, PODC 2000
+:::
+:::
+```
+
+**效果展示**
+
+::: theorem CAP 定理（Brewer''s Theorem）
+在一个分布式数据存储系统中，最多只能同时满足 **一致性**（Consistency）、**可用性**（Availability）与 **分区容错性**（Partition Tolerance）中的两项。
+
+::: right
+—— Eric Brewer, PODC 2000
+:::
+:::
+
+## 卡片列表容器
+
+知阁提供两种 YAML 驱动的卡片网格容器：**普通卡片列表**（`cardList`）与 **图文卡片列表**（`cardImgList`），均对链接与颜色做严格白名单校验。
+
+### 普通卡片列表（cardList）
+
+**语法**
+
+````text
+::: cardList
+```yaml
+- name: 卡片标题          # 与 desc 至少填一项
+  desc: 一句话简介        # 可选，最多显示两行
+  avatar: /path/to/a.png  # 可选，圆形头像
+  link: https://...       # 可选，外链新窗打开 / 站内写 /notes/xxx
+  bgColor: ''#E0F2FE''      # 可选，带 # 必须加引号
+  textColor: ''#0C4A6E''    # 可选，不写时按背景亮度自动选对比色
+```
+:::
+````
+
+**讲解**
+
+| 字段 | 必填 | 说明 |
+| :--- | :--- | :--- |
+| `name` | 否（与 `desc` 至少一项） | 卡片标题，单行省略保护 |
+| `desc` | 否 | 卡片简介，最多展示两行，超出省略 |
+| `avatar` | 否 | 左侧圆形头像（带 1px 细腻描边环），仅放行 `http(s)` 与站内绝对路径 |
+| `link` | 否 | 整卡跳转链接；外链右上角展示 `↗` 并新窗打开，站内链展示 `›`，不写则为静态卡 |
+| `bgColor` | 否 | 自定义背景色（`#hex` / `rgb()` / `var(--token)`），带 `#` 时必须加引号避免被当成 YAML 注释 |
+| `textColor` | 否 | 自定义文字色；省略且 `bgColor` 为十六进制色时，按背景亮度自动匹配深/浅对比色 |
+
+**案例**
+
+````markdown
+::: cardList
+```yaml
+- name: Vue 3 官方文档
+  desc: 渐进式 JavaScript 框架，外链卡片新窗口打开并展示右上箭头。
+  avatar: /images/tutorial/avatar-vue.svg
+  link: https://cn.vuejs.org/
+- name: 知阁使用指南
+  desc: 站内路径卡片当前窗口平滑跳转，右侧展示克制的尖括号提示。
+  avatar: /images/tutorial/avatar-zhige.svg
+  link: /notes/welcome
+- name: 自定义浅色配色卡片
+  desc: 同时指定 bgColor 与 textColor，自动保留细腻内描边与顶部高光。
+  avatar: /images/tutorial/avatar-doc.svg
+  bgColor: ''#E0F2FE''
+  textColor: ''#0C4A6E''
+  link: https://vitepress.dev/
+- name: 深色底自动对比色卡片
+  desc: 仅填写十六进制 bgColor 且省略 link，自动选浅色文字并渲染为静态卡片。
+  avatar: /images/tutorial/avatar-zhige.svg
+  bgColor: ''#1E3A5F''
+```
+:::
+````
+
+**效果展示**
+
+::: cardList
+```yaml
+- name: Vue 3 官方文档
+  desc: 渐进式 JavaScript 框架，外链卡片新窗口打开并展示右上箭头。
+  avatar: /images/tutorial/avatar-vue.svg
+  link: https://cn.vuejs.org/
+- name: 知阁使用指南
+  desc: 站内路径卡片当前窗口平滑跳转，右侧展示克制的尖括号提示。
+  avatar: /images/tutorial/avatar-zhige.svg
+  link: /notes/welcome
+- name: 自定义浅色配色卡片
+  desc: 同时指定 bgColor 与 textColor，自动保留细腻内描边与顶部高光。
+  avatar: /images/tutorial/avatar-doc.svg
+  bgColor: ''#E0F2FE''
+  textColor: ''#0C4A6E''
+  link: https://vitepress.dev/
+- name: 深色底自动对比色卡片
+  desc: 仅填写十六进制 bgColor 且省略 link，自动选浅色文字并渲染为静态卡片。
+  avatar: /images/tutorial/avatar-zhige.svg
+  bgColor: ''#1E3A5F''
+```
+:::
+
+### 图文卡片列表（cardImgList）
+
+**语法**
+
+````text
+::: cardImgList
+```yaml
+- img: /path/to/cover.jpg   # 可选，16:9 封面图
+  link: https://...         # 可选，跳转链接
+  name: 卡片标题            # 与 desc 至少填一项
+  desc: 一句话描述          # 可选，最多显示两行
+  author: 作者名            # 可选，底部作者栏
+  avatar: /path/to/a.png    # 可选，底部作者圆形头像
+```
+:::
+````
+
+**讲解**
+
+| 字段 | 必填 | 说明 |
+| :--- | :--- | :--- |
+| `img` | 否 | 顶部 16:9 封面图（`object-fit: cover` 裁切，悬停轻柔缩放），省略时不渲染封面区 |
+| `name` | 否（与 `desc` 至少一项） | 卡片标题，链接卡片悬停切换强调色并带方向箭头 |
+| `desc` | 否 | 卡片描述，最多显示两行，超出自动省略 |
+| `link` | 否 | 整卡跳转链接（外链新窗打开、站内路径当前窗口跳转、不写为静态卡片） |
+| `author` | 否 | 底部作者栏展示的作者名，由细线与正文区隔 |
+| `avatar` | 否 | 底部作者圆形头像（22px 带细腻描边环） |
+
+- 桌面阅读宽度下自动按自适应画廊网格排布（3 张卡片一行并排展示，窄屏自动折行），摘要与搜索仅提取 `name`、`desc` 与 `author`。
+
+**案例**
+
+````markdown
+::: cardImgList
+```yaml
+- img: /images/tutorial/cover-guide.svg
+  link: /notes/welcome
+  name: 知阁笔记写作指南
+  desc: 从基础语法到信息框容器、布局容器与卡片列表，一篇讲清全站 Markdown 拓展能力。
+  author: 知阁
+  avatar: /images/tutorial/avatar-zhige.svg
+- img: /images/tutorial/cover-design.svg
+  link: https://mintlify.com/
+  name: 技术文档视觉体系
+  desc: 对标 Mintlify 与 Linear 的亮暗双主题阅读美学，由统一视觉令牌驱动。
+  author: 设计规范
+  avatar: /images/tutorial/avatar-vue.svg
+- img: /images/tutorial/cover-notes.svg
+  name: 原地写作与知识沉淀
+  desc: 省略 link 时渲染为静态图文卡片，支持 1500ms 自动存稿与版本快照回滚。
+  author: 工程实践
+  avatar: /images/tutorial/avatar-doc.svg
+```
+:::
+````
+
+**效果展示**
+
+::: cardImgList
+```yaml
+- img: /images/tutorial/cover-guide.svg
+  link: /notes/welcome
+  name: 知阁笔记写作指南
+  desc: 从基础语法到信息框容器、布局容器与卡片列表，一篇讲清全站 Markdown 拓展能力。
+  author: 知阁
+  avatar: /images/tutorial/avatar-zhige.svg
+- img: /images/tutorial/cover-design.svg
+  link: https://mintlify.com/
+  name: 技术文档视觉体系
+  desc: 对标 Mintlify 与 Linear 的亮暗双主题阅读美学，由统一视觉令牌驱动。
+  author: 设计规范
+  avatar: /images/tutorial/avatar-vue.svg
+- img: /images/tutorial/cover-notes.svg
+  name: 原地写作与知识沉淀
+  desc: 省略 link 时渲染为静态图文卡片，支持 1500ms 自动存稿与版本快照回滚。
+  author: 工程实践
+  avatar: /images/tutorial/avatar-doc.svg
+```
+:::
+
+## 使用规范与速查
+
+1. **YAML 颜色必须加引号**：在 `cardList` 中写十六进制色时必须包裹引号（如 `bgColor: ''#E0F2FE''`），否则 `#` 会被识别为 YAML 注释。
+2. **标题首词与图标重名时加引号**：如 `::: red "flag 的含义"`，或改用高级语法 `::: {color=red} flag 的含义`，避免首词被解析为图标。
+3. **成对闭合容器**：嵌套容器（如 `theorem` 内嵌 `right`）时，内层与外层均需单独一行 `:::` 闭合；代码块与行内代码中的 `:::` 不会被解析。
+4. **安全与视觉边界**：渲染管线始终保持 `html: false` 并经 DOMPurify 严格白名单清洗；所有样式由全站令牌统一驱动，确保亮暗双主题长期一致。
+',
+    '[{"id":"阅读与写作一体化","title":"阅读与写作一体化","level":2},{"id":"基础排版与代码增强","title":"基础排版与代码增强","level":2},{"id":"代码块与行聚焦","title":"代码块与行聚焦","level":3},{"id":"多标签代码组code-group","title":"多标签代码组（code-group）","level":3},{"id":"任务清单数学公式与-mermaid","title":"任务清单、数学公式与 Mermaid","level":3},{"id":"信息框容器callout","title":"信息框容器（Callout）","level":2},{"id":"经典预设容器","title":"经典预设容器","level":3},{"id":"新版信息框位置语法","title":"新版信息框（位置语法）","level":3},{"id":"新版信息框高级选项与色板图标","title":"新版信息框（高级选项与色板图标）","level":3},{"id":"布局折叠与定理容器","title":"布局、折叠与定理容器","level":2},{"id":"对齐布局容器center-right-left-justify","title":"对齐布局容器（center / right / left / justify）","level":3},{"id":"折叠详情容器details","title":"折叠详情容器（details）","level":3},{"id":"定理容器与嵌套署名theorem","title":"定理容器与嵌套署名（theorem）","level":3},{"id":"卡片列表容器","title":"卡片列表容器","level":2},{"id":"普通卡片列表cardlist","title":"普通卡片列表（cardList）","level":3},{"id":"图文卡片列表cardimglist","title":"图文卡片列表（cardImgList）","level":3},{"id":"使用规范与速查","title":"使用规范与速查","level":2}]'
+) ON DUPLICATE KEY UPDATE
+    draft_content = VALUES(draft_content),
+    published_content = VALUES(published_content),
+    published_toc_json = VALUES(published_toc_json);

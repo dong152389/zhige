@@ -705,7 +705,7 @@ function resolveCalloutAccent(raw: string | undefined, fallback: string): string
 }
 
 /**
- * 渲染信息框容器图标：内置图标输出 CSS 掩码类名，其余按 emoji / 短文本转义输出。
+ * 渲染信息框容器图标：内置图标输出 CSS 掩码类名，其余按 emoji / 短文本转义输出，并统一包裹徽章容器对齐视觉基线。
  *
  * @param raw 原始图标值（内置图标名或 emoji）
  * @returns 图标 HTML 片段，空值时返回空串
@@ -716,14 +716,22 @@ function renderCalloutIcon(raw: string | undefined): string {
   if (!value) return ''
   const iconName = value.toLowerCase()
   if (CALLOUT_ICON_NAMES.has(iconName)) {
-    return `<span class="zg-callout-v2-icon zg-icon zg-icon-${iconName}" aria-hidden="true"></span>`
+    return (
+      `<span class="zg-callout-v2-icon-badge" aria-hidden="true">` +
+      `<span class="zg-callout-v2-icon zg-icon zg-icon-${iconName}"></span>` +
+      `</span>`
+    )
   }
   const text = Array.from(value).slice(0, 8).join('')
-  return `<span class="zg-callout-v2-emoji" aria-hidden="true">${escapeHtml(text)}</span>`
+  return (
+    `<span class="zg-callout-v2-icon-badge is-emoji" aria-hidden="true">` +
+    `<span class="zg-callout-v2-emoji">${escapeHtml(text)}</span>` +
+    `</span>`
+  )
 }
 
 /**
- * 渲染新版「标题栏 + 左侧色条」信息框容器（通用 `::: {color=blue,icon=flag}` 与预设 + 选项）。
+ * 渲染新版信息框容器（通用 `::: {color=blue,icon=flag}`、位置语法 `::: red flag 标题` 与预设 + 选项）。
  *
  * @param params 渲染参数：预设类型、行内标题、选项与行号属性
  * @returns 开闭标签 HTML 片段
@@ -742,12 +750,13 @@ function renderCalloutV2(params: {
   const title = options.notitle
     ? ''
     : (options.title ?? bareTitle).trim() || (presetType ? (CALLOUT_LABELS[presetType] ?? '') : '')
-  const header =
-    !options.notitle && (title || icon)
-      ? `<div class="zg-callout-v2-header">${icon}${title ? `<span class="zg-callout-v2-title">${escapeHtml(title)}</span>` : ''}</div>`
-      : ''
+  const hasHeader = !options.notitle && Boolean(title || icon)
+  const header = hasHeader
+    ? `<div class="zg-callout-v2-header">${icon}${title ? `<span class="zg-callout-v2-title">${escapeHtml(title)}</span>` : ''}</div>`
+    : ''
+  const containerClass = hasHeader ? 'zg-callout-v2' : 'zg-callout-v2 zg-callout-v2-notitle'
   return {
-    open: `<div class="zg-callout-v2" style="--zg-callout-accent:${accent}"${lineAttr}>${header}<div class="zg-callout-v2-body">`,
+    open: `<div class="${containerClass}" style="--zg-callout-accent:${accent}"${lineAttr}>${header}<div class="zg-callout-v2-body">`,
     close: '</div></div>\n',
   }
 }

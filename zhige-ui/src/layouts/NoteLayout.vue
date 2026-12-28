@@ -7,6 +7,7 @@ import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-vue-next'
 import SearchModal from '@/components/common/SearchModal.vue'
+import SiteFooter from '@/components/common/SiteFooter.vue'
 import SiteHeader from '@/components/common/SiteHeader.vue'
 
 withDefaults(
@@ -93,6 +94,9 @@ watch(
         </div>
       </aside>
     </div>
+
+    <!-- 全站极简页脚（编辑态下隐藏，保持沉浸式全屏编辑体验） -->
+    <SiteFooter v-if="!editing" fluid />
 
     <!-- 移动端目录抽屉 -->
     <Teleport to="body">

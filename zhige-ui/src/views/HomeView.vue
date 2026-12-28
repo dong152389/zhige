@@ -351,11 +351,11 @@ onMounted(() => {
           <div class="h-7 w-56 rounded-lg bg-elevated/80 animate-pulse" />
           <div class="h-7 w-40 rounded-full bg-elevated/80 animate-pulse" />
         </div>
-        <div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div class="h-[364px] rounded-[18px] border border-line bg-elevated/80 shadow-card animate-pulse" />
           <div class="h-[364px] rounded-[18px] border border-line bg-elevated/80 shadow-card animate-pulse" />
         </div>
-        <div class="grid grid-cols-1 items-start gap-8 pt-2 lg:grid-cols-[minmax(0,1fr)_312px]">
+        <div class="grid grid-cols-1 items-start gap-5 pt-2 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div class="h-[420px] rounded-[18px] border border-line bg-elevated/80 shadow-card animate-pulse" />
           <div class="space-y-5">
             <div class="h-[196px] rounded-[16px] border border-line bg-elevated/80 shadow-card animate-pulse" />
@@ -418,7 +418,7 @@ onMounted(() => {
           @create-note="handleCreateFirstNote"
         />
 
-        <div class="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_312px]">
+        <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
           <!-- 左主列：统一纸面文章流 -->
           <section ref="articlesSectionRef" class="min-w-0 scroll-mt-[80px]">
             <div class="mb-4 flex flex-wrap items-end justify-between gap-3 px-0.5">

@@ -330,7 +330,7 @@ onBeforeUnmount(() => {
     <!-- 首次无专题时的精简双栏引导骨架 -->
     <div
       v-if="sections.length === 0"
-      class="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,1fr)_280px]"
+      class="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,1fr)_300px]"
     >
       <div class="hsp-split-shell hsp-empty-welcome">
         <div class="flex max-w-[560px] flex-col justify-center">
@@ -524,7 +524,7 @@ onBeforeUnmount(() => {
     <!-- 完整雕塑感专题 Bento（左+中一体化分割容器 + 右签名进度/品牌卡） -->
     <div
       v-else
-      class="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,1fr)_280px]"
+      class="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,1fr)_300px]"
     >
       <!-- 左 + 中：一体化分割架构容器 -->
       <div class="hsp-split-shell">

@@ -24,6 +24,9 @@ public class SysFile {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
+    @TableField("config_id")
+    private Long configId;
+
     @TableField("uploader_id")
     private Long uploaderId;
 

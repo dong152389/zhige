@@ -3,6 +3,7 @@ package com.zhige.module.system.controller;
 import cn.hutool.core.date.DateUtil;
 import com.zhige.common.api.Result;
 import com.zhige.config.ZhigeProperties;
+import com.zhige.module.file.service.FileConfigService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,9 +21,10 @@ import java.util.Map;
 public class HealthController {
 
     private final ZhigeProperties zhigeProperties;
+    private final FileConfigService fileConfigService;
 
     /**
-     * 返回服务运行状态及当前启用的检索与存储策略摘要。
+     * 返回服务运行状态及当前启用的检索策略与动态主文件存储类型摘要。
      *
      * @return 包含应用名称、状态、提供方信息及时间戳的响应
      */
@@ -32,7 +34,7 @@ public class HealthController {
         payload.put("app", zhigeProperties.getAppName());
         payload.put("status", "UP");
         payload.put("searchProvider", zhigeProperties.getSearch().getProvider());
-        payload.put("storageProvider", zhigeProperties.getStorage().getProvider());
+        payload.put("storageProvider", fileConfigService.getMasterStorageType());
         payload.put("timestamp", DateUtil.now());
         return Result.ok(payload);
     }

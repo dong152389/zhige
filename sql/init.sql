@@ -92,11 +92,37 @@ CREATE TABLE IF NOT EXISTS doc_version (
     KEY idx_doc_created (doc_id, created_at DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文档发布历史版本表';
 
--- 6. 文件上传记录表
+-- 6. 文件存储配置表（支持 DB / LOCAL / FTP / SFTP / S3 多配置动态切换与热生效）
+CREATE TABLE IF NOT EXISTS sys_file_config (
+    id              BIGINT       NOT NULL COMMENT '配置ID',
+    name            VARCHAR(64)  NOT NULL COMMENT '配置名称',
+    storage         INT          NOT NULL COMMENT '存储器类型: 1=DB, 10=LOCAL, 11=FTP, 12=SFTP, 20=S3',
+    remark          VARCHAR(256) NOT NULL DEFAULT '' COMMENT '备注说明',
+    master          TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否为主配置: 1是 0否',
+    config_json     JSON         NOT NULL COMMENT '存储器具体配置 JSON',
+    created_at      DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at      DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_master (master)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文件存储配置表';
+
+-- 7. 数据库文件二进制内容表（仅当存储器为 DB 时写入）
+CREATE TABLE IF NOT EXISTS sys_file_content (
+    id              BIGINT       NOT NULL COMMENT '主键ID',
+    config_id       BIGINT       NOT NULL COMMENT '所属文件配置ID',
+    path            VARCHAR(512) NOT NULL COMMENT '文件相对路径',
+    content         LONGBLOB     NOT NULL COMMENT '文件二进制内容',
+    created_at      DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_config_path (config_id, path(255))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='数据库文件二进制内容表';
+
+-- 8. 文件上传记录表
 CREATE TABLE IF NOT EXISTS sys_file (
     id              BIGINT       NOT NULL,
+    config_id       BIGINT       NOT NULL DEFAULT 1 COMMENT '所属文件存储配置ID',
     uploader_id     BIGINT       NOT NULL,
-    storage_type    VARCHAR(16)  NOT NULL COMMENT 'LOCAL / S3',
+    storage_type    VARCHAR(16)  NOT NULL COMMENT 'DB / LOCAL / FTP / SFTP / S3',
     object_key      VARCHAR(256) NOT NULL COMMENT '存储对象路径',
     access_url      VARCHAR(512) NOT NULL COMMENT '对外访问URL',
     original_name   VARCHAR(256) NOT NULL COMMENT '原始文件名',
@@ -105,11 +131,12 @@ CREATE TABLE IF NOT EXISTS sys_file (
     sha256          CHAR(64)     NOT NULL COMMENT '文件哈希',
     created_at      DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (id),
+    KEY idx_config_key (config_id, object_key(255)),
     KEY idx_uploader (uploader_id),
     KEY idx_sha256 (sha256)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文件资源表';
 
--- 7. 用户阅读进度记录表
+-- 9. 用户阅读进度记录表
 CREATE TABLE IF NOT EXISTS user_read_progress (
     id                BIGINT       NOT NULL COMMENT '主键ID',
     user_id           BIGINT       NOT NULL COMMENT '用户ID',
@@ -131,6 +158,10 @@ INSERT IGNORE INTO sys_config (config_key, config_value, description) VALUES
     ('site.tagline', '沉淀思考，构建清晰优雅的技术笔记与数字花园', '首页副标题标语'),
     ('site.nav_links', '[]', '顶栏自定义外链配置(JSON数组)'),
     ('upload.max_image_mb', '10', '单张图片最大上传体积(MB)');
+
+-- 初始默认文件存储配置（本地磁盘主配置，后续可在设置页新增/编辑/切换为 S3、DB、FTP 或 SFTP）
+INSERT IGNORE INTO sys_file_config (id, name, storage, remark, master, config_json) VALUES
+    (1, '默认本地存储', 10, '系统默认本地磁盘存储，可在设置页直接修改路径或切换为 S3/DB/FTP/SFTP', 1, '{"basePath":"./uploads","domain":""}');
 
 -- 初始默认管理员账号（用户名: admin / 邮箱: admin@zhige.local / 密码: admin，首次登录后强制修改）
 INSERT IGNORE INTO sys_user (id, username, email, password_hash, nickname, avatar_url, bio, role, status, must_change_credentials)

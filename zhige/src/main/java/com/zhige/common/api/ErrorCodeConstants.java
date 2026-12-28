@@ -468,6 +468,46 @@ public final class ErrorCodeConstants {
      */
     public static final ErrorCode STORAGE_LOCAL_SAVE_FAILED = new ErrorCode(50003, "文件保存失败");
 
+    /**
+     * 文件存储配置不存在。
+     */
+    public static final ErrorCode FILE_CONFIG_NOT_EXISTS = new ErrorCode(40410, "文件存储配置不存在");
+
+    /**
+     * 不支持的文件存储器类型。
+     */
+    public static final ErrorCode FILE_STORAGE_TYPE_INVALID = new ErrorCode(40067, "不支持的文件存储器类型");
+
+    /**
+     * 主文件存储配置不允许删除。
+     */
+    public static final ErrorCode FILE_CONFIG_DELETE_FAIL_MASTER = new ErrorCode(40068, "该存储配置为当前主配置，请先切换其他主配置后再删除");
+
+    /**
+     * 存储配置参数校验失败。
+     */
+    public static final ErrorCode FILE_CONFIG_PARAM_INVALID = new ErrorCode(40069, "文件存储配置参数不合法");
+
+    /**
+     * 尚未配置可用的主文件存储器。
+     */
+    public static final ErrorCode FILE_MASTER_CONFIG_NOT_FOUND = new ErrorCode(50004, "系统尚未配置可用的主文件存储器，请先在设置页添加并启用存储配置");
+
+    /**
+     * 文件存储客户端初始化失败。
+     */
+    public static final ErrorCode FILE_CLIENT_INIT_FAILED = new ErrorCode(50005, "文件存储客户端初始化失败");
+
+    /**
+     * 文件存储读写失败。
+     */
+    public static final ErrorCode FILE_STORAGE_IO_FAILED = new ErrorCode(50006, "文件存储读写操作失败");
+
+    /**
+     * 文件存储配置测试失败。
+     */
+    public static final ErrorCode FILE_CONFIG_TEST_FAILED = new ErrorCode(50007, "文件存储配置测试失败");
+
     // ==================== 动态错误码构造方法 ====================
 
     /**

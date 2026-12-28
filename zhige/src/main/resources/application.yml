@@ -41,18 +41,6 @@ zhige:
     email: ${ZHIGE_ADMIN_EMAIL:admin@zhige.local}
     password: ${ZHIGE_ADMIN_PASSWORD:}
     nickname: ${ZHIGE_ADMIN_NICKNAME:管理员}
-  storage:
-    provider: ${ZHIGE_STORAGE_PROVIDER:local}
-    public-base-url: ${ZHIGE_STORAGE_PUBLIC_BASE_URL:/uploads}
-    local:
-      root-dir: ${ZHIGE_STORAGE_LOCAL_DIR:./uploads}
-    s3:
-      endpoint: ${ZHIGE_S3_ENDPOINT:}
-      region: ${ZHIGE_S3_REGION:us-east-1}
-      bucket: ${ZHIGE_S3_BUCKET:zhige}
-      access-key: ${ZHIGE_S3_ACCESS_KEY:}
-      secret-key: ${ZHIGE_S3_SECRET_KEY:}
-      path-style-access: ${ZHIGE_S3_PATH_STYLE_ACCESS:false}
   search:
     provider: ${ZHIGE_SEARCH_PROVIDER:mysql}
     meilisearch:

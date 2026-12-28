@@ -26,19 +26,6 @@ zhige:
     email: admin@zhige.local
     password: replace-with-strong-admin-password
     nickname: 管理员
-  storage:
-    # local | s3
-    provider: local
-    public-base-url: /uploads
-    local:
-      root-dir: ./uploads
-    s3:
-      endpoint: http://127.0.0.1:9000
-      region: us-east-1
-      bucket: zhige
-      access-key:
-      secret-key:
-      path-style-access: true
   search:
     # mysql | meilisearch
     provider: mysql

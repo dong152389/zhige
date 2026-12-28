@@ -17,7 +17,6 @@ public class ZhigeProperties {
     private List<String> corsAllowedOrigins = new ArrayList<>(List.of("http://localhost:5173"));
     private Jwt jwt = new Jwt();
     private Admin admin = new Admin();
-    private Storage storage = new Storage();
     private Search search = new Search();
 
     /**
@@ -41,38 +40,6 @@ public class ZhigeProperties {
         private String email = "admin@zhige.local";
         private String password = "";
         private String nickname = "管理员";
-    }
-
-    /**
-     * 文件存储策略及本地/S3 兼容存储配置。
-     */
-    @Data
-    public static class Storage {
-        private String provider = "local";
-        private String publicBaseUrl = "/uploads";
-        private Local local = new Local();
-        private S3 s3 = new S3();
-
-        /**
-         * 本地文件系统存储配置。
-         */
-        @Data
-        public static class Local {
-            private String rootDir = "./uploads";
-        }
-
-        /**
-         * S3 兼容对象存储（如 Silo、MinIO、OSS）连接配置。
-         */
-        @Data
-        public static class S3 {
-            private String endpoint = "";
-            private String region = "us-east-1";
-            private String bucket = "zhige";
-            private String accessKey = "";
-            private String secretKey = "";
-            private boolean pathStyleAccess = false;
-        }
     }
 
     /**

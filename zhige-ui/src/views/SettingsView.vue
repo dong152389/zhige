@@ -19,6 +19,7 @@ import { uploadImage } from '@/api/file'
 import { ApiError } from '@/api/http'
 import { changePassword, updateProfile } from '@/api/user'
 import SiteLayout from '@/layouts/SiteLayout.vue'
+import FileStorageConfigCard from '@/components/settings/FileStorageConfigCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
 import type { SiteNavLink } from '@/types/site'
@@ -349,7 +350,7 @@ onMounted(async () => {
         </RouterLink>
         <h1 class="text-[22px] font-bold tracking-tight text-ink-primary">站点与账号设置</h1>
         <p class="mt-1 text-[13.5px] text-ink-muted">
-          管理站点名称、简介、上传限制与站长登录凭据。
+          管理站点名称、简介、文件存储方案、上传限制与站长登录凭据。
         </p>
       </div>
 
@@ -484,7 +485,10 @@ onMounted(async () => {
           </NForm>
         </section>
 
-        <!-- 卡片 2：账号资料与密码 -->
+        <!-- 卡片 2：文件存储配置 -->
+        <FileStorageConfigCard />
+
+        <!-- 卡片 3：账号资料与密码 -->
         <section class="rounded-card border border-line bg-elevated p-6 sm:p-7">
           <div class="mb-5 flex items-center gap-2.5 border-b border-line-subtle pb-4">
             <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-ink-secondary">

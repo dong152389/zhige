@@ -1,0 +1,38 @@
+# Git & IDE & tooling
+.git
+.github
+.gitignore
+.idea
+.openidea
+.vscode
+.screenshots
+.workbuddy
+*.iml
+.DS_Store
+Thumbs.db
+
+# Docs & SQL scripts (not required inside app images)
+docs
+sql
+README.md
+AGENTS.md
+
+# Local build outputs & dependencies
+zhige/target
+zhige-ui/node_modules
+zhige-ui/dist
+zhige-ui/dist-ssr
+zhige-ui/*.local
+
+# Local secrets, uploads & temp files
+.env
+.env.*
+deploy/.env
+deploy/.env.*
+zhige/src/main/resources/application-local.yml
+zhige/src/main/resources/application-local.yaml
+uploads
+zhige/uploads
+tmp
+*.log
+*.tmp

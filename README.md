@@ -55,9 +55,26 @@ npm run dev
 
 ## Docker Compose 生产部署
 
+### 方式一：本地源码构建部署
+
 ```bash
 cd deploy
 cp .env.example .env
 # 编辑 .env 替换强密码与密钥
 docker compose up -d --build
+```
+
+### 方式二：拉取 GitHub Actions 自动构建的多架构镜像（amd64 / arm64）
+
+仓库已内置 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml)，在推送至 `main`、打 `v*` 标签或手动触发时，会自动构建并推送 `linux/amd64` 与 `linux/arm64` 双架构镜像至 GitHub Container Registry（`ghcr.io`）：
+
+- 后端镜像：`ghcr.io/<owner>/<repo>-backend:<tag>`
+- 前端镜像：`ghcr.io/<owner>/<repo>-frontend:<tag>`
+
+在 `deploy/.env` 中配置 `ZHIGE_BACKEND_IMAGE` 与 `ZHIGE_FRONTEND_IMAGE` 后执行：
+
+```bash
+cd deploy
+docker compose pull
+docker compose up -d
 ```

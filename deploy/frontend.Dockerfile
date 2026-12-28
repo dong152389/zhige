@@ -1,10 +1,11 @@
 # syntax=docker/dockerfile:1
 
-FROM node:24-alpine AS builder
+FROM --platform=$BUILDPLATFORM node:24-alpine AS builder
 WORKDIR /build
 
 COPY zhige-ui/package*.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci
 
 COPY zhige-ui/ ./
 RUN npm run build

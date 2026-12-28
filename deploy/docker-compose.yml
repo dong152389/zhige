@@ -60,6 +60,7 @@ services:
       - zhige-net
 
   zhige-backend:
+    image: ${ZHIGE_BACKEND_IMAGE:-zhige-backend:local}
     build:
       context: ..
       dockerfile: deploy/backend.Dockerfile
@@ -114,6 +115,7 @@ services:
       - zhige-net
 
   zhige-frontend:
+    image: ${ZHIGE_FRONTEND_IMAGE:-zhige-frontend:local}
     build:
       context: ..
       dockerfile: deploy/frontend.Dockerfile

@@ -16,7 +16,7 @@
 ```text
 ├── docs/TECH_SPEC.md   # V2 技术设计方案
 ├── AGENTS.md           # 研发规范与边界约束
-├── sql/                # 手动执行的 MySQL 建表与初始化脚本（不使用 Flyway）
+├── sql/                # 手动执行的一体化 MySQL 初始化脚本（init.sql，不使用 Flyway）
 ├── zhige/              # Spring Boot 4 REST API
 ├── zhige-ui/           # Vue 3 + Vite SPA
 └── deploy/             # Dockerfile、docker-compose.yml、Nginx 配置、环境变量模板
@@ -25,11 +25,10 @@
 ## 本地开发启动
 
 ### 1. 手动初始化数据库
-在 MySQL 8 中依次手动执行建表脚本和初始管理员脚本（默认管理员：`admin` / `admin`，上线请及时修改）：
+在 MySQL 8 中执行一体化初始化脚本（内含全部表结构、默认管理员 `admin` / `admin` 与入门教程，首次登录后系统会强制要求修改用户名、邮箱与密码）：
 
 ```powershell
-Get-Content sql/01_init_schema.sql -Raw | mysql -u root -p
-Get-Content sql/02_seed_admin.sql -Raw | mysql -u root -p
+Get-Content sql/init.sql -Raw -Encoding UTF8 | mysql -u root -p --default-character-set=utf8mb4
 ```
 
 ### 2. 启动后端（JDK 25）
@@ -51,7 +50,7 @@ npm install
 npm run dev
 ```
 
-访问 `http://localhost:5173`，点击右上角账户登录 `admin` / `admin` 即可原地新建目录与写作。
+访问 `http://localhost:5173`，点击右上角账户使用默认凭证 `admin` / `admin` 登录，按引导完成用户名、邮箱与密码修改后即可原地新建目录与写作。
 
 ## Docker Compose 生产部署
 

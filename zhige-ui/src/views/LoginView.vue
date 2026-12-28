@@ -20,7 +20,7 @@ import ThemeToggle from '@/components/common/ThemeToggle.vue'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
-import { toastSuccess } from '@/utils/feedback'
+import { toastSuccess, toastWarning } from '@/utils/feedback'
 import { resolveSafeRedirect } from '@/utils/format'
 
 const route = useRoute()
@@ -74,8 +74,16 @@ async function handleSubmit(): Promise<void> {
       account: formModel.account.trim(),
       password: formModel.password,
     })
-    toastSuccess(`欢迎回来，${user.nickname || user.username}`)
     const target = resolveSafeRedirect(route.query.redirect, '/notes')
+    if (user.mustChangeCredentials) {
+      toastWarning('首次登录请先修改默认用户名、邮箱与密码')
+      await router.push({
+        name: 'init-account',
+        query: target !== '/notes' ? { redirect: target } : undefined,
+      })
+      return
+    }
+    toastSuccess(`欢迎回来，${user.nickname || user.username}`)
     await router.push(target)
   } catch (error: unknown) {
     errorMessage.value = error instanceof ApiError ? error.message : '登录失败，请稍后重试'

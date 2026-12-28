@@ -42,6 +42,9 @@ public class SysUser {
 
     private Integer status;
 
+    @TableField("must_change_credentials")
+    private Boolean mustChangeCredentials;
+
     @TableField("created_at")
     private LocalDateTime createdAt;
 

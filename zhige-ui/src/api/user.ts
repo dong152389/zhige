@@ -1,6 +1,8 @@
 import { http } from '@/api/http'
 import type {
+  AuthTokenResponse,
   ChangePasswordPayload,
+  CompleteInitialCredentialsPayload,
   UpdateProfilePayload,
   UserProfile,
 } from '@/types/auth'
@@ -33,4 +35,20 @@ export async function changePassword(payload: ChangePasswordPayload): Promise<vo
   await http.put<unknown, ChangePasswordPayload>('/users/me/password', payload, {
     skipAuthRefresh: true,
   })
+}
+
+/**
+ * 完成首次登录后的强制账号、邮箱与密码修改，并获取重新签发的双 Token 会话（PUT /api/users/me/initial-credentials）
+ *
+ * @param payload 当前密码、新用户名、新邮箱与新密码
+ * @returns 更新凭证后的最新双 Token 与站长资料
+ */
+export async function completeInitialCredentials(
+  payload: CompleteInitialCredentialsPayload,
+): Promise<AuthTokenResponse> {
+  return http.put<AuthTokenResponse, CompleteInitialCredentialsPayload>(
+    '/users/me/initial-credentials',
+    payload,
+    { skipAuthRefresh: true },
+  )
 }

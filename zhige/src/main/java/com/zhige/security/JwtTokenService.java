@@ -36,6 +36,7 @@ public class JwtTokenService {
     private static final String CLAIM_USER_ID = "uid";
     private static final String CLAIM_USERNAME = "username";
     private static final String CLAIM_ROLE = "role";
+    private static final String CLAIM_MUST_CHANGE_CREDENTIALS = "mcc";
     private static final String CLAIM_BOOK_ID = "bookId";
     private static final String CLAIM_PASSWORD_VERSION = "pwdVer";
 
@@ -51,7 +52,7 @@ public class JwtTokenService {
     }
 
     /**
-     * 按配置的有效期签发用户访问令牌。
+     * 按配置的有效期签发用户访问令牌（默认已完成首次凭证初始化）。
      *
      * @param userId   用户 ID
      * @param username 用户名
@@ -59,9 +60,22 @@ public class JwtTokenService {
      * @return 签名后的 JWT 访问令牌字符串
      */
     public String createAccessToken(Long userId, String username, String role) {
+        return createAccessToken(userId, username, role, false);
+    }
+
+    /**
+     * 按配置的有效期签发用户访问令牌，并写入首次强制改密/改账号状态声明。
+     *
+     * @param userId                用户 ID
+     * @param username              用户名
+     * @param role                  用户角色标识
+     * @param mustChangeCredentials 是否需要首次登录后强制修改账号、邮箱与密码
+     * @return 签名后的 JWT 访问令牌字符串
+     */
+    public String createAccessToken(Long userId, String username, String role, boolean mustChangeCredentials) {
         Instant now = Instant.now();
         Instant expiresAt = now.plus(zhigeProperties.getJwt().getAccessTokenExpireMinutes(), ChronoUnit.MINUTES);
-        return createAccessToken(userId, username, role, now, expiresAt);
+        return createAccessToken(userId, username, role, mustChangeCredentials, now, expiresAt);
     }
 
     /**
@@ -75,12 +89,33 @@ public class JwtTokenService {
      * @return 签名后的 JWT 访问令牌字符串
      */
     String createAccessToken(Long userId, String username, String role, Instant issuedAt, Instant expiresAt) {
+        return createAccessToken(userId, username, role, false, issuedAt, expiresAt);
+    }
+
+    /**
+     * 按指定的签发时间、过期时间与初始化状态创建用户访问令牌。
+     *
+     * @param userId                用户 ID
+     * @param username              用户名
+     * @param role                  用户角色标识
+     * @param mustChangeCredentials 是否需要首次登录后强制修改账号、邮箱与密码
+     * @param issuedAt              签发时间
+     * @param expiresAt             过期时间
+     * @return 签名后的 JWT 访问令牌字符串
+     */
+    String createAccessToken(Long userId,
+                             String username,
+                             String role,
+                             boolean mustChangeCredentials,
+                             Instant issuedAt,
+                             Instant expiresAt) {
         return JWT.create()
                 .setPayload(CLAIM_TYPE, TOKEN_TYPE_ACCESS)
                 .setPayload(JWTPayload.SUBJECT, String.valueOf(userId))
                 .setPayload(CLAIM_USER_ID, String.valueOf(userId))
                 .setPayload(CLAIM_USERNAME, username)
                 .setPayload(CLAIM_ROLE, role)
+                .setPayload(CLAIM_MUST_CHANGE_CREDENTIALS, mustChangeCredentials)
                 .setIssuedAt(Date.from(issuedAt))
                 .setExpiresAt(Date.from(expiresAt))
                 .setSigner(hs256Signer())
@@ -100,10 +135,12 @@ public class JwtTokenService {
             String uidStr = StrUtil.toStringOrNull(jwt.getPayload(CLAIM_USER_ID));
             String username = StrUtil.toStringOrNull(jwt.getPayload(CLAIM_USERNAME));
             String role = StrUtil.toStringOrNull(jwt.getPayload(CLAIM_ROLE));
+            boolean mustChangeCredentials = Boolean.parseBoolean(
+                    StrUtil.blankToDefault(StrUtil.toStringOrNull(jwt.getPayload(CLAIM_MUST_CHANGE_CREDENTIALS)), "false"));
             if (StrUtil.isBlank(uidStr) || StrUtil.isBlank(username) || StrUtil.isBlank(role)) {
                 throw new BizException(ErrorCodeConstants.UNAUTHORIZED);
             }
-            return new UserPrincipal(Long.parseLong(uidStr), username, role);
+            return new UserPrincipal(Long.parseLong(uidStr), username, role, mustChangeCredentials);
         } catch (BizException ex) {
             throw ex;
         } catch (Exception ex) {

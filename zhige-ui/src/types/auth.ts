@@ -11,6 +11,7 @@ export interface UserProfile {
   bio: string
   role: UserRole
   status: number
+  mustChangeCredentials?: boolean
   createdAt: string
 }
 
@@ -38,5 +39,13 @@ export interface UpdateProfilePayload {
 /** 修改密码请求参数 */
 export interface ChangePasswordPayload {
   oldPassword: string
+  newPassword: string
+}
+
+/** 首次登录强制修改账号、邮箱与密码请求参数 */
+export interface CompleteInitialCredentialsPayload {
+  currentPassword: string
+  username: string
+  email: string
   newPassword: string
 }

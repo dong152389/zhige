@@ -27,6 +27,7 @@ public class UserProfileVO {
     private String bio;
     private String role;
     private Integer status;
+    private boolean mustChangeCredentials;
     private LocalDateTime createdAt;
 
     /**
@@ -45,6 +46,7 @@ public class UserProfileVO {
                 .bio(user.getBio() == null ? "" : user.getBio())
                 .role(user.getRole())
                 .status(user.getStatus())
+                .mustChangeCredentials(Boolean.TRUE.equals(user.getMustChangeCredentials()))
                 .createdAt(user.getCreatedAt())
                 .build();
     }

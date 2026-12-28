@@ -3,14 +3,18 @@ package com.zhige.module.user.service;
 import cn.hutool.crypto.digest.BCrypt;
 import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
+import com.zhige.module.auth.vo.AuthTokenVO;
 import com.zhige.module.user.dto.ChangePasswordRequest;
+import com.zhige.module.user.dto.InitialCredentialsRequest;
 import com.zhige.module.user.dto.UpdateProfileRequest;
 import com.zhige.module.user.entity.SysUser;
 import com.zhige.module.user.mapper.SysUserMapper;
 import com.zhige.module.user.vo.UserProfileVO;
+import com.zhige.security.JwtTokenService;
 import com.zhige.security.RefreshTokenService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -30,6 +34,9 @@ class UserServiceTest {
 
     @Mock
     private RefreshTokenService refreshTokenService;
+
+    @Mock
+    private JwtTokenService jwtTokenService;
 
     @InjectMocks
     private UserService userService;
@@ -107,5 +114,95 @@ class UserServiceTest {
         assertThat(vo.getId()).isEqualTo("1882900001234567890");
         assertThat(vo.getUsername()).isEqualTo("admin");
         assertThat(vo.getRole()).isEqualTo("ADMIN");
+    }
+
+    @Test
+    void completeInitialCredentialsUpdatesAccountAndIssuesFreshTokens() {
+        SysUser user = SysUser.builder()
+                .id(1L)
+                .username("admin")
+                .email("admin@zhige.local")
+                .passwordHash(BCrypt.hashpw("admin"))
+                .nickname("管理员")
+                .role("ADMIN")
+                .status(1)
+                .mustChangeCredentials(true)
+                .build();
+        when(sysUserMapper.selectById(1L)).thenReturn(user);
+        when(sysUserMapper.selectCount(any())).thenReturn(0L, 0L);
+        when(jwtTokenService.createAccessToken(1L, "dong_owner", "ADMIN", false)).thenReturn("fresh-jwt");
+        when(refreshTokenService.issue(1L)).thenReturn("fresh-rt");
+        when(jwtTokenService.getAccessTokenExpiresInSeconds()).thenReturn(1800L);
+
+        AuthTokenVO vo = userService.completeInitialCredentials(
+                1L,
+                new InitialCredentialsRequest("admin", "dong_owner", "Owner@Example.com", "StrongPass123!"));
+
+        ArgumentCaptor<SysUser> updateCaptor = ArgumentCaptor.forClass(SysUser.class);
+        verify(sysUserMapper).updateById(updateCaptor.capture());
+        SysUser updated = updateCaptor.getValue();
+        assertThat(updated.getUsername()).isEqualTo("dong_owner");
+        assertThat(updated.getEmail()).isEqualTo("owner@example.com");
+        assertThat(updated.getMustChangeCredentials()).isFalse();
+        assertThat(BCrypt.checkpw("StrongPass123!", updated.getPasswordHash())).isTrue();
+
+        verify(refreshTokenService).revokeAllForUser(1L);
+        assertThat(vo.getAccessToken()).isEqualTo("fresh-jwt");
+        assertThat(vo.getRefreshToken()).isEqualTo("fresh-rt");
+        assertThat(vo.getUser().getUsername()).isEqualTo("dong_owner");
+        assertThat(vo.getUser().getEmail()).isEqualTo("owner@example.com");
+        assertThat(vo.getUser().isMustChangeCredentials()).isFalse();
+    }
+
+    @Test
+    void completeInitialCredentialsRejectsDefaultUsernameEmailOrSamePassword() {
+        SysUser user = SysUser.builder()
+                .id(1L)
+                .username("admin")
+                .email("admin@zhige.local")
+                .passwordHash(BCrypt.hashpw("admin12345"))
+                .role("ADMIN")
+                .status(1)
+                .mustChangeCredentials(true)
+                .build();
+        when(sysUserMapper.selectById(1L)).thenReturn(user);
+
+        assertThatThrownBy(() -> userService.completeInitialCredentials(
+                1L, new InitialCredentialsRequest("admin12345", "admin", "new@example.com", "NewStrongPass1")))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getErrorCode())
+                .isEqualTo(ErrorCodeConstants.USER_USERNAME_MUST_CHANGE);
+
+        assertThatThrownBy(() -> userService.completeInitialCredentials(
+                1L, new InitialCredentialsRequest("admin12345", "newowner", "admin@zhige.local", "NewStrongPass1")))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getErrorCode())
+                .isEqualTo(ErrorCodeConstants.USER_EMAIL_MUST_CHANGE);
+
+        assertThatThrownBy(() -> userService.completeInitialCredentials(
+                1L, new InitialCredentialsRequest("admin12345", "newowner", "new@example.com", "admin12345")))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getErrorCode())
+                .isEqualTo(ErrorCodeConstants.USER_NEW_PASSWORD_SAME_AS_OLD);
+
+        verify(sysUserMapper, never()).updateById(any(SysUser.class));
+    }
+
+    @Test
+    void completeInitialCredentialsRejectsAlreadyInitializedAccount() {
+        SysUser user = SysUser.builder()
+                .id(1L)
+                .username("owner")
+                .email("owner@example.com")
+                .passwordHash(BCrypt.hashpw("OldPass123"))
+                .mustChangeCredentials(false)
+                .build();
+        when(sysUserMapper.selectById(1L)).thenReturn(user);
+
+        assertThatThrownBy(() -> userService.completeInitialCredentials(
+                1L, new InitialCredentialsRequest("OldPass123", "other", "other@example.com", "NewPass123!")))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getErrorCode())
+                .isEqualTo(ErrorCodeConstants.USER_INITIAL_SETUP_ALREADY_DONE);
     }
 }

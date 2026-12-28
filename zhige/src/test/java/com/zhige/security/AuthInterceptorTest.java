@@ -3,6 +3,7 @@ package com.zhige.security;
 import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
 import com.zhige.config.ZhigeProperties;
+import com.zhige.security.annotation.AllowPendingCredentialsChange;
 import com.zhige.security.annotation.RateLimit;
 import com.zhige.security.annotation.RequireAdmin;
 import com.zhige.security.annotation.RequireAuth;
@@ -188,6 +189,37 @@ class AuthInterceptorTest {
         verify(rateLimitService).checkAndConsume("test:limit:127.0.0.1", 5, 60);
     }
 
+    @Test
+    void pendingCredentialsChangeBlocksNormalProtectedEndpointsWith40306() throws Exception {
+        String token = jwtTokenService.createAccessToken(1L, "admin", "ADMIN", true);
+        when(banService.isBanned(1L)).thenReturn(false);
+
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/notes");
+        req.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> interceptor.preHandle(req, resp, handlerMethod("adminEndpoint")))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getErrorCode())
+                .isEqualTo(ErrorCodeConstants.CREDENTIALS_CHANGE_REQUIRED);
+        assertThat(UserContext.get()).isNull();
+    }
+
+    @Test
+    void pendingCredentialsChangeAllowsExplicitlyAnnotatedEndpoints() throws Exception {
+        String token = jwtTokenService.createAccessToken(1L, "admin", "ADMIN", true);
+        when(banService.isBanned(1L)).thenReturn(false);
+
+        MockHttpServletRequest req = new MockHttpServletRequest("PUT", "/api/users/me/initial-credentials");
+        req.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+
+        boolean allowed = interceptor.preHandle(req, resp, handlerMethod("pendingSetupEndpoint"));
+
+        assertThat(allowed).isTrue();
+        assertThat(UserContext.get()).isEqualTo(new UserPrincipal(1L, "admin", "ADMIN", true));
+    }
+
     private HandlerMethod handlerMethod(String methodName) throws NoSuchMethodException {
         Method method = SampleController.class.getDeclaredMethod(methodName);
         return new HandlerMethod(controller, method);
@@ -203,6 +235,11 @@ class AuthInterceptorTest {
 
         @RequireAdmin
         public void adminEndpoint() {
+        }
+
+        @RequireAuth
+        @AllowPendingCredentialsChange
+        public void pendingSetupEndpoint() {
         }
 
         @RateLimit(key = "test:limit", maxRequests = 5, windowSeconds = 60)

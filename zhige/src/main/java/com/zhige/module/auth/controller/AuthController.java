@@ -7,6 +7,7 @@ import com.zhige.module.auth.dto.RefreshRequest;
 import com.zhige.module.auth.service.AuthService;
 import com.zhige.module.auth.vo.AuthTokenVO;
 import com.zhige.security.RateLimitService;
+import com.zhige.security.annotation.AllowPendingCredentialsChange;
 import com.zhige.security.annotation.RateLimit;
 import com.zhige.security.annotation.RequireAuth;
 import jakarta.servlet.http.HttpServletRequest;
@@ -61,6 +62,7 @@ public class AuthController {
      * @return 空成功响应
      */
     @RequireAuth
+    @AllowPendingCredentialsChange
     @PostMapping("/logout")
     public Result<Void> logout(@RequestBody(required = false) LogoutRequest request) {
         authService.logout(request);

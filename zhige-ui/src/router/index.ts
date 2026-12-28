@@ -29,6 +29,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '站长登录', guestOnly: true },
   },
   {
+    path: '/init-account',
+    name: 'init-account',
+    component: () => import('@/views/InitialSetupView.vue'),
+    meta: { title: '初始化管理员账号', requiresAuth: true },
+  },
+  {
     path: '/recycle',
     name: 'recycle',
     component: () => import('@/views/RecycleView.vue'),
@@ -83,6 +89,21 @@ router.beforeEach(async (to) => {
       name: 'login',
       query: { redirect: to.fullPath },
     }
+  }
+
+  if (authStore.mustChangeCredentials) {
+    if (to.name !== 'init-account') {
+      const redirect = to.name !== 'login' && to.fullPath ? to.fullPath : undefined
+      return {
+        name: 'init-account',
+        query: redirect ? { redirect } : undefined,
+      }
+    }
+    return true
+  }
+
+  if (to.name === 'init-account') {
+    return { path: '/notes' }
   }
 
   if (to.meta.guestOnly && authStore.isAuthenticated) {

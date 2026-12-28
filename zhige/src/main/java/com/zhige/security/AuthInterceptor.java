@@ -3,6 +3,7 @@ package com.zhige.security;
 import cn.hutool.core.util.StrUtil;
 import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.exception.BizException;
+import com.zhige.security.annotation.AllowPendingCredentialsChange;
 import com.zhige.security.annotation.RateLimit;
 import com.zhige.security.annotation.RequireAdmin;
 import com.zhige.security.annotation.RequireAuth;
@@ -70,6 +71,12 @@ public class AuthInterceptor implements HandlerInterceptor {
         if (requiresAdmin && !UserContext.get().isAdmin()) {
             UserContext.clear();
             throw new BizException(ErrorCodeConstants.ADMIN_PERMISSION_REQUIRED);
+        }
+        if (requiresAuth
+                && UserContext.get().mustChangeCredentials()
+                && !hasAnnotation(handlerMethod, AllowPendingCredentialsChange.class)) {
+            UserContext.clear();
+            throw new BizException(ErrorCodeConstants.CREDENTIALS_CHANGE_REQUIRED);
         }
 
         RateLimit rateLimit = AnnotatedElementUtils.findMergedAnnotation(handlerMethod.getMethod(), RateLimit.class);

@@ -100,6 +100,11 @@ public final class ErrorCodeConstants {
     public static final ErrorCode ADMIN_PERMISSION_REQUIRED = new ErrorCode(40305, "需要管理员权限");
 
     /**
+     * 首次登录需先修改默认账号、邮箱与密码。
+     */
+    public static final ErrorCode CREDENTIALS_CHANGE_REQUIRED = new ErrorCode(40306, "首次登录需先修改默认账号、邮箱与密码");
+
+    /**
      * 资源不存在（通用兜底）。
      */
     public static final ErrorCode NOT_FOUND = new ErrorCode(40401, "资源不存在或已下架");
@@ -373,6 +378,36 @@ public final class ErrorCodeConstants {
      * 头像地址格式不合法。
      */
     public static final ErrorCode USER_AVATAR_URL_INVALID = new ErrorCode(40052, "头像地址格式不合法");
+
+    /**
+     * 当前账号已完成初始化，无需重复设置。
+     */
+    public static final ErrorCode USER_INITIAL_SETUP_ALREADY_DONE = new ErrorCode(40061, "当前账号已完成初始化，无需重复设置");
+
+    /**
+     * 首次修改不能继续使用默认用户名。
+     */
+    public static final ErrorCode USER_USERNAME_MUST_CHANGE = new ErrorCode(40062, "请设置新的管理员用户名，不能继续使用默认账号 admin");
+
+    /**
+     * 首次修改不能继续使用默认邮箱。
+     */
+    public static final ErrorCode USER_EMAIL_MUST_CHANGE = new ErrorCode(40063, "请设置新的常用邮箱，不能继续使用默认邮箱");
+
+    /**
+     * 新密码不能与当前密码相同。
+     */
+    public static final ErrorCode USER_NEW_PASSWORD_SAME_AS_OLD = new ErrorCode(40064, "新密码不能与当前密码相同");
+
+    /**
+     * 用户名已被占用。
+     */
+    public static final ErrorCode USER_USERNAME_EXISTS = new ErrorCode(40065, "该用户名已被占用");
+
+    /**
+     * 邮箱已被占用。
+     */
+    public static final ErrorCode USER_EMAIL_EXISTS = new ErrorCode(40066, "该邮箱已被占用");
 
     /**
      * 用户不存在。

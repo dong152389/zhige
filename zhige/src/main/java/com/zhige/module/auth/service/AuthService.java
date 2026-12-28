@@ -87,7 +87,11 @@ public class AuthService {
         }
 
         String newRefreshToken = refreshTokenService.rotate(oldToken, user.getId());
-        String accessToken = jwtTokenService.createAccessToken(user.getId(), user.getUsername(), user.getRole());
+        String accessToken = jwtTokenService.createAccessToken(
+                user.getId(),
+                user.getUsername(),
+                user.getRole(),
+                Boolean.TRUE.equals(user.getMustChangeCredentials()));
         return AuthTokenVO.builder()
                 .accessToken(accessToken)
                 .refreshToken(newRefreshToken)
@@ -114,7 +118,11 @@ public class AuthService {
      * @return 封装后的双令牌响应对象
      */
     private AuthTokenVO issueTokens(SysUser user) {
-        String accessToken = jwtTokenService.createAccessToken(user.getId(), user.getUsername(), user.getRole());
+        String accessToken = jwtTokenService.createAccessToken(
+                user.getId(),
+                user.getUsername(),
+                user.getRole(),
+                Boolean.TRUE.equals(user.getMustChangeCredentials()));
         String refreshToken = refreshTokenService.issue(user.getId());
         return AuthTokenVO.builder()
                 .accessToken(accessToken)

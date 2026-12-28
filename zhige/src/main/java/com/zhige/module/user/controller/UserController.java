@@ -1,11 +1,14 @@
 package com.zhige.module.user.controller;
 
 import com.zhige.common.api.Result;
+import com.zhige.module.auth.vo.AuthTokenVO;
 import com.zhige.module.user.dto.ChangePasswordRequest;
+import com.zhige.module.user.dto.InitialCredentialsRequest;
 import com.zhige.module.user.dto.UpdateProfileRequest;
 import com.zhige.module.user.service.UserService;
 import com.zhige.module.user.vo.UserProfileVO;
 import com.zhige.security.UserContext;
+import com.zhige.security.annotation.AllowPendingCredentialsChange;
 import com.zhige.security.annotation.RequireAuth;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -33,9 +36,23 @@ public class UserController {
      * @return 当前用户资料视图对象
      */
     @RequireAuth
+    @AllowPendingCredentialsChange
     @GetMapping("/me")
     public Result<UserProfileVO> getMe() {
         return Result.ok(userService.getCurrentUserProfile(UserContext.requireUserId()));
+    }
+
+    /**
+     * 完成首次登录后的强制账号、邮箱与密码修改，并签发全新双令牌会话。
+     *
+     * @param request 首次安全凭证修改请求参数
+     * @return 更新后的双令牌与用户资料视图对象
+     */
+    @RequireAuth
+    @AllowPendingCredentialsChange
+    @PutMapping("/me/initial-credentials")
+    public Result<AuthTokenVO> completeInitialCredentials(@Valid @RequestBody InitialCredentialsRequest request) {
+        return Result.ok(userService.completeInitialCredentials(UserContext.requireUserId(), request));
     }
 
     /**

@@ -75,6 +75,9 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isAuthenticated = computed<boolean>(() => Boolean(accessToken.value && user.value))
   const isAdmin = computed<boolean>(() => user.value?.role === 'ADMIN')
+  const mustChangeCredentials = computed<boolean>(() =>
+    Boolean(isAuthenticated.value && user.value?.mustChangeCredentials),
+  )
 
   /**
    * 同步 HTTP 层单飞刷新后的新双 Token 到响应式状态。
@@ -154,11 +157,12 @@ export const useAuthStore = defineStore('auth', () => {
       .catch((error: unknown) => {
         if (error instanceof ApiError) {
           const isAuthInvalid =
-            error.status === 401 ||
-            error.status === 403 ||
-            error.code === ErrorCode.UNAUTHORIZED ||
-            error.code === ErrorCode.REFRESH_TOKEN_INVALID ||
-            error.code === ErrorCode.FORBIDDEN
+            error.code !== ErrorCode.CREDENTIALS_CHANGE_REQUIRED &&
+            (error.status === 401 ||
+              error.status === 403 ||
+              error.code === ErrorCode.UNAUTHORIZED ||
+              error.code === ErrorCode.REFRESH_TOKEN_INVALID ||
+              error.code === ErrorCode.FORBIDDEN)
           if (isAuthInvalid) {
             clearSession()
             return null
@@ -207,6 +211,7 @@ export const useAuthStore = defineStore('auth', () => {
     initialized,
     isAuthenticated,
     isAdmin,
+    mustChangeCredentials,
     setAuthSession,
     setUser,
     fetchMe,

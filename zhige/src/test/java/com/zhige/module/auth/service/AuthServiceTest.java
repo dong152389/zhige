@@ -57,7 +57,7 @@ class AuthServiceTest {
                 .build();
         when(sysUserMapper.selectOne(any())).thenReturn(user);
         when(banService.isBanned(101L)).thenReturn(false);
-        when(jwtTokenService.createAccessToken(101L, "admin", "ADMIN")).thenReturn("access-jwt");
+        when(jwtTokenService.createAccessToken(101L, "admin", "ADMIN", false)).thenReturn("access-jwt");
         when(refreshTokenService.issue(101L)).thenReturn("refresh-opaque");
         when(jwtTokenService.getAccessTokenExpiresInSeconds()).thenReturn(1800L);
 
@@ -66,8 +66,33 @@ class AuthServiceTest {
         assertThat(vo.getAccessToken()).isEqualTo("access-jwt");
         assertThat(vo.getRefreshToken()).isEqualTo("refresh-opaque");
         assertThat(vo.getUser().getId()).isEqualTo("101");
+        assertThat(vo.getUser().isMustChangeCredentials()).isFalse();
         verify(rateLimitService).checkAndConsume("auth:login:ip:127.0.0.1", 20, 60);
         verify(rateLimitService).checkAndConsume("auth:login:account:admin", 10, 60);
+    }
+
+    @Test
+    void loginPropagatesMustChangeCredentialsFlagToTokenAndProfile() {
+        SysUser user = SysUser.builder()
+                .id(1L)
+                .username("admin")
+                .email("admin@zhige.local")
+                .passwordHash(BCrypt.hashpw("admin"))
+                .nickname("管理员")
+                .role("ADMIN")
+                .status(1)
+                .mustChangeCredentials(true)
+                .build();
+        when(sysUserMapper.selectOne(any())).thenReturn(user);
+        when(banService.isBanned(1L)).thenReturn(false);
+        when(jwtTokenService.createAccessToken(1L, "admin", "ADMIN", true)).thenReturn("pending-jwt");
+        when(refreshTokenService.issue(1L)).thenReturn("refresh-opaque");
+        when(jwtTokenService.getAccessTokenExpiresInSeconds()).thenReturn(1800L);
+
+        AuthTokenVO vo = authService.login(new LoginRequest("admin", "admin"), "127.0.0.1");
+
+        assertThat(vo.getAccessToken()).isEqualTo("pending-jwt");
+        assertThat(vo.getUser().isMustChangeCredentials()).isTrue();
     }
 
     @Test
@@ -119,7 +144,7 @@ class AuthServiceTest {
         when(sysUserMapper.selectById(201L)).thenReturn(user);
         when(banService.isBanned(201L)).thenReturn(false);
         when(refreshTokenService.rotate("old-rt", 201L)).thenReturn("new-rt");
-        when(jwtTokenService.createAccessToken(201L, "admin", "ADMIN")).thenReturn("new-access");
+        when(jwtTokenService.createAccessToken(201L, "admin", "ADMIN", false)).thenReturn("new-access");
         when(jwtTokenService.getAccessTokenExpiresInSeconds()).thenReturn(1800L);
 
         AuthTokenVO vo = authService.refresh(new RefreshRequest("old-rt"));

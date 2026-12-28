@@ -72,6 +72,7 @@ public class AdminBootstrapRunner implements ApplicationRunner {
                 .bio("")
                 .role("ADMIN")
                 .status(1)
+                .mustChangeCredentials(true)
                 .build();
         sysUserMapper.insert(admin);
         log.info("已初始化默认 ADMIN 账号：username={}, email={}", username, normalizedEmail);

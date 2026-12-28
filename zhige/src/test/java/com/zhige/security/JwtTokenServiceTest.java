@@ -37,6 +37,19 @@ class JwtTokenServiceTest {
         assertThat(principal.username()).isEqualTo("alice");
         assertThat(principal.role()).isEqualTo("ADMIN");
         assertThat(principal.isAdmin()).isTrue();
+        assertThat(principal.mustChangeCredentials()).isFalse();
+    }
+
+    @Test
+    void accessTokenRoundTripPreservesMustChangeCredentialsFlag() {
+        String token = jwtTokenService.createAccessToken(1L, "admin", "ADMIN", true);
+
+        UserPrincipal principal = jwtTokenService.parseAccessToken(token);
+
+        assertThat(principal.userId()).isEqualTo(1L);
+        assertThat(principal.username()).isEqualTo("admin");
+        assertThat(principal.isAdmin()).isTrue();
+        assertThat(principal.mustChangeCredentials()).isTrue();
     }
 
     @Test

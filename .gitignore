@@ -46,3 +46,6 @@ tmp/
 # Ignore file itself & local docs
 .gitignore
 docs/
+
+# Local personal notes migration SQL (contains private data)
+sql/04_import_vuepress_notes.sql

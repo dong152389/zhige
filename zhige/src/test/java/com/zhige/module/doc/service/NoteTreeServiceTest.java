@@ -102,7 +102,7 @@ class NoteTreeServiceTest {
         ArgumentCaptor<DocContent> contentCaptor = ArgumentCaptor.forClass(DocContent.class);
         verify(docContentMapper).insert(contentCaptor.capture());
         assertThat(contentCaptor.getValue().getDocId()).isEqualTo(101L);
-        assertThat(contentCaptor.getValue().getDraftContent()).startsWith("# 架构设计");
+        assertThat(contentCaptor.getValue().getDraftContent()).isEmpty();
         verify(eventPublisher).publishEvent(any(TreeChangedEvent.class));
     }
 

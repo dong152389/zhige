@@ -1,0 +1,1254 @@
+/* ==========================================================================
+   知阁（ZhiGe）Notion 风格 Tiptap v3 可视化编辑器专属样式
+   严格基于 tokens.css 变量与 reader-prose.css 美学基线（亮色纸感 + 深邃暗黑双主题）
+   ========================================================================== */
+
+.zg-ve-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 460px;
+  border-radius: var(--zg-radius-lg);
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-canvas);
+  overflow: hidden;
+  transition: var(--zg-theme-transition);
+}
+
+/* ==========================================================================
+   顶部轻量工具栏
+   ========================================================================== */
+.zg-ve-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 44px;
+  padding: 0 14px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--zg-border-subtle);
+  background-color: var(--zg-bg-subtle);
+}
+
+.zg-ve-toolbar-left,
+.zg-ve-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.zg-ve-toolbar-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background-color: var(--zg-border-default);
+}
+
+.zg-ve-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-elevated);
+  color: var(--zg-text-primary);
+  font-family: var(--zg-font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms var(--zg-ease), border-color 140ms var(--zg-ease),
+    color 140ms var(--zg-ease);
+}
+
+.zg-ve-tool-btn:hover {
+  border-color: var(--zg-border-strong);
+  background-color: var(--zg-bg-hover);
+}
+
+.zg-ve-tool-btn.is-primary {
+  border-color: var(--zg-accent-border);
+  background-color: var(--zg-accent-soft);
+  color: var(--zg-accent-text);
+}
+
+.zg-ve-tool-btn.is-primary:hover {
+  background-color: var(--zg-accent-soft-hover);
+}
+
+.zg-ve-tool-chevron {
+  opacity: 0.7;
+}
+
+.zg-ve-tool-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--zg-text-secondary);
+  cursor: pointer;
+  transition: background-color 140ms var(--zg-ease), color 140ms var(--zg-ease);
+}
+
+.zg-ve-tool-icon:hover:not(:disabled) {
+  background-color: var(--zg-bg-hover);
+  color: var(--zg-text-primary);
+}
+
+.zg-ve-tool-icon:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.zg-ve-slash-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--zg-text-faint);
+  white-space: nowrap;
+}
+
+.zg-ve-slash-tip kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-elevated);
+  color: var(--zg-text-muted);
+  font-family: var(--zg-font-mono);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.zg-ve-upload-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--zg-accent-border);
+  background-color: var(--zg-accent-soft);
+  color: var(--zg-accent-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+@keyframes zg-ve-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.zg-ve-spin {
+  animation: zg-ve-spin 0.9s linear infinite;
+}
+
+/* ==========================================================================
+   表格上下文微工具条
+   ========================================================================== */
+.zg-ve-table-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 5px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--zg-border-subtle);
+  background-color: color-mix(in srgb, var(--zg-accent) 4%, var(--zg-bg-subtle));
+  font-size: 12px;
+}
+
+.zg-ve-table-bar-label {
+  margin-right: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--zg-accent-text);
+}
+
+.zg-ve-table-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-elevated);
+  color: var(--zg-text-secondary);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background-color 120ms var(--zg-ease), border-color 120ms var(--zg-ease),
+    color 120ms var(--zg-ease);
+}
+
+.zg-ve-table-btn:hover {
+  border-color: var(--zg-border-strong);
+  color: var(--zg-text-primary);
+}
+
+.zg-ve-table-btn.is-danger:hover {
+  border-color: var(--zg-callout-danger-border);
+  background-color: var(--zg-callout-danger-bg);
+  color: var(--zg-callout-danger-title);
+}
+
+/* ==========================================================================
+   居中单栏画布与 ProseMirror 编辑区
+   ========================================================================== */
+.zg-ve-canvas-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 36px 28px 96px;
+}
+
+@media (max-width: 640px) {
+  .zg-ve-slash-tip {
+    display: none;
+  }
+
+  .zg-ve-canvas-scroll {
+    padding: 24px 16px 72px;
+  }
+}
+
+.zg-ve-canvas-inner {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+}
+
+.zg-visual-editor {
+  max-width: 780px !important;
+  min-height: 360px;
+  outline: none;
+  caret-color: var(--zg-accent);
+}
+
+/* Placeholder 占位提示 */
+.zg-visual-editor p.is-editor-empty:first-child::before,
+.zg-visual-editor p.is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--zg-text-faint);
+  pointer-events: none;
+}
+
+.zg-visual-editor h2 {
+  margin-top: 2rem;
+  padding-top: 1.15rem;
+}
+
+/* 任务列表编辑态复选框可点击与对齐 */
+.zg-visual-editor ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0.15rem;
+}
+
+.zg-visual-editor li[data-type='taskItem'] {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0.45rem 0;
+  padding-left: 0;
+}
+
+.zg-visual-editor li[data-type='taskItem'] > label {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.36rem;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.zg-visual-editor li[data-type='taskItem'] > label input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1.5px solid var(--zg-border-strong);
+  background-color: var(--zg-bg-elevated);
+  cursor: pointer;
+  transition: var(--zg-theme-transition);
+}
+
+.zg-visual-editor li[data-type='taskItem'] > label input[type='checkbox']:checked {
+  border-color: var(--zg-accent);
+  background-color: var(--zg-accent);
+}
+
+.zg-visual-editor li[data-type='taskItem'] > label input[type='checkbox']:checked::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  background-color: var(--zg-text-on-accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3.5 8.5 6.5 11.5 12.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3.5 8.5 6.5 11.5 12.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.zg-visual-editor li[data-type='taskItem'] > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.zg-visual-editor li[data-type='taskItem'] > div > p {
+  margin: 0;
+}
+
+.zg-visual-editor li[data-type='taskItem'][data-checked='true'] > div {
+  color: var(--zg-text-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--zg-border-strong);
+}
+
+/* 表格包装与编辑态选中单元格高亮 */
+.zg-visual-editor .tableWrapper {
+  margin: 1.4rem 0;
+  overflow-x: auto;
+  border-radius: var(--zg-radius-lg);
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-elevated);
+  box-shadow: var(--zg-shadow-soft);
+}
+
+.zg-visual-editor .tableWrapper table {
+  margin: 0;
+}
+
+.zg-visual-editor .tableWrapper th > p,
+.zg-visual-editor .tableWrapper td > p {
+  margin: 0;
+}
+
+.zg-visual-editor .selectedCell {
+  position: relative;
+  background-color: var(--zg-accent-soft);
+}
+
+/* 选中图片的柔和描边 */
+.zg-visual-editor img.ProseMirror-selectednode {
+  outline: 2px solid var(--zg-accent);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   自定义块 NodeView 通用操作 chrome
+   ========================================================================== */
+.zg-ve-node-content {
+  outline: none;
+}
+
+.zg-ve-node-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity 140ms var(--zg-ease);
+}
+
+.zg-ve-callout:hover .zg-ve-node-actions,
+.zg-ve-callout.is-selected .zg-ve-node-actions,
+.zg-ve-callout.is-panel-open .zg-ve-node-actions,
+.zg-ve-details:hover .zg-ve-node-actions,
+.zg-ve-details.is-selected .zg-ve-node-actions,
+.zg-ve-theorem:hover .zg-ve-node-actions,
+.zg-ve-theorem.is-selected .zg-ve-node-actions {
+  opacity: 1;
+}
+
+.zg-ve-icon-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--zg-text-muted);
+  cursor: pointer;
+  transition: background-color 120ms var(--zg-ease), color 120ms var(--zg-ease);
+}
+
+.zg-ve-icon-action:hover {
+  background-color: var(--zg-bg-hover);
+  color: var(--zg-text-primary);
+}
+
+.zg-ve-icon-action.is-active,
+.zg-ve-icon-action.is-accent {
+  background-color: var(--zg-accent-soft);
+  color: var(--zg-accent-text);
+}
+
+.zg-ve-icon-action.is-danger:hover {
+  background-color: var(--zg-callout-danger-bg);
+  color: var(--zg-callout-danger-title);
+}
+
+.zg-ve-floating-bar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border-radius: 7px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-elevated);
+  box-shadow: var(--zg-shadow-soft);
+  opacity: 0;
+  transition: opacity 150ms var(--zg-ease);
+}
+
+.zg-ve-callout:hover .zg-ve-floating-bar,
+.zg-ve-callout.is-selected .zg-ve-floating-bar,
+.zg-ve-callout.is-panel-open .zg-ve-floating-bar,
+.zg-ve-math-block:hover .zg-ve-floating-bar,
+.zg-ve-math-block.is-selected .zg-ve-floating-bar,
+.zg-ve-math-block.is-editing .zg-ve-floating-bar,
+.zg-ve-align:hover .zg-ve-floating-bar,
+.zg-ve-align.is-selected .zg-ve-floating-bar {
+  opacity: 1;
+}
+
+.zg-ve-bar-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background-color: var(--zg-border-default);
+}
+
+.zg-ve-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-elevated);
+  color: var(--zg-text-secondary);
+  font-family: var(--zg-font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms var(--zg-ease), border-color 120ms var(--zg-ease),
+    color 120ms var(--zg-ease);
+}
+
+.zg-ve-pill-btn:hover {
+  border-color: var(--zg-border-strong);
+  color: var(--zg-text-primary);
+}
+
+.zg-ve-pill-btn.is-accent {
+  border-color: var(--zg-accent-border);
+  background-color: var(--zg-accent-soft);
+  color: var(--zg-accent-text);
+}
+
+.zg-ve-pill-btn.is-accent:hover {
+  background-color: var(--zg-accent-soft-hover);
+}
+
+/* ==========================================================================
+   Callout NodeView（对齐 .zg-callout-v2）
+   ========================================================================== */
+.zg-ve-callout {
+  position: relative;
+  overflow: visible !important;
+}
+
+.zg-ve-callout.is-selected {
+  box-shadow: 0 0 0 2px var(--zg-accent-border), var(--zg-shadow-soft);
+}
+
+.zg-ve-callout-header {
+  border-radius: calc(var(--zg-radius-lg) - 1px) calc(var(--zg-radius-lg) - 1px) 0 0;
+}
+
+.zg-ve-callout-icon-btn {
+  border: 0;
+  cursor: pointer;
+  transition: transform 140ms var(--zg-ease), background-color 140ms var(--zg-ease);
+}
+
+.zg-ve-callout-icon-btn:hover {
+  transform: scale(1.06);
+  background-color: color-mix(in srgb, var(--zg-callout-accent) 22%, transparent);
+}
+
+.zg-ve-callout-title-input {
+  flex: 1;
+  min-width: 80px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--zg-font-sans);
+  font-size: 0.885rem;
+  font-weight: 640;
+  line-height: 1.45;
+  letter-spacing: -0.006em;
+}
+
+.zg-ve-callout-title-input::placeholder {
+  color: inherit;
+  opacity: 0.5;
+}
+
+/* Callout 配色/图标弹出面板 */
+.zg-ve-callout-popover {
+  position: absolute;
+  top: 44px;
+  left: 12px;
+  z-index: 30;
+  width: 268px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-elevated);
+  box-shadow: var(--zg-shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.zg-ve-popover-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.zg-ve-popover-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--zg-text-muted);
+  letter-spacing: 0.02em;
+}
+
+.zg-ve-color-grid {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 5px;
+}
+
+.zg-ve-color-dot {
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-color: var(--dot-color);
+  cursor: pointer;
+  transition: transform 120ms var(--zg-ease), box-shadow 120ms var(--zg-ease);
+}
+
+.zg-ve-color-dot:hover {
+  transform: scale(1.15);
+}
+
+.zg-ve-color-dot.is-active {
+  border-color: var(--zg-bg-elevated);
+  box-shadow: 0 0 0 2px var(--dot-color);
+}
+
+.zg-ve-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+}
+
+.zg-ve-icon-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--zg-text-secondary);
+  cursor: pointer;
+  transition: background-color 120ms var(--zg-ease), color 120ms var(--zg-ease);
+}
+
+.zg-ve-icon-choice .zg-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.zg-ve-icon-choice:hover {
+  background-color: var(--zg-bg-hover);
+  color: var(--zg-text-primary);
+}
+
+.zg-ve-icon-choice.is-active {
+  border-color: var(--zg-accent-border);
+  background-color: var(--zg-accent-soft);
+  color: var(--zg-accent-text);
+}
+
+.zg-ve-mini-input {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-subtle);
+  color: var(--zg-text-primary);
+  font-family: var(--zg-font-sans);
+  font-size: 12px;
+  outline: none;
+  transition: border-color 120ms var(--zg-ease);
+}
+
+.zg-ve-mini-input.is-mono {
+  font-family: var(--zg-font-mono);
+}
+
+.zg-ve-mini-input:focus {
+  border-color: var(--zg-accent);
+  background-color: var(--zg-bg-canvas);
+}
+
+.zg-ve-popover-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--zg-border-subtle);
+}
+
+.zg-ve-text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--zg-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 120ms var(--zg-ease), color 120ms var(--zg-ease);
+}
+
+.zg-ve-text-btn:hover {
+  background-color: var(--zg-bg-hover);
+  color: var(--zg-text-primary);
+}
+
+.zg-ve-text-btn.is-danger:hover {
+  background-color: var(--zg-callout-danger-bg);
+  color: var(--zg-callout-danger-title);
+}
+
+/* ==========================================================================
+   增强代码块 NodeView（对齐 .zg-code-card）
+   ========================================================================== */
+.zg-ve-code-card.is-selected {
+  box-shadow: 0 0 0 2px var(--zg-accent-border), var(--zg-shadow-soft);
+}
+
+.zg-ve-code-header {
+  height: auto;
+  min-height: 40px;
+  padding: 6px 10px;
+  flex-wrap: wrap;
+}
+
+.zg-ve-code-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.zg-ve-code-input {
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background-color: color-mix(in srgb, var(--zg-bg-canvas) 62%, transparent);
+  color: var(--zg-text-primary);
+  font-family: var(--zg-font-mono);
+  font-size: 11.5px;
+  outline: none;
+  transition: border-color 120ms var(--zg-ease), background-color 120ms var(--zg-ease);
+}
+
+.zg-ve-code-input:hover {
+  border-color: var(--zg-border-default);
+}
+
+.zg-ve-code-input:focus {
+  border-color: var(--zg-accent);
+  background-color: var(--zg-bg-canvas);
+}
+
+.zg-ve-code-input.is-lang {
+  width: 102px;
+  color: var(--zg-accent-text);
+  font-weight: 500;
+}
+
+.zg-ve-code-input.is-label {
+  width: 132px;
+}
+
+.zg-ve-code-input.is-lines {
+  width: 88px;
+}
+
+.zg-ve-code-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.zg-ve-code-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--zg-code-muted);
+  font-family: var(--zg-font-sans);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background-color 120ms var(--zg-ease), color 120ms var(--zg-ease);
+}
+
+.zg-ve-code-btn:hover {
+  background-color: var(--zg-bg-hover);
+  color: var(--zg-text-primary);
+}
+
+.zg-ve-code-btn.is-copied {
+  color: var(--zg-accent-text);
+  background-color: var(--zg-accent-soft);
+}
+
+.zg-ve-code-pre {
+  margin: 0 !important;
+  padding: 14px 16px !important;
+  white-space: pre !important;
+  overflow-x: auto;
+}
+
+.zg-ve-code-pre code {
+  display: block;
+  white-space: pre;
+  outline: none;
+  min-height: 1.4em;
+}
+
+.zg-ve-code-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 14px;
+  border-top: 1px solid var(--zg-border-subtle);
+  background-color: var(--zg-code-header-bg);
+  color: var(--zg-text-faint);
+  font-size: 11px;
+}
+
+.zg-ve-highlight-badge {
+  color: var(--zg-accent-text);
+  font-family: var(--zg-font-mono);
+}
+
+/* ==========================================================================
+   折叠详情 NodeView
+   ========================================================================== */
+.zg-ve-details {
+  border-radius: var(--zg-radius-lg);
+  overflow: hidden;
+  padding: 0 !important;
+}
+
+.zg-ve-details.is-selected {
+  box-shadow: 0 0 0 2px var(--zg-accent-border), var(--zg-shadow-soft);
+}
+
+.zg-ve-details-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  background-color: var(--zg-callout-details-header-bg);
+}
+
+.zg-ve-details-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--zg-text-muted);
+  cursor: pointer;
+  transition: transform 180ms var(--zg-ease), color 140ms var(--zg-ease),
+    background-color 140ms var(--zg-ease);
+}
+
+.zg-ve-details-toggle:hover {
+  background-color: var(--zg-bg-hover);
+  color: var(--zg-text-primary);
+}
+
+.zg-ve-details-toggle.is-open {
+  transform: rotate(90deg);
+  color: var(--zg-accent-text);
+}
+
+.zg-ve-details-title-input {
+  flex: 1;
+  min-width: 80px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--zg-callout-details-title);
+  font-family: var(--zg-font-sans);
+  font-size: 0.915rem;
+  font-weight: 600;
+}
+
+.zg-ve-details-body {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--zg-border-subtle);
+}
+
+/* ==========================================================================
+   定理块 NodeView
+   ========================================================================== */
+.zg-ve-theorem.is-selected {
+  box-shadow: 0 0 0 2px var(--zg-accent-border), var(--zg-shadow-soft);
+}
+
+.zg-ve-theorem-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px dashed var(--zg-border-default);
+}
+
+.zg-ve-theorem-icon {
+  flex-shrink: 0;
+  color: var(--zg-accent-text);
+}
+
+.zg-ve-theorem-title-input {
+  flex: 1;
+  min-width: 80px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--zg-callout-theorem-title);
+  font-family: var(--zg-font-sans);
+  font-size: 0.93rem;
+  font-weight: 660;
+}
+
+/* ==========================================================================
+   对齐容器 NodeView
+   ========================================================================== */
+.zg-ve-align {
+  position: relative;
+  padding: 10px 14px;
+  border-radius: var(--zg-radius-md);
+  border: 1px dashed var(--zg-border-default);
+  transition: border-color 140ms var(--zg-ease), background-color 140ms var(--zg-ease);
+}
+
+.zg-ve-align:hover,
+.zg-ve-align.is-selected {
+  border-color: var(--zg-accent-border);
+  background-color: color-mix(in srgb, var(--zg-accent) 2.5%, transparent);
+}
+
+/* ==========================================================================
+   Mermaid / RawBlock / 原子块公共卡片chrome
+   ========================================================================== */
+.zg-ve-mermaid-card,
+.zg-ve-raw-block {
+  margin: 1.5rem 0;
+  border-radius: var(--zg-radius-lg);
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-elevated);
+  box-shadow: var(--zg-shadow-soft);
+  overflow: hidden;
+  transition: var(--zg-theme-transition);
+}
+
+.zg-ve-mermaid-card.is-selected,
+.zg-ve-raw-block.is-selected {
+  box-shadow: 0 0 0 2px var(--zg-accent-border), var(--zg-shadow-soft);
+}
+
+.zg-ve-atom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--zg-border-subtle);
+  background-color: var(--zg-bg-subtle);
+}
+
+.zg-ve-atom-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--zg-text-secondary);
+}
+
+.zg-ve-raw-syntax {
+  padding: 1px 6px !important;
+  font-size: 11px !important;
+  border-radius: 4px !important;
+}
+
+.zg-ve-atom-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.zg-ve-mermaid-preview .zg-mermaid {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.zg-ve-raw-preview {
+  padding: 12px 14px;
+}
+
+.zg-ve-raw-preview > div > :first-child {
+  margin-top: 0;
+}
+
+.zg-ve-raw-preview > div > :last-child {
+  margin-bottom: 0;
+}
+
+.zg-ve-source-panel {
+  border-top: 1px solid var(--zg-border-subtle);
+  background-color: var(--zg-code-bg);
+  padding: 10px 12px;
+}
+
+.zg-ve-source-panel.is-compact {
+  margin-top: 10px;
+  border-radius: var(--zg-radius-md);
+  border: 1px solid var(--zg-border-default);
+}
+
+.zg-ve-source-textarea {
+  width: 100%;
+  min-height: 76px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-canvas);
+  color: var(--zg-code-text);
+  font-family: var(--zg-font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+  transition: border-color 120ms var(--zg-ease);
+}
+
+.zg-ve-source-textarea:focus {
+  border-color: var(--zg-accent);
+}
+
+.zg-ve-source-tip {
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--zg-text-faint);
+  text-align: left;
+}
+
+/* ==========================================================================
+   KaTeX 块级与行内公式 NodeView
+   ========================================================================== */
+.zg-ve-math-block {
+  position: relative;
+  transition: var(--zg-theme-transition);
+}
+
+.zg-ve-math-block.is-selected {
+  box-shadow: 0 0 0 2px var(--zg-accent-border), var(--zg-shadow-soft);
+}
+
+.zg-ve-math-preview {
+  cursor: pointer;
+}
+
+.zg-ve-math-empty {
+  padding: 8px 0;
+  font-size: 12.5px;
+  color: var(--zg-text-faint);
+  text-align: center;
+}
+
+.zg-ve-math-inline {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: baseline;
+  margin: 0 2px;
+}
+
+.zg-ve-math-inline-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background-color 120ms var(--zg-ease), box-shadow 120ms var(--zg-ease);
+}
+
+.zg-ve-math-inline-chip:hover {
+  background-color: var(--zg-accent-soft);
+}
+
+.zg-ve-math-inline.is-selected .zg-ve-math-inline-chip,
+.zg-ve-math-inline.is-editing .zg-ve-math-inline-chip {
+  background-color: var(--zg-accent-soft);
+  box-shadow: 0 0 0 1.5px var(--zg-accent-border);
+}
+
+.zg-ve-math-inline-placeholder {
+  font-size: 12px;
+  color: var(--zg-text-faint);
+}
+
+.zg-ve-math-inline-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 260px;
+  padding: 5px 6px;
+  border-radius: 9px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-elevated);
+  box-shadow: var(--zg-shadow-popover);
+}
+
+/* ==========================================================================
+   Slash 斜杠命令浮层菜单
+   ========================================================================== */
+.zg-ve-slash-menu {
+  position: fixed;
+  z-index: 1200;
+  width: 288px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-elevated);
+  box-shadow: var(--zg-shadow-popover);
+  font-family: var(--zg-font-sans);
+}
+
+.zg-ve-slash-empty {
+  padding: 18px 12px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--zg-text-faint);
+}
+
+.zg-ve-slash-group + .zg-ve-slash-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--zg-border-subtle);
+}
+
+.zg-ve-slash-group-label {
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--zg-text-faint);
+  letter-spacing: 0.02em;
+}
+
+.zg-ve-slash-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 110ms var(--zg-ease);
+}
+
+.zg-ve-slash-item.is-active {
+  background-color: var(--zg-accent-soft);
+}
+
+.zg-ve-slash-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  border: 1px solid var(--zg-border-subtle);
+  background-color: var(--zg-bg-subtle);
+  color: var(--zg-text-secondary);
+}
+
+.zg-ve-slash-item.is-active .zg-ve-slash-icon {
+  border-color: var(--zg-accent-border);
+  background-color: var(--zg-bg-canvas);
+  color: var(--zg-accent-text);
+}
+
+.zg-ve-slash-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.zg-ve-slash-title {
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--zg-text-primary);
+  line-height: 1.3;
+}
+
+.zg-ve-slash-desc {
+  font-size: 11.5px;
+  color: var(--zg-text-muted);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   BubbleMenu 选中文本悬浮工具条
+   ========================================================================== */
+.zg-ve-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 5px;
+  border-radius: 10px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-elevated);
+  box-shadow: var(--zg-shadow-popover);
+}
+
+.zg-ve-bubble-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--zg-text-secondary);
+  cursor: pointer;
+  transition: background-color 110ms var(--zg-ease), color 110ms var(--zg-ease);
+}
+
+.zg-ve-bubble-btn:hover {
+  background-color: var(--zg-bg-hover);
+  color: var(--zg-text-primary);
+}
+
+.zg-ve-bubble-btn.is-active,
+.zg-ve-bubble-btn.is-accent {
+  background-color: var(--zg-accent-soft);
+  color: var(--zg-accent-text);
+}
+
+.zg-ve-bubble-btn.is-danger:hover {
+  background-color: var(--zg-callout-danger-bg);
+  color: var(--zg-callout-danger-title);
+}
+
+.zg-ve-bubble-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background-color: var(--zg-border-default);
+}
+
+.zg-ve-bubble-link-input {
+  width: 210px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-subtle);
+  color: var(--zg-text-primary);
+  font-family: var(--zg-font-mono);
+  font-size: 12px;
+  outline: none;
+}
+
+.zg-ve-bubble-link-input:focus {
+  border-color: var(--zg-accent);
+}

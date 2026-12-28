@@ -111,7 +111,7 @@ public class NoteTreeService {
         if (isDoc) {
             DocContent content = DocContent.builder()
                     .docId(node.getId())
-                    .draftContent("# " + title + "\n\n")
+                    .draftContent("")
                     .publishedContent(null)
                     .publishedTocJson(null)
                     .build();

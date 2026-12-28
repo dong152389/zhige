@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 笔记阅读与原地编辑主视图组件。
- * 在三栏骨架内整合左侧目录树、右侧大纲与阅读进度上报；站长登录后可原地切换 CodeMirror 6 分栏编辑器、1500ms 防抖保存草稿、发布快照及对比回滚历史版本。
+ * 在三栏骨架内整合左侧目录树、右侧大纲与阅读进度上报；站长登录后可原地进入「可视化（Tiptap v3）/ 源码（CodeMirror 6 分栏）」双模编辑器，执行 1500ms 防抖保存草稿、发布快照及对比回滚历史版本。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
@@ -17,6 +17,7 @@ import {
   Check,
   ChevronRight,
   Clock,
+  Code2,
   Columns2,
   Eye,
   FilePlus2,
@@ -25,6 +26,7 @@ import {
   Globe,
   History,
   Layers,
+  LayoutTemplate,
   Loader2,
   Lock,
   PanelLeftClose,
@@ -48,6 +50,7 @@ import {
 import { upsertReadProgress } from '@/api/progress'
 import MarkdownEditor from '@/components/editor/MarkdownEditor.vue'
 import MarkdownPreview from '@/components/editor/MarkdownPreview.vue'
+import VisualMarkdownEditor from '@/components/editor/VisualMarkdownEditor.vue'
 import VersionHistoryDrawer from '@/components/editor/VersionHistoryDrawer.vue'
 import NotePrevNext from '@/components/notes/NotePrevNext.vue'
 import NoteSidebarTree from '@/components/notes/NoteSidebarTree.vue'
@@ -86,11 +89,45 @@ import {
   normalizeTags,
 } from '@/utils/taxonomy'
 
-/** 编辑器视图显示模式（纯编辑 / 分栏对照 / 纯预览）。 */
+/** 编辑器工作模式（可视化块级编辑 / 源码分栏编辑）。 */
+type EditorMode = 'visual' | 'source'
+
+/** 编辑器视图显示模式（纯编辑 / 分栏对照 / 纯预览，仅源码模式生效）。 */
 type EditorViewMode = 'edit' | 'split' | 'preview'
 
 /** 草稿保存状态标识。 */
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error'
+
+/** 编辑模式偏好在 localStorage 中的持久化键名。 */
+const EDITOR_MODE_STORAGE_KEY = 'zhige-editor-mode'
+
+/**
+ * 从 localStorage 安全读取上次选择的编辑模式偏好，异常或未设置时默认返回可视化模式。
+ *
+ * @returns 初始化的编辑模式（`'visual'` 或 `'source'`）
+ */
+function loadEditorModePreference(): EditorMode {
+  try {
+    const stored = window.localStorage.getItem(EDITOR_MODE_STORAGE_KEY)
+    return stored === 'source' ? 'source' : 'visual'
+  } catch (error: unknown) {
+    console.warn('读取编辑模式偏好失败，将使用默认可视化模式：', error)
+    return 'visual'
+  }
+}
+
+/**
+ * 将站长当前选择的编辑模式偏好安全持久化至 localStorage。
+ *
+ * @param mode 目标编辑模式
+ */
+function persistEditorModePreference(mode: EditorMode): void {
+  try {
+    window.localStorage.setItem(EDITOR_MODE_STORAGE_KEY, mode)
+  } catch (error: unknown) {
+    console.warn('保存编辑模式偏好失败，可能处于无痕模式或存储不可用：', error)
+  }
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -114,6 +151,7 @@ const articleContainerRef = ref<HTMLElement | null>(null)
 // 原地编辑态状态
 const isEditing = ref(false)
 const sidebarCollapsed = ref(false)
+const editorMode = ref<EditorMode>(loadEditorModePreference())
 const editorViewMode = ref<EditorViewMode>('split')
 const draftLoading = ref(false)
 const draftTitle = ref('')
@@ -143,6 +181,7 @@ const tagOptions = computed(() => buildTaxonomyOptions(availableTags.value, draf
 const selectedCategory = computed<string | null>(() => draftCategory.value || null)
 
 const editorRef = ref<InstanceType<typeof MarkdownEditor> | null>(null)
+const visualEditorRef = ref<InstanceType<typeof VisualMarkdownEditor> | null>(null)
 const previewRef = ref<InstanceType<typeof MarkdownPreview> | null>(null)
 
 const historyOpen = ref(false)
@@ -544,7 +583,37 @@ function handleDraftTagsUpdate(raw: string[] | null): void {
 }
 
 /**
- * 拉取草稿详情并原地切换至 CodeMirror 6 编辑器视图。
+ * 聚焦当前激活模式对应的编辑器输入区域。
+ *
+ * @returns 异步等待挂载并完成聚焦后的 Promise
+ */
+async function focusActiveEditor(): Promise<void> {
+  await nextTick()
+  if (!isEditing.value || draftLoading.value) return
+  if (editorMode.value === 'visual') {
+    visualEditorRef.value?.focus()
+  } else if (editorViewMode.value !== 'preview') {
+    editorRef.value?.focus()
+  }
+}
+
+/**
+ * 在可视化块级模式与 Markdown 源码分栏模式间切换并持久化偏好。
+ *
+ * @param nextMode 目标编辑模式
+ * @returns 异步完成切换与聚焦后的 Promise
+ */
+async function switchEditorMode(nextMode: EditorMode): Promise<void> {
+  if (editorMode.value === nextMode) return
+  editorMode.value = nextMode
+  persistEditorModePreference(nextMode)
+  if (isEditing.value && !draftLoading.value) {
+    await focusActiveEditor()
+  }
+}
+
+/**
+ * 拉取草稿详情并原地切换至编辑器视图（默认按持久化偏好打开可视化或源码模式）。
  *
  * @param targetNote 指定进入编辑态的笔记详情，默认取当前文章
  * @returns 异步进入编辑态完成后的 Promise
@@ -557,10 +626,12 @@ async function enterEditMode(targetNote?: NoteDetail): Promise<void> {
   resetProgressTracking()
   draftLoading.value = true
   isEditing.value = true
+  let loaded = false
   void loadTaxonomies()
   try {
     const draft = await getNoteDraft(doc.id)
     applyDraftState(draft)
+    loaded = true
     if (route.query.edit !== '1') {
       void router.replace({ path: route.path, query: { ...route.query, edit: '1' } })
     }
@@ -569,6 +640,9 @@ async function enterEditMode(targetNote?: NoteDetail): Promise<void> {
     isEditing.value = false
   } finally {
     draftLoading.value = false
+  }
+  if (loaded && isEditing.value) {
+    void focusActiveEditor()
   }
 }
 
@@ -1168,11 +1242,11 @@ onBeforeUnmount(() => {
       />
     </template>
 
-    <!-- ========== 原地编辑态（CodeMirror 6 Studio） ========== -->
+    <!-- ========== 原地编辑态（可视化 / 源码双模） ========== -->
     <div v-if="isEditing && note" class="nv-editor-shell">
       <!-- 紧凑编辑工具栏 -->
       <div class="nv-editor-bar">
-        <div class="flex min-w-0 flex-1 items-center gap-2">
+        <div class="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             class="nv-bar-icon-btn hidden lg:inline-flex"
@@ -1211,9 +1285,44 @@ onBeforeUnmount(() => {
           </span>
         </div>
 
-        <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <!-- 视图切换：纯编辑 / 分栏 / 预览 -->
-          <div class="hidden items-center rounded-md border border-line bg-subtle p-0.5 md:inline-flex">
+        <div class="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <!-- 编辑模式切换：可视化 / 源码 -->
+          <div
+            class="inline-flex items-center rounded-md border border-line bg-subtle p-0.5"
+            role="group"
+            aria-label="编辑模式切换"
+          >
+            <button
+              type="button"
+              class="nv-editor-mode-btn"
+              :class="{ 'is-active': editorMode === 'visual' }"
+              :aria-pressed="editorMode === 'visual'"
+              title="可视化块级编辑"
+              aria-label="可视化编辑模式"
+              @click="switchEditorMode('visual')"
+            >
+              <LayoutTemplate :size="13" />
+              <span class="hidden sm:inline">可视化</span>
+            </button>
+            <button
+              type="button"
+              class="nv-editor-mode-btn"
+              :class="{ 'is-active': editorMode === 'source' }"
+              :aria-pressed="editorMode === 'source'"
+              title="Markdown 源码分栏编辑"
+              aria-label="源码编辑模式"
+              @click="switchEditorMode('source')"
+            >
+              <Code2 :size="13" />
+              <span class="hidden sm:inline">源码</span>
+            </button>
+          </div>
+
+          <!-- 源码模式视图切换：纯编辑 / 分栏 / 预览 -->
+          <div
+            v-if="editorMode === 'source'"
+            class="hidden items-center rounded-md border border-line bg-subtle p-0.5 md:inline-flex"
+          >
             <button
               type="button"
               class="nv-mode-btn"
@@ -1273,7 +1382,8 @@ onBeforeUnmount(() => {
           </NButton>
 
           <NButton size="small" secondary @click="exitEditMode">
-            返回阅读
+            <span class="sm:hidden">返回</span>
+            <span class="hidden sm:inline">返回阅读</span>
           </NButton>
         </div>
       </div>
@@ -1322,6 +1432,17 @@ onBeforeUnmount(() => {
       <!-- 编辑主体区 -->
       <div v-if="draftLoading" class="flex flex-1 items-center justify-center bg-canvas">
         <Loader2 :size="22" class="animate-spin text-accent" />
+      </div>
+
+      <div
+        v-else-if="editorMode === 'visual'"
+        class="nv-visual-pane min-h-0 flex-1 overflow-hidden"
+      >
+        <VisualMarkdownEditor
+          ref="visualEditorRef"
+          v-model="draftContent"
+          @save="saveDraftNow(false)"
+        />
       </div>
 
       <div
@@ -1726,12 +1847,19 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px;
   height: 50px;
-  padding: 0 14px;
+  padding: 0 10px;
   border-bottom: 1px solid var(--zg-border-default);
   background-color: var(--zg-bg-canvas);
   flex-shrink: 0;
+}
+
+@media (min-width: 640px) {
+  .nv-editor-bar {
+    gap: 10px;
+    padding: 0 14px;
+  }
 }
 
 .nv-bar-icon-btn {
@@ -1763,7 +1891,7 @@ onBeforeUnmount(() => {
 
 .nv-title-input {
   flex: 1;
-  min-width: 100px;
+  min-width: 72px;
   max-width: 420px;
   height: 32px;
   padding: 0 8px;
@@ -1775,6 +1903,12 @@ onBeforeUnmount(() => {
   font-weight: 620;
   outline: none;
   transition: border-color 130ms var(--zg-ease), background-color 130ms var(--zg-ease);
+}
+
+@media (min-width: 640px) {
+  .nv-title-input {
+    min-width: 100px;
+  }
 }
 
 .nv-title-input:hover {
@@ -1833,6 +1967,40 @@ onBeforeUnmount(() => {
 
 .nv-save-badge.is-error {
   color: var(--zg-status-err);
+}
+
+.nv-editor-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--zg-text-muted);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms var(--zg-ease), color 120ms var(--zg-ease);
+}
+
+@media (min-width: 640px) {
+  .nv-editor-mode-btn {
+    padding: 0 8px;
+  }
+}
+
+.nv-editor-mode-btn:hover {
+  color: var(--zg-text-primary);
+}
+
+.nv-editor-mode-btn.is-active {
+  background-color: var(--zg-bg-elevated);
+  color: var(--zg-accent-text);
+  box-shadow: var(--zg-shadow-soft);
 }
 
 .nv-mode-btn {
@@ -1949,6 +2117,20 @@ onBeforeUnmount(() => {
 
 .nv-tag-pill:not(.is-static):hover .nv-tag-hash {
   color: var(--zg-item-text, var(--zg-accent-text));
+}
+
+.nv-visual-pane {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background-color: var(--zg-bg-canvas);
+}
+
+.nv-visual-pane :deep(.zg-ve-shell) {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
 }
 
 .nv-editor-panes {

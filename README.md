@@ -2,8 +2,7 @@
 
 纯粹、克制、现代高质感的**单站个人笔记与技术博客系统**——首页展示极简现代博客门面与最新文章，点进正文即呈现「**顶栏（Logo+名称 / 账户）+ 左目录 + 中正文 + 右大纲**」三栏文档站，站长登录后支持**原地管理目录、原地切换 CodeMirror 6 写作与发布**。
 
-> 第一版多租户语雀式原型已完整归档在 Git 分支 `archive/v1` 与标签 `v1.0.0`。  
-> 详细技术方案请见 [docs/TECH_SPEC.md](./docs/TECH_SPEC.md)，协作规范请见 [AGENTS.md](./AGENTS.md)。
+> 第一版多租户语雀式原型已归档在历史分支。
 
 ## 技术栈
 
@@ -14,8 +13,6 @@
 ## 目录结构
 
 ```text
-├── docs/TECH_SPEC.md   # V2 技术设计方案
-├── AGENTS.md           # 研发规范与边界约束
 ├── sql/                # 手动执行的一体化 MySQL 初始化脚本（init.sql，不使用 Flyway）
 ├── zhige/              # Spring Boot 4 REST API
 ├── zhige-ui/           # Vue 3 + Vite SPA

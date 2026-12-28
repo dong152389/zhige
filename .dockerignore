@@ -1,21 +1,11 @@
-# Git & IDE & tooling
-.git
-.github
-.gitignore
-.idea
-.openidea
-.vscode
-.screenshots
-.workbuddy
+# Hidden files & directories (.git, .github, .idea, .vscode, .env, etc.)
+.*
 *.iml
-.DS_Store
 Thumbs.db
 
-# Docs & SQL scripts (not required inside app images)
-docs
+# Root markdown files & SQL scripts (not required inside app images)
+/*.md
 sql
-README.md
-AGENTS.md
 
 # Local build outputs & dependencies
 zhige/target
@@ -25,8 +15,6 @@ zhige-ui/dist-ssr
 zhige-ui/*.local
 
 # Local secrets, uploads & temp files
-.env
-.env.*
 deploy/.env
 deploy/.env.*
 zhige/src/main/resources/application-local.yml

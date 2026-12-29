@@ -27,9 +27,10 @@ zhige:
     password: replace-with-strong-admin-password
     nickname: 管理员
   search:
-    # mysql | meilisearch
+    # mysql | meilisearch（仅配 meilisearch.url/api-key 不会自动切换引擎，必须将 provider 设为 meilisearch）
     provider: mysql
     meilisearch:
       url: http://127.0.0.1:7700
       api-key:
       index-name: zhige_docs
+      # 使用 meilisearch 时若远端索引为空（或不存在），后端启动会自动分批写入全部已发布文档构建索引

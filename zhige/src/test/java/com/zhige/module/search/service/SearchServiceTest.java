@@ -16,24 +16,30 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 @ExtendWith(MockitoExtension.class)
@@ -138,5 +144,93 @@ class SearchServiceTest {
 
         listener.onNoteDeleted(new NoteDeletedEvent(88L));
         verify(searchService).deleteDoc(88L);
+    }
+
+    @Test
+    void searchDocIndexSerializesIsPublishedWithExactFieldName() {
+        JsonMapper jsonMapper = JsonMapper.builder().build();
+        SearchDocIndex doc = SearchDocIndex.builder()
+                .docId("1001")
+                .title("测试文档")
+                .visibility("PUBLIC")
+                .isPublished(true)
+                .build();
+
+        String json = jsonMapper.writeValueAsString(doc);
+
+        assertThat(json).contains("\"isPublished\":true");
+        assertThat(json).doesNotContain("\"published\"");
+        SearchDocIndex parsed = jsonMapper.readValue("{\"docId\":\"1001\",\"isPublished\":true,\"updatedAtTs\":0}", SearchDocIndex.class);
+        assertThat(parsed.isPublished()).isTrue();
+    }
+
+    @Test
+    void meilisearchDetectsEmptyOrMissingIndexAndUploadsBatchWithIsPublished() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("http://meili.local");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        MeilisearchSearchService service = new MeilisearchSearchService(builder.build(), "zhige_docs");
+
+        server.expect(requestTo("http://meili.local/indexes/zhige_docs/stats"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_JSON).body("{\"code\":\"index_not_found\"}"));
+        assertThat(service.isIndexEmpty()).isTrue();
+        server.verify();
+        server.reset();
+
+        server.expect(requestTo("http://meili.local/indexes/zhige_docs/settings"))
+                .andExpect(method(HttpMethod.PATCH))
+                .andRespond(withSuccess("{\"taskUid\":1}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://meili.local/indexes/zhige_docs/documents?primaryKey=docId"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(containsString("\"isPublished\":true")))
+                .andExpect(content().string(not(containsString("\"published\":"))))
+                .andRespond(withSuccess("{\"taskUid\":2}", MediaType.APPLICATION_JSON));
+
+        service.upsertDocs(List.of(
+                SearchDocIndex.builder().docId("1").title("第一篇").isPublished(true).visibility("PUBLIC").build(),
+                SearchDocIndex.builder().docId(null).title("无效记录").isPublished(true).build()
+        ));
+        server.verify();
+    }
+
+    @Test
+    void bootstrapRunnerBackfillsPublishedDocsOnlyWhenIndexIsEmpty() {
+        MeilisearchSearchService meiliService = Mockito.mock(MeilisearchSearchService.class);
+        SearchIndexBootstrapRunner runner = new SearchIndexBootstrapRunner(meiliService, docNodeMapper, docContentMapper);
+
+        when(meiliService.isIndexEmpty()).thenReturn(false);
+        runner.run(null);
+        verifyNoInteractions(docNodeMapper, docContentMapper);
+
+        Mockito.reset(meiliService);
+        when(meiliService.isIndexEmpty()).thenReturn(true);
+        List<DocNode> nodes = List.of(
+                DocNode.builder().id(1L).slug("public-doc").title("公开文章").visibility("PUBLIC")
+                        .nodeType(DocConstants.NODE_TYPE_DOC).isPublished(true).deletedTs(0L)
+                        .lastPublishedAt(LocalDateTime.of(2026, 12, 1, 10, 0)).build(),
+                DocNode.builder().id(2L).slug("private-doc").title("私密文章").visibility("PRIVATE")
+                        .nodeType(DocConstants.NODE_TYPE_DOC).isPublished(true).deletedTs(0L)
+                        .lastPublishedAt(LocalDateTime.of(2026, 12, 2, 10, 0)).build(),
+                DocNode.builder().id(3L).slug("missing-content").title("缺失正文").visibility("PUBLIC")
+                        .nodeType(DocConstants.NODE_TYPE_DOC).isPublished(true).deletedTs(0L).build()
+        );
+        List<DocContent> contents = List.of(
+                DocContent.builder().docId(1L).publishedContent("# Spring Boot 4 实战").build(),
+                DocContent.builder().docId(2L).publishedContent("内部私有笔记").build()
+        );
+        when(docNodeMapper.selectList(any())).thenReturn(nodes);
+        when(docContentMapper.selectList(any())).thenReturn(contents);
+
+        runner.run(null);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SearchDocIndex>> captor = ArgumentCaptor.forClass(List.class);
+        verify(meiliService).upsertDocs(captor.capture());
+        List<SearchDocIndex> submitted = captor.getValue();
+        assertThat(submitted).hasSize(2);
+        assertThat(submitted).extracting(SearchDocIndex::getDocId).containsExactly("1", "2");
+        assertThat(submitted.get(0).isPublished()).isTrue();
+        assertThat(submitted.get(0).getPlainText()).contains("Spring Boot 4 实战");
+        assertThat(submitted.get(1).getVisibility()).isEqualTo("PRIVATE");
     }
 }

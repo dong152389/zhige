@@ -11,12 +11,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -59,8 +61,12 @@ public class MeilisearchSearchService implements SearchService {
         String baseUrl = StrUtil.removeSuffix(StrUtil.blankToDefault(cfg.getUrl(), "http://127.0.0.1:7700").trim(), "/");
         this.indexName = StrUtil.blankToDefault(cfg.getIndexName(), "zhige_docs").trim();
 
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(3));
+        // JDK 原生 HttpClient 支持 PATCH 方法（SimpleClientHttpRequestFactory 底层 HttpURLConnection 不支持 PATCH）
+        HttpClient httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofSeconds(3))
+                .build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(5));
 
         RestClient.Builder builder = RestClient.builder()
@@ -90,17 +96,58 @@ public class MeilisearchSearchService implements SearchService {
      */
     @Override
     public void upsertDoc(SearchDocIndex doc) {
-        if (doc == null || StrUtil.isBlank(doc.getDocId())) {
+        if (doc == null) {
+            return;
+        }
+        upsertDocs(List.of(doc));
+    }
+
+    /**
+     * 批量新增或更新文档在 Meilisearch 中的索引记录，用于存量索引初始化或批量同步。
+     *
+     * @param docs 文档索引模型列表；为空或无有效 {@code docId} 时直接忽略
+     */
+    public void upsertDocs(List<SearchDocIndex> docs) {
+        if (docs == null || docs.isEmpty()) {
+            return;
+        }
+        List<SearchDocIndex> validDocs = docs.stream()
+                .filter(doc -> doc != null && StrUtil.isNotBlank(doc.getDocId()))
+                .toList();
+        if (validDocs.isEmpty()) {
             return;
         }
         ensureIndexSettings();
-        String payload = JSON_MAPPER.writeValueAsString(List.of(doc));
         restClient.post()
                 .uri("/indexes/{indexName}/documents?primaryKey=docId", indexName)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(payload)
+                .body(JSON_MAPPER.writeValueAsString(validDocs))
                 .retrieve()
                 .toBodilessEntity();
+    }
+
+    /**
+     * 判断 Meilisearch 当前索引是否为空或尚未创建，用于启动时决定是否执行存量文档初始化同步。
+     *
+     * @return 索引不存在或文档数为 {@code 0} 时返回 {@code true}
+     * @throws HttpStatusCodeException 非 404 的 HTTP 响应异常
+     */
+    public boolean isIndexEmpty() {
+        try {
+            String responseJson = restClient.get()
+                    .uri("/indexes/{indexName}/stats", indexName)
+                    .retrieve()
+                    .body(String.class);
+            if (StrUtil.isBlank(responseJson)) {
+                return true;
+            }
+            return JSON_MAPPER.readTree(responseJson).path("numberOfDocuments").asLong(0L) == 0L;
+        } catch (HttpStatusCodeException ex) {
+            if (ex.getStatusCode().value() == 404) {
+                return true;
+            }
+            throw ex;
+        }
     }
 
     /**

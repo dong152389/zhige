@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -34,13 +35,26 @@ public class SiteController {
     private final SiteHomeService siteHomeService;
 
     /**
-     * 获取当前站点的公开配置与站长展示信息。
+     * 获取当前站点的基础展示信息；未登录仅返回站点名称、标语等登录页所需品牌信息，不泄露自定义导航配置。
      *
      * @return 站点信息视图对象
      */
     @GetMapping("/site/info")
     public Result<SiteInfoVO> getSiteInfo() {
-        return Result.ok(siteConfigService.getSiteInfo());
+        SiteInfoVO info = siteConfigService.getSiteInfo();
+        if (UserContext.getUserId() == null && info != null) {
+            return Result.ok(SiteInfoVO.builder()
+                    .title(info.getTitle())
+                    .tagline(info.getTagline())
+                    .uploadMaxImageMb(info.getUploadMaxImageMb())
+                    .ownerNickname(info.getOwnerNickname())
+                    .ownerAvatarUrl(info.getOwnerAvatarUrl())
+                    .ownerBio(info.getOwnerBio())
+                    .navLinks(Collections.emptyList())
+                    .navSectionIds(null)
+                    .build());
+        }
+        return Result.ok(info);
     }
 
     /**
@@ -56,23 +70,25 @@ public class SiteController {
     }
 
     /**
-     * 获取首页聚合数据，包括站点信息、顶层栏目导览、专题展板、分类标签统计及最新文章列表。
+     * 获取首页聚合数据，包括站点信息、顶层栏目导览、专题展板、分类标签统计及最新文章列表（需登录后访问）。
      *
      * @return 首页聚合视图对象
      */
+    @RequireAuth
     @GetMapping("/home")
     public Result<HomeVO> getHome() {
         return Result.ok(siteHomeService.getHome(UserContext.getUserId() != null));
     }
 
     /**
-     * 按顶层栏目或子分组查询首页专题展板的文档列表。
+     * 按顶层栏目或子分组查询首页专题展板的文档列表（需登录后访问）。
      *
      * @param sectionId  顶层栏目节点 ID
      * @param subGroupId 可选的子分组节点 ID
      * @param limit      返回文档数量上限
      * @return 专题文档卡片视图列表
      */
+    @RequireAuth
     @GetMapping("/home/section-docs")
     public Result<List<ShowcaseDocVO>> listSectionDocs(
             @RequestParam("sectionId") Long sectionId,
@@ -84,7 +100,7 @@ public class SiteController {
     }
 
     /**
-     * 按文章分类与标签筛选并分页查询首页已发布文章列表。
+     * 按文章分类与标签筛选并分页查询首页已发布文章列表（需登录后访问）。
      *
      * @param category 可选的文章分类名称
      * @param tag      可选的标签名称
@@ -92,6 +108,7 @@ public class SiteController {
      * @param size     每页条数
      * @return 最新文章分页视图对象
      */
+    @RequireAuth
     @GetMapping("/home/articles")
     public Result<PageVO<RecentDocVO>> listHomeArticles(
             @RequestParam(value = "category", required = false) String category,

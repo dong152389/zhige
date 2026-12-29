@@ -17,6 +17,7 @@ import {
 import AccountMenu from '@/components/common/AccountMenu.vue'
 import BrandMark from '@/components/common/BrandMark.vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
 import type { SiteNavLink } from '@/types/site'
 import type { TopSectionItem, TopSectionSubGroup } from '@/utils/docTree'
@@ -46,6 +47,7 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
 const siteStore = useSiteStore()
 
 const navRootRef = ref<HTMLElement | null>(null)
@@ -249,7 +251,7 @@ onMounted(() => {
   if (!siteStore.loaded) {
     void siteStore.fetchSiteInfo()
   }
-  if (!siteStore.topSectionsLoaded && !isNotesActive.value) {
+  if (authStore.isAuthenticated && !siteStore.topSectionsLoaded && !isNotesActive.value) {
     void siteStore.fetchTopSections()
   }
 })

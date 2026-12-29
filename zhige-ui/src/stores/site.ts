@@ -119,6 +119,20 @@ export const useSiteStore = defineStore('site', () => {
   }
 
   /**
+   * 退出登录或未认证时清空内存中的顶部专题菜单与导航外链，防止残留任何目录标题。
+   */
+  function clearTopSections(): void {
+    topSections.value = []
+    topSectionsLoaded.value = false
+    activeSectionId.value = null
+    site.value = {
+      ...site.value,
+      navLinks: [],
+      navSectionIds: null,
+    }
+  }
+
+  /**
    * 设置当前激活的一级专题 ID。
    *
    * @param sectionId 激活专题 ID，无激活项时传 null
@@ -211,6 +225,7 @@ export const useSiteStore = defineStore('site', () => {
     activeSectionId,
     applySiteInfo,
     setTopSectionsFromTree,
+    clearTopSections,
     setActiveSectionId,
     fetchSiteInfo,
     fetchTopSections,

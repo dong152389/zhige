@@ -96,8 +96,9 @@ function isNavActive(item: AdminNavItem): boolean {
  */
 async function handleLogout(): Promise<void> {
   await authStore.logout()
+  siteStore.clearTopSections()
   toastSuccess('已退出登录')
-  await router.push('/')
+  await router.replace('/login')
 }
 
 watch(

@@ -46,10 +46,11 @@ public class NoteController {
     private final NoteEditService noteEditService;
 
     /**
-     * 获取当前访问者可见的目录树结构。
+     * 获取全站目录树结构（需登录后访问，杜绝未登录泄露任何文档标题与目录结构）。
      *
-     * @return 目录树根节点列表，未登录访客仅返回公开且已发布的文档及相关祖先节点
+     * @return 目录树根节点列表
      */
+    @RequireAuth
     @GetMapping("/tree")
     public Result<List<NoteTreeNodeVO>> getTree() {
         return Result.ok(noteReaderService.getTree(UserContext.getUserId() != null));

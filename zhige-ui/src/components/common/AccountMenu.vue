@@ -114,10 +114,9 @@ async function handleSelect(key: string): Promise<void> {
     await router.push('/admin/notes')
   } else if (key === 'logout') {
     await authStore.logout()
+    siteStore.clearTopSections()
     toastSuccess('已退出登录')
-    if (route.meta.requiresAuth) {
-      await router.push('/')
-    }
+    await router.replace('/login')
   }
 }
 </script>

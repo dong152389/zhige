@@ -188,6 +188,12 @@ function resetSearchResults(): void {
  * @returns 异步检索完成后的 Promise
  */
 async function runSearch(rawKeyword: string): Promise<void> {
+  if (!authStore.isAuthenticated) {
+    requestSeq += 1
+    loading.value = false
+    resetSearchResults()
+    return
+  }
   const kw = rawKeyword.trim()
   if (!kw) {
     requestSeq += 1

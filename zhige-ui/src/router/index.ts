@@ -1,15 +1,16 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { onAuthExpired } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
 import { resolveSafeRedirect } from '@/utils/format'
 
-/** 全站路由表定义，覆盖门户阅读端（首页、笔记阅读）、独立管理端（/admin/*）、登录与兜底 404 页 */
+/** 全站路由表定义：除登录页外所有页面均需登录后访问，未登录零内容暴露 */
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
     name: 'home',
     component: () => import('@/views/HomeView.vue'),
-    meta: { title: '首页' },
+    meta: { title: '首页', requiresAuth: true },
   },
   {
     path: '/notes',
@@ -75,7 +76,7 @@ const routes: RouteRecordRaw[] = [
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('@/views/NotFoundView.vue'),
-    meta: { title: '页面未找到' },
+    meta: { title: '页面未找到', requiresAuth: true },
   },
 ]
 
@@ -110,9 +111,10 @@ router.beforeEach(async (to) => {
   }
 
   if (to.meta.requiresAuth && !authStore.isAuthenticated) {
+    const query = to.fullPath && to.fullPath !== '/' ? { redirect: to.fullPath } : undefined
     return {
       name: 'login',
-      query: { redirect: to.fullPath },
+      query,
     }
   }
 
@@ -132,10 +134,24 @@ router.beforeEach(async (to) => {
   }
 
   if (to.meta.guestOnly && authStore.isAuthenticated) {
-    return resolveSafeRedirect(to.query.redirect, '/notes')
+    return resolveSafeRedirect(to.query.redirect, '/')
   }
 
   return true
+})
+
+/** 当会话刷新令牌彻底失效时，立即清理本地状态并强制返回登录页 */
+onAuthExpired(() => {
+  const authStore = useAuthStore()
+  const siteStore = useSiteStore()
+  authStore.clearSession()
+  siteStore.clearTopSections()
+  const current = router.currentRoute.value
+  if (current.name !== 'login') {
+    const query =
+      current.fullPath && current.fullPath !== '/' ? { redirect: current.fullPath } : undefined
+    void router.replace({ name: 'login', query })
+  }
 })
 
 /** 全局后置钩子：根据当前路由与站点名称动态同步浏览器标签页标题 */

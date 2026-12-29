@@ -16,8 +16,13 @@ const siteStore = useSiteStore()
 
 watch(
   () => authStore.isAuthenticated,
-  () => {
-    void siteStore.fetchTopSections(true)
+  (authenticated) => {
+    if (authenticated) {
+      void siteStore.fetchSiteInfo(true)
+      void siteStore.fetchTopSections(true)
+    } else {
+      siteStore.clearTopSections()
+    }
   },
 )
 

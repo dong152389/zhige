@@ -4,6 +4,7 @@ import com.zhige.common.api.Result;
 import com.zhige.module.search.service.SearchFacadeService;
 import com.zhige.module.search.vo.SearchResultVO;
 import com.zhige.security.UserContext;
+import com.zhige.security.annotation.RequireAuth;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 全文检索接口控制器，根据登录态严格隔离公开文档与私密文档搜索范围。
+ * 全文检索接口控制器（强制登录后访问，禁止未登录查询标题与摘要片段）。
  */
 @RestController
 @RequestMapping("/api/search")
@@ -21,13 +22,14 @@ public class SearchController {
     private final SearchFacadeService searchFacadeService;
 
     /**
-     * 按关键词分页检索已发布文档；未登录访客仅返回公开文档。
+     * 按关键词分页检索已发布文档（需登录后访问）。
      *
      * @param query 检索关键词
      * @param page  页码（从 1 开始）
      * @param size  每页条数
      * @return 检索结果分页视图对象
      */
+    @RequireAuth
     @GetMapping
     public Result<SearchResultVO> search(
             @RequestParam(name = "q", defaultValue = "") String query,

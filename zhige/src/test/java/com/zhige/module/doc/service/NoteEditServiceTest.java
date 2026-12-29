@@ -208,6 +208,54 @@ class NoteEditServiceTest {
         verify(eventPublisher, never()).publishEvent(any());
     }
 
+    /**
+     * 验证放弃未发布草稿可将草稿正文与标题还原为当前已发布版本并清除未发布标记。
+     */
+    @Test
+    void discardDraftRestoresPublishedContentAndTitleAndClearsUnpublishedFlag() {
+        DocNode node = activeDoc(31L, "PUBLIC", true, 2);
+        node.setTitle("临时修改后的标题");
+        node.setHasUnpublishedChanges(true);
+        DocContent content = DocContent.builder()
+                .docId(31L)
+                .draftContent("unpublished draft body")
+                .publishedContent("live published body")
+                .build();
+        DocVersion latest = DocVersion.builder()
+                .id(312L)
+                .docId(31L)
+                .versionNo(2)
+                .title("线上正式标题")
+                .build();
+        when(docNodeMapper.selectById(31L)).thenReturn(node);
+        when(docContentMapper.selectById(31L)).thenReturn(content);
+        when(docVersionMapper.selectOne(any())).thenReturn(latest);
+
+        NoteDraftVO vo = noteEditService.discardDraft(31L);
+
+        assertThat(vo.getDraftContent()).isEqualTo("live published body");
+        assertThat(vo.getTitle()).isEqualTo("线上正式标题");
+        assertThat(vo.isHasUnpublishedChanges()).isFalse();
+        verify(docContentMapper).update(isNull(), any());
+        verify(docNodeMapper).update(isNull(), any());
+        verify(eventPublisher).publishEvent(any(TreeChangedEvent.class));
+        verify(eventPublisher).publishEvent(new NotePublishedEvent(31L));
+    }
+
+    /**
+     * 验证从未发布过的草稿文档无法执行还原为已发布版操作。
+     */
+    @Test
+    void discardDraftRejectsNeverPublishedDocWith40033() {
+        DocNode draftOnly = activeDoc(32L, "PUBLIC", false, 0);
+        when(docNodeMapper.selectById(32L)).thenReturn(draftOnly);
+
+        assertThatThrownBy(() -> noteEditService.discardDraft(32L))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getErrorCode())
+                .isEqualTo(ErrorCodeConstants.DOC_NOT_PUBLISHED);
+    }
+
     @Test
     void rejectsEditingNonDocNode() {
         DocNode group = DocNode.builder()

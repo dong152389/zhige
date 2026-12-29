@@ -24,9 +24,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  height: 44px;
-  padding: 0 14px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-height: 44px;
+  padding: 6px 14px;
   flex-shrink: 0;
   border-bottom: 1px solid var(--zg-border-subtle);
   background-color: var(--zg-bg-subtle);
@@ -36,6 +37,7 @@
 .zg-ve-toolbar-right {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
 }
@@ -71,18 +73,212 @@
   background-color: var(--zg-bg-hover);
 }
 
-.zg-ve-tool-btn.is-primary {
+.zg-ve-tool-btn.is-primary,
+.zg-ve-tool-btn.is-open {
   border-color: var(--zg-accent-border);
   background-color: var(--zg-accent-soft);
   color: var(--zg-accent-text);
 }
 
-.zg-ve-tool-btn.is-primary:hover {
+.zg-ve-tool-btn.is-primary:hover,
+.zg-ve-tool-btn.is-open:hover {
   background-color: var(--zg-accent-soft-hover);
 }
 
 .zg-ve-tool-chevron {
   opacity: 0.7;
+  transition: transform 150ms var(--zg-ease), opacity 150ms var(--zg-ease);
+}
+
+.zg-ve-tool-chevron.is-open {
+  opacity: 1;
+  transform: rotate(180deg);
+}
+
+/* ==========================================================================
+   顶部工具栏分组插入浮层（2 列卡片网格，告别超长单列下拉）
+   ========================================================================== */
+.zg-ve-insert-popover {
+  width: min(356px, calc(100vw - 24px));
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-elevated);
+  box-shadow: var(--zg-shadow-popover), var(--zg-specular-top);
+  font-family: var(--zg-font-sans);
+}
+
+.zg-ve-insert-popover.is-wide {
+  width: min(392px, calc(100vw - 24px));
+}
+
+.zg-ve-insert-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--zg-border-subtle);
+}
+
+.zg-ve-insert-head-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--zg-text-primary);
+  letter-spacing: -0.01em;
+}
+
+.zg-ve-insert-head-hint {
+  font-size: 11px;
+  color: var(--zg-text-faint);
+}
+
+.zg-ve-insert-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 420px) {
+  .zg-ve-insert-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.zg-ve-insert-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--zg-border-subtle);
+  background-color: var(--zg-bg-subtle);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--zg-ease),
+    border-color 140ms var(--zg-ease),
+    transform 140ms var(--zg-ease),
+    box-shadow 140ms var(--zg-ease);
+}
+
+.zg-ve-insert-card:hover {
+  border-color: color-mix(in srgb, var(--zg-insert-tone, var(--zg-accent)) 36%, var(--zg-border-default));
+  background-color: var(--zg-bg-elevated);
+  box-shadow: var(--zg-shadow-soft);
+  transform: translateY(-1px);
+}
+
+.zg-ve-insert-card:active {
+  transform: translateY(0);
+}
+
+.zg-ve-insert-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--zg-insert-tone, var(--zg-accent)) 22%, transparent);
+  background-color: color-mix(in srgb, var(--zg-insert-tone, var(--zg-accent)) 11%, transparent);
+  color: var(--zg-insert-tone, var(--zg-accent-text));
+  transition: background-color 140ms var(--zg-ease), border-color 140ms var(--zg-ease);
+}
+
+.zg-ve-insert-card:hover .zg-ve-insert-card-icon {
+  background-color: color-mix(in srgb, var(--zg-insert-tone, var(--zg-accent)) 16%, transparent);
+  border-color: color-mix(in srgb, var(--zg-insert-tone, var(--zg-accent)) 34%, transparent);
+}
+
+.zg-ve-insert-card-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.zg-ve-insert-card-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--zg-text-primary);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.zg-ve-insert-card-desc {
+  font-size: 11px;
+  color: var(--zg-text-muted);
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.zg-ve-insert-plain-section {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--zg-border-subtle);
+}
+
+.zg-ve-insert-plain-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px 7px;
+}
+
+.zg-ve-insert-plain-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 420px) {
+  .zg-ve-insert-plain-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.zg-ve-insert-plain-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--zg-insert-tone, var(--zg-accent)) 24%, var(--zg-border-subtle));
+  background-color: color-mix(in srgb, var(--zg-insert-tone, var(--zg-accent)) 7%, var(--zg-bg-canvas));
+  color: var(--zg-text-primary);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 140ms var(--zg-ease),
+    border-color 140ms var(--zg-ease),
+    transform 140ms var(--zg-ease);
+}
+
+.zg-ve-insert-plain-chip:hover {
+  border-color: color-mix(in srgb, var(--zg-insert-tone, var(--zg-accent)) 44%, var(--zg-border-default));
+  background-color: color-mix(in srgb, var(--zg-insert-tone, var(--zg-accent)) 14%, var(--zg-bg-canvas));
+  transform: translateY(-1px);
+}
+
+.zg-ve-insert-plain-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background-color: var(--zg-insert-tone, var(--zg-accent));
 }
 
 .zg-ve-tool-icon {
@@ -537,6 +733,20 @@
   display: flex;
   flex-direction: column;
   gap: 11px;
+}
+
+.zg-ve-callout.zg-callout-v2-notitle .zg-ve-callout-popover {
+  top: 38px;
+  left: auto;
+  right: 8px;
+}
+
+.zg-ve-callout .zg-callout-v2-body > div > :first-child {
+  margin-top: 0;
+}
+
+.zg-ve-callout .zg-callout-v2-body > div > :last-child {
+  margin-bottom: 0;
 }
 
 .zg-ve-popover-section {

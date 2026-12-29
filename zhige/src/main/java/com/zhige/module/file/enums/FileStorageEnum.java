@@ -7,6 +7,8 @@ import com.zhige.module.file.client.db.DbFileClient;
 import com.zhige.module.file.client.db.DbFileClientConfig;
 import com.zhige.module.file.client.ftp.FtpFileClient;
 import com.zhige.module.file.client.ftp.FtpFileClientConfig;
+import com.zhige.module.file.client.imgbed.CfImgBedFileClient;
+import com.zhige.module.file.client.imgbed.CfImgBedFileClientConfig;
 import com.zhige.module.file.client.local.LocalFileClient;
 import com.zhige.module.file.client.local.LocalFileClientConfig;
 import com.zhige.module.file.client.s3.S3FileClient;
@@ -46,7 +48,12 @@ public enum FileStorageEnum {
     /**
      * S3 兼容对象存储（支持 MinIO、Silo、阿里云 OSS、腾讯云 COS、七牛云、华为云 OBS、火山引擎与 AWS S3）。
      */
-    S3(20, "S3", "S3 兼容对象存储", S3FileClientConfig.class, S3FileClient.class);
+    S3(20, "S3", "S3 兼容对象存储", S3FileClientConfig.class, S3FileClient.class),
+
+    /**
+     * 自定义 Web 图床（兼容 PicGo web-uploader 协议与 CloudFlare ImgBed）。
+     */
+    CF_IMGBED(30, "CF_IMGBED", "自定义 Web 图床", CfImgBedFileClientConfig.class, CfImgBedFileClient.class);
 
     /**
      * 存储器类型数值编码（持久化于 {@code sys_file_config.storage}）。

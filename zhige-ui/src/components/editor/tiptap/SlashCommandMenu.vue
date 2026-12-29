@@ -29,6 +29,7 @@ import {
   Quote,
   Sigma,
   Sparkles,
+  Square,
   Table2,
   TriangleAlert,
   Workflow,
@@ -326,6 +327,26 @@ const ALL_COMMANDS = computed<SlashCommandItem[]>(() => [
         .insertContent({
           type: 'zhigeCallout',
           attrs: { variant: 'custom', color: 'cyan', icon: 'flag', title: '重点说明', noTitle: false },
+          content: [{ type: 'paragraph' }],
+        })
+        .run()
+    },
+  },
+  {
+    id: 'callout-plain',
+    group: '提示信息框',
+    title: '纯背景框（无标题）',
+    desc: '无标题无图标纯色背景容器（::: purple）',
+    icon: Square,
+    keywords: ['callout', 'plain', 'notitle', 'bg', 'color', 'purple', 'blue', 'chunbeijing', 'wubiaoti', 'sekuai', '纯背景', '无标题', '色块', '背景框'],
+    action: (editor, range) => {
+      editor
+        .chain()
+        .focus()
+        .deleteRange(range)
+        .insertContent({
+          type: 'zhigeCallout',
+          attrs: { variant: 'custom', color: 'purple', icon: null, title: '', noTitle: true },
           content: [{ type: 'paragraph' }],
         })
         .run()

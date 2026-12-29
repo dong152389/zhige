@@ -36,15 +36,13 @@ export async function getNoteTaxonomies(): Promise<NoteTaxonomies> {
 }
 
 /**
- * 按 slug 获取文章阅读详情（GET /api/notes/by-slug/{slug}）
+ * 按 slug 获取文章阅读详情（GET /api/notes/by-slug/{slug}，需登录）
  *
  * @param slug 文档唯一路由标识
  * @returns 文章详情、大纲、面包屑及上下篇导航信息
  */
 export async function getNoteBySlug(slug: string): Promise<NoteDetail> {
-  return http.get<NoteDetail>(`/notes/by-slug/${encodeURIComponent(slug)}`, {
-    skipAuthRefresh: !getAccessToken(),
-  })
+  return http.get<NoteDetail>(`/notes/by-slug/${encodeURIComponent(slug)}`)
 }
 
 /**
@@ -152,6 +150,16 @@ export async function saveNoteDraft(
     `/notes/${encodeURIComponent(docId)}/draft`,
     payload,
   )
+}
+
+/**
+ * 放弃未发布的草稿修改，还原为当前已发布版本（POST /api/notes/{docId}/draft/discard）
+ *
+ * @param docId 文档节点 ID
+ * @returns 还原后的最新草稿详情
+ */
+export async function discardNoteDraft(docId: string): Promise<NoteDraft> {
+  return http.post<NoteDraft>(`/notes/${encodeURIComponent(docId)}/draft/discard`)
 }
 
 /**

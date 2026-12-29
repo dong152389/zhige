@@ -105,6 +105,26 @@ public final class ErrorCodeConstants {
     public static final ErrorCode CREDENTIALS_CHANGE_REQUIRED = new ErrorCode(40306, "首次登录需先修改默认账号、邮箱与密码");
 
     /**
+     * 触发反爬虫规则被拒绝访问。
+     */
+    public static final ErrorCode ANTI_CRAWL_BLOCKED = new ErrorCode(40307, "访问受限，请使用正常浏览器访问");
+
+    /**
+     * 当前来源 IP 触发风控或蜜罐规则已被临时封禁。
+     */
+    public static final ErrorCode ANTI_CRAWL_IP_BANNED = new ErrorCode(40308, "当前网络请求异常，已被临时限制访问");
+
+    /**
+     * 请求动态防爬签名校验失败。
+     */
+    public static final ErrorCode ANTI_CRAWL_SIGNATURE_INVALID = new ErrorCode(40309, "请求安全校验失败，请刷新页面后重试");
+
+    /**
+     * 检测到过期或重放请求。
+     */
+    public static final ErrorCode ANTI_CRAWL_REPLAY_DETECTED = new ErrorCode(40310, "检测到过期或重复的请求，请刷新页面后重试");
+
+    /**
      * 资源不存在（通用兜底）。
      */
     public static final ErrorCode NOT_FOUND = new ErrorCode(40401, "资源不存在或已下架");
@@ -113,6 +133,11 @@ public final class ErrorCodeConstants {
      * 请求过于频繁触发限流。
      */
     public static final ErrorCode TOO_MANY_REQUESTS = new ErrorCode(42901, "请求过于频繁，请稍后再试");
+
+    /**
+     * 相同内容文件正在并发上传处理中。
+     */
+    public static final ErrorCode FILE_UPLOAD_CONCURRENT_BUSY = new ErrorCode(42902, "相同文件正在上传处理中，请稍后重试");
 
     // ==================== 目录树与文档编辑 ====================
 
@@ -232,6 +257,11 @@ public final class ErrorCodeConstants {
     public static final ErrorCode DOC_EDIT_ONLY_DOC_NODE = new ErrorCode(40032, "仅文档节点支持编辑");
 
     /**
+     * 文档尚未发布，无法还原为已发布版本。
+     */
+    public static final ErrorCode DOC_NOT_PUBLISHED = new ErrorCode(40070, "文档尚未发布，无法还原为已发布版本");
+
+    /**
      * 目录节点不存在。
      */
     public static final ErrorCode DOC_NODE_NOT_FOUND = new ErrorCode(40402, "目录节点不存在");
@@ -302,6 +332,21 @@ public final class ErrorCodeConstants {
      * 顶栏外链配置序列化失败。
      */
     public static final ErrorCode SITE_NAV_LINKS_SERIALIZE_FAILED = new ErrorCode(50001, "顶栏外链配置序列化失败");
+
+    /**
+     * 顶栏自定义专题数量超过上限。
+     */
+    public static final ErrorCode SITE_NAV_SECTIONS_TOO_MANY = new ErrorCode(40071, "顶栏自定义专题最多支持 24 个");
+
+    /**
+     * 顶栏专题节点 ID 格式非法。
+     */
+    public static final ErrorCode SITE_NAV_SECTION_ID_INVALID = new ErrorCode(40072, "顶栏专题节点 ID 格式不合法");
+
+    /**
+     * 顶栏专题配置序列化失败。
+     */
+    public static final ErrorCode SITE_NAV_SECTIONS_SERIALIZE_FAILED = new ErrorCode(50008, "顶栏专题配置序列化失败");
 
     // ==================== 回收站 ====================
 

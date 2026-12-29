@@ -3,7 +3,7 @@
  * 站长登录视图组件。
  * 校验用户名/邮箱与密码并调用认证 Store 完成登录，成功后安全跳转至目标来源路径。
  */
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NAlert,
@@ -31,6 +31,18 @@ const siteStore = useSiteStore()
 const formRef = ref<FormInst | null>(null)
 const loading = ref(false)
 const errorMessage = ref('')
+
+/** 当前登录页的上下文提示文案 */
+const loginSubtitle = computed(() => {
+  const redirect = resolveSafeRedirect(route.query.redirect, '')
+  if (redirect === '/admin' || redirect.startsWith('/admin/')) {
+    return '请先登录，登录后将自动进入管理后台'
+  }
+  if (redirect === '/notes' || redirect.startsWith('/notes/')) {
+    return '请先登录，登录后将自动跳转回目标文章'
+  }
+  return `登录后可阅读「${siteStore.site.title}」完整文章并进入管理后台`
+})
 
 const formModel = reactive({
   account: '',
@@ -131,7 +143,7 @@ async function handleSubmit(): Promise<void> {
             站长登录
           </h1>
           <p class="mt-1 text-[13px] text-ink-muted">
-            登录后可在「{{ siteStore.site.title }}」原地管理目录与编辑发布
+            {{ loginSubtitle }}
           </p>
         </div>
 

@@ -55,7 +55,7 @@ let hoverCloseTimer: number | null = null
 
 const isHomeActive = computed(() => route.path === '/')
 const isNotesActive = computed(() => route.path === '/notes' || route.path.startsWith('/notes/'))
-const topSections = computed(() => siteStore.topSections)
+const topSections = computed(() => siteStore.headerTopSections)
 const visibleSections = computed(() => topSections.value.slice(0, MAX_VISIBLE_SECTIONS))
 const overflowSections = computed(() => topSections.value.slice(MAX_VISIBLE_SECTIONS))
 
@@ -246,6 +246,9 @@ watch(
 onMounted(() => {
   document.addEventListener('click', handleDocumentClick)
   document.addEventListener('keydown', handleKeydown)
+  if (!siteStore.loaded) {
+    void siteStore.fetchSiteInfo()
+  }
   if (!siteStore.topSectionsLoaded && !isNotesActive.value) {
     void siteStore.fetchTopSections()
   }

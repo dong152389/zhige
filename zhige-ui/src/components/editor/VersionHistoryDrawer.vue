@@ -15,7 +15,7 @@ import {
 } from 'naive-ui'
 import { diffLines } from 'diff'
 import { History, RotateCcw } from 'lucide-vue-next'
-import { getNoteVersion, listNoteVersions, restoreNoteVersion } from '@/api/notes'
+import { discardNoteDraft, getNoteVersion, listNoteVersions, restoreNoteVersion } from '@/api/notes'
 import { ApiError } from '@/api/http'
 import type { NoteDraft, NoteVersionDetail, NoteVersionSummary } from '@/types/note'
 import { toastError, toastSuccess } from '@/utils/feedback'
@@ -27,11 +27,13 @@ const props = defineProps<{
   currentDraftContent: string
   currentDraftTitle: string
   currentVersionNo: number
+  hasUnpublishedChanges?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'update:show', value: boolean): void
   (e: 'restored', draft: NoteDraft): void
+  (e: 'discarded', draft: NoteDraft): void
 }>()
 
 const dialog = useDialog()
@@ -46,6 +48,7 @@ const detailError = ref('')
 const versionCache = new Map<string, NoteVersionDetail>()
 const selectedDetail = ref<NoteVersionDetail | null>(null)
 const restoring = ref(false)
+const discarding = ref(false)
 const onlyChanges = ref(false)
 
 /** 行级 Diff 视图单行数据结构。 */
@@ -180,6 +183,32 @@ async function loadVersions(): Promise<void> {
   } finally {
     loadingList.value = false
   }
+}
+
+/** 弹出二次确认框，放弃当前所有未发布的草稿修改并还原为当前线上版本。 */
+function confirmDiscardToPublished(): void {
+  if (discarding.value) return
+
+  dialog.warning({
+    title: `放弃未发布草稿，还原为线上 v${props.currentVersionNo}？`,
+    content:
+      '将丢弃当前所有未发布的草稿改动，并清除「有未发布的草稿」标记，此操作不可撤销。',
+    positiveText: '确认还原',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      discarding.value = true
+      try {
+        const updatedDraft = await discardNoteDraft(props.docId)
+        toastSuccess(`已还原为线上版本 v${props.currentVersionNo}`)
+        emit('discarded', updatedDraft)
+        emit('update:show', false)
+      } catch (error: unknown) {
+        toastError(error instanceof ApiError ? error.message : '还原失败，请稍后重试')
+      } finally {
+        discarding.value = false
+      }
+    },
+  })
 }
 
 /** 弹出二次确认框，将当前选中的历史版本内容回滚写入草稿（不直接覆盖线上版本）。 */
@@ -356,6 +385,18 @@ watch(
                   {{ onlyChanges ? '显示全文' : '仅看差异' }}
                 </NButton>
                 <NButton
+                  v-if="hasUnpublishedChanges && selectedDetail.versionNo === currentVersionNo"
+                  type="warning"
+                  size="small"
+                  secondary
+                  :loading="discarding"
+                  @click="confirmDiscardToPublished"
+                >
+                  <template #icon><RotateCcw :size="13.5" /></template>
+                  还原为线上 v{{ currentVersionNo }}
+                </NButton>
+                <NButton
+                  v-else
                   type="primary"
                   size="small"
                   :loading="restoring"

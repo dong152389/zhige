@@ -1,31 +1,21 @@
 <script setup lang="ts">
 /**
- * 顶栏账户头像与操作菜单组件。
- * 未登录时渲染登录入口链接；已登录后提供新建笔记、回收站、站点设置与退出登录等快捷操作。
+ * 门户顶栏账户头像与操作菜单组件。
+ * 未登录时渲染登录入口链接；已登录后保持门户纯净，仅提供「进入管理后台」与「退出登录」两个入口。
  */
-import { computed, h, ref, type Component } from 'vue'
+import { computed, h, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NDropdown, type DropdownOption } from 'naive-ui'
-import {
-  FilePlus2,
-  LogOut,
-  Settings,
-  Trash2,
-  User,
-} from 'lucide-vue-next'
-import { ApiError } from '@/api/http'
-import { createNoteNode } from '@/api/notes'
+import { LayoutDashboard, LogOut, User } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
-import { toastError, toastSuccess } from '@/utils/feedback'
+import { toastSuccess } from '@/utils/feedback'
 import { getAvatarInitial } from '@/utils/format'
 
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
 const siteStore = useSiteStore()
-
-const creating = ref(false)
 
 const displayName = computed(
   () => authStore.user?.nickname || authStore.user?.username || siteStore.site.ownerNickname || '站长',
@@ -98,20 +88,9 @@ const dropdownOptions = computed<DropdownOption[]>(() => [
       ),
   },
   {
-    label: '新建笔记',
-    key: 'new-note',
-    icon: renderIcon(FilePlus2),
-    disabled: creating.value,
-  },
-  {
-    label: '回收站',
-    key: 'recycle',
-    icon: renderIcon(Trash2),
-  },
-  {
-    label: '站点与账号设置',
-    key: 'settings',
-    icon: renderIcon(Settings),
+    label: '进入管理后台',
+    key: 'admin',
+    icon: renderIcon(LayoutDashboard),
   },
   {
     type: 'divider',
@@ -125,44 +104,14 @@ const dropdownOptions = computed<DropdownOption[]>(() => [
 ])
 
 /**
- * 创建一篇默认未命名公开笔记，并跳转至原地编辑态。
- *
- * @returns 异步操作完成后的 Promise
- */
-async function handleNewNote(): Promise<void> {
-  if (creating.value) return
-  creating.value = true
-  try {
-    const created = await createNoteNode({
-      nodeType: 'DOC',
-      title: '未命名笔记',
-      visibility: 'PUBLIC',
-    })
-    toastSuccess('已创建新笔记')
-    await router.push({
-      path: `/notes/${encodeURIComponent(created.slug)}`,
-      query: { edit: '1', _r: String(Date.now()) },
-    })
-  } catch (error: unknown) {
-    toastError(error instanceof ApiError ? error.message : '新建笔记失败，请稍后重试')
-  } finally {
-    creating.value = false
-  }
-}
-
-/**
  * 处理账户下拉菜单选项点击事件。
  *
  * @param key 被选中的菜单项唯一标识
  * @returns 异步处理完成后的 Promise
  */
 async function handleSelect(key: string): Promise<void> {
-  if (key === 'new-note') {
-    await handleNewNote()
-  } else if (key === 'recycle') {
-    await router.push('/recycle')
-  } else if (key === 'settings') {
-    await router.push('/settings')
+  if (key === 'admin') {
+    await router.push('/admin/notes')
   } else if (key === 'logout') {
     await authStore.logout()
     toastSuccess('已退出登录')
@@ -178,7 +127,7 @@ async function handleSelect(key: string): Promise<void> {
     v-if="!authStore.isAuthenticated"
     :to="loginTarget"
     class="account-avatar-btn"
-    title="站长登录"
+    title="登录"
     aria-label="账户登录"
   >
     <User :size="15" :stroke-width="1.9" />

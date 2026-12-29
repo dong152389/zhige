@@ -33,13 +33,40 @@ public class UpdateSiteSettingsRequest {
     private List<SiteNavLinkVO> navLinks;
 
     /**
-     * 兼容不包含顶栏外链列表的简化构造器。
+     * 是否启用顶栏专题自定义展示与排序；传 {@code false} 时恢复自动跟随目录树，传 {@code null} 时保持原配置不变。
+     */
+    private Boolean useCustomNavSections;
+
+    /**
+     * 自定义顶栏展示与排序的一级专题节点 ID 列表（仅当启用自定义时生效）。
+     */
+    private List<String> navSectionIds;
+
+    /**
+     * 兼容不包含顶栏外链与自定义专题列表的简化构造器。
      *
      * @param title            站点名称
      * @param tagline          站点标语
      * @param uploadMaxImageMb 单张图片上传上限（MB）
      */
     public UpdateSiteSettingsRequest(String title, String tagline, Integer uploadMaxImageMb) {
-        this(title, tagline, uploadMaxImageMb, null);
+        this(title, tagline, uploadMaxImageMb, null, null, null);
+    }
+
+    /**
+     * 兼容仅包含顶栏外链列表的构造器。
+     *
+     * @param title            站点名称
+     * @param tagline          站点标语
+     * @param uploadMaxImageMb 单张图片上传上限（MB）
+     * @param navLinks         顶栏自定义外链列表
+     */
+    public UpdateSiteSettingsRequest(
+            String title,
+            String tagline,
+            Integer uploadMaxImageMb,
+            List<SiteNavLinkVO> navLinks
+    ) {
+        this(title, tagline, uploadMaxImageMb, navLinks, null, null);
     }
 }

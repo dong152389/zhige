@@ -1,8 +1,9 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
+import { resolveSafeRedirect } from '@/utils/format'
 
-/** 全站路由表定义，覆盖首页、阅读页、登录页、回收站、设置页与兜底 404 页 */
+/** 全站路由表定义，覆盖门户阅读端（首页、笔记阅读）、独立管理端（/admin/*）、登录与兜底 404 页 */
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
@@ -14,19 +15,19 @@ const routes: RouteRecordRaw[] = [
     path: '/notes',
     name: 'notes-index',
     component: () => import('@/views/NoteView.vue'),
-    meta: { title: '笔记' },
+    meta: { title: '笔记', requiresAuth: true },
   },
   {
     path: '/notes/:slug',
     name: 'note-detail',
     component: () => import('@/views/NoteView.vue'),
-    meta: { title: '笔记' },
+    meta: { title: '笔记', requiresAuth: true },
   },
   {
     path: '/login',
     name: 'login',
     component: () => import('@/views/LoginView.vue'),
-    meta: { title: '站长登录', guestOnly: true },
+    meta: { title: '账号登录', guestOnly: true },
   },
   {
     path: '/init-account',
@@ -35,16 +36,40 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '初始化管理员账号', requiresAuth: true },
   },
   {
-    path: '/recycle',
-    name: 'recycle',
+    path: '/admin',
+    redirect: '/admin/notes',
+  },
+  {
+    path: '/admin/notes',
+    name: 'admin-notes-index',
+    component: () => import('@/views/admin/AdminNotesView.vue'),
+    meta: { title: '文档管理 · 管理后台', requiresAuth: true },
+  },
+  {
+    path: '/admin/notes/:slug',
+    name: 'admin-note-detail',
+    component: () => import('@/views/admin/AdminNotesView.vue'),
+    meta: { title: '文档管理 · 管理后台', requiresAuth: true },
+  },
+  {
+    path: '/admin/recycle',
+    name: 'admin-recycle',
     component: () => import('@/views/RecycleView.vue'),
-    meta: { title: '回收站', requiresAuth: true },
+    meta: { title: '回收站 · 管理后台', requiresAuth: true },
+  },
+  {
+    path: '/admin/settings',
+    name: 'admin-settings',
+    component: () => import('@/views/SettingsView.vue'),
+    meta: { title: '站点与设置 · 管理后台', requiresAuth: true },
+  },
+  {
+    path: '/recycle',
+    redirect: '/admin/recycle',
   },
   {
     path: '/settings',
-    name: 'settings',
-    component: () => import('@/views/SettingsView.vue'),
-    meta: { title: '站点与账号设置', requiresAuth: true },
+    redirect: '/admin/settings',
   },
   {
     path: '/:pathMatch(.*)*',
@@ -107,7 +132,7 @@ router.beforeEach(async (to) => {
   }
 
   if (to.meta.guestOnly && authStore.isAuthenticated) {
-    return { path: '/notes' }
+    return resolveSafeRedirect(to.query.redirect, '/notes')
   }
 
   return true
@@ -120,7 +145,7 @@ router.afterEach((to) => {
   const pageTitle = typeof to.meta.title === 'string' ? to.meta.title : ''
   if (to.name === 'home') {
     document.title = `${siteTitle} · 个人笔记与技术博客`
-  } else if (to.name === 'note-detail') {
+  } else if (to.name === 'note-detail' || to.name === 'admin-note-detail') {
     document.title = siteTitle
   } else {
     document.title = pageTitle ? `${pageTitle} · ${siteTitle}` : siteTitle

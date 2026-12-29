@@ -1627,3 +1627,22 @@
     transform: none;
   }
 }
+
+/* ==========================================================================
+   防打印导出保护：阻止通过浏览器打印功能批量导出 PDF 正文
+   ========================================================================== */
+@media print {
+  .nv-article,
+  .reader-prose {
+    display: none !important;
+  }
+
+  body::before {
+    content: '知阁内容受版权与反爬虫策略保护，禁止打印或导出 PDF。';
+    display: block;
+    padding: 48px 24px;
+    text-align: center;
+    font-size: 16px;
+    color: #334155;
+  }
+}

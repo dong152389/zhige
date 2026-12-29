@@ -522,6 +522,83 @@ class SiteHomeServiceTest {
         ))).isInstanceOf(BizException.class);
     }
 
+    /**
+     * 验证顶栏自定义专题列表的默认自动模式、保序去重持久化、空列表保存、恢复默认及非法校验逻辑。
+     */
+    @Test
+    void navSectionsValidatePersistResetAndFallbackSafely() {
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_SITE_TITLE)).thenReturn(null);
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_SITE_TAGLINE)).thenReturn(null);
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_UPLOAD_MAX_IMAGE_MB)).thenReturn(null);
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_SITE_NAV_LINKS)).thenReturn(null);
+        when(sysUserMapper.selectOne(any())).thenReturn(null);
+
+        // 未配置时为 null（自动跟随目录树）
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_SITE_NAV_SECTIONS)).thenReturn(null);
+        assertThat(siteConfigService.getNavSectionIds()).isNull();
+        assertThat(siteConfigService.getSiteInfo().getNavSectionIds()).isNull();
+
+        // 损坏 JSON 安全回退为 null
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_SITE_NAV_SECTIONS)).thenReturn(
+                SysConfig.builder().configKey(SiteConfigService.KEY_SITE_NAV_SECTIONS).configValue("{broken").build());
+        assertThat(siteConfigService.getNavSectionIds()).isNull();
+
+        // 解析合法 JSON 并去重过滤非法值
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_SITE_NAV_SECTIONS)).thenReturn(
+                SysConfig.builder()
+                        .configKey(SiteConfigService.KEY_SITE_NAV_SECTIONS)
+                        .configValue("[\"200\",\"100\",\"200\",\"abc\"]")
+                        .build());
+        assertThat(siteConfigService.getNavSectionIds()).containsExactly("200", "100");
+
+        // 持久化自定义顺序并去重
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_SITE_NAV_SECTIONS)).thenReturn(null);
+        siteConfigService.updateSiteSettings(new UpdateSiteSettingsRequest(
+                "知阁", "笔记", 10, null, true, List.of(" 300 ", "100", "300")
+        ));
+        org.mockito.ArgumentCaptor<SysConfig> insertCaptor = org.mockito.ArgumentCaptor.forClass(SysConfig.class);
+        verify(sysConfigMapper, org.mockito.Mockito.atLeastOnce()).insert(insertCaptor.capture());
+        assertThat(insertCaptor.getAllValues())
+                .filteredOn(c -> SiteConfigService.KEY_SITE_NAV_SECTIONS.equals(c.getConfigKey()))
+                .singleElement()
+                .extracting(SysConfig::getConfigValue)
+                .isEqualTo("[\"300\",\"100\"]");
+
+        // 恢复默认（useCustomNavSections = false）清空配置值
+        when(sysConfigMapper.selectById(SiteConfigService.KEY_SITE_NAV_SECTIONS)).thenReturn(
+                SysConfig.builder().configKey(SiteConfigService.KEY_SITE_NAV_SECTIONS).configValue("[\"300\"]").build());
+        siteConfigService.updateSiteSettings(new UpdateSiteSettingsRequest(
+                "知阁", "笔记", 10, null, false, null
+        ));
+        org.mockito.ArgumentCaptor<SysConfig> updateCaptor = org.mockito.ArgumentCaptor.forClass(SysConfig.class);
+        verify(sysConfigMapper, org.mockito.Mockito.atLeastOnce()).updateById(updateCaptor.capture());
+        assertThat(updateCaptor.getAllValues())
+                .filteredOn(c -> SiteConfigService.KEY_SITE_NAV_SECTIONS.equals(c.getConfigKey()))
+                .last()
+                .extracting(SysConfig::getConfigValue)
+                .isEqualTo("");
+
+        // 非法 ID 被拒绝
+        assertThatThrownBy(() -> siteConfigService.updateSiteSettings(new UpdateSiteSettingsRequest(
+                "知阁", "笔记", 10, null, true, List.of("not-a-number")
+        )))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getErrorCode())
+                .isEqualTo(ErrorCodeConstants.SITE_NAV_SECTION_ID_INVALID);
+
+        // 超出上限（25 个）被拒绝
+        List<String> twentyFive = new ArrayList<>();
+        for (int i = 1; i <= 25; i++) {
+            twentyFive.add(String.valueOf(i));
+        }
+        assertThatThrownBy(() -> siteConfigService.updateSiteSettings(new UpdateSiteSettingsRequest(
+                "知阁", "笔记", 10, null, true, twentyFive
+        )))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getErrorCode())
+                .isEqualTo(ErrorCodeConstants.SITE_NAV_SECTIONS_TOO_MANY);
+    }
+
     private void stubDefaultSiteConfig() {
         when(sysConfigMapper.selectById(SiteConfigService.KEY_SITE_TITLE)).thenReturn(
                 SysConfig.builder().configKey(SiteConfigService.KEY_SITE_TITLE).configValue("知阁").build());

@@ -5,6 +5,7 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from 'axios'
 import { ErrorCode, type ApiResult, type AuthTokenPair } from '@/types/api'
+import { buildAntiCrawlHeaders } from '@/utils/antiCrawl'
 
 const ACCESS_TOKEN_KEY = 'zhige-access-token'
 const REFRESH_TOKEN_KEY = 'zhige-refresh-token'
@@ -140,11 +141,15 @@ async function executeRefreshToken(): Promise<string> {
     throw new ApiError('登录已失效，请重新登录', ErrorCode.UNAUTHORIZED, 401)
   }
 
+  const antiCrawlHeaders = buildAntiCrawlHeaders('POST', '/api/auth/refresh')
   const response = await axios.post<ApiResult<AuthTokenPair>>(
     '/api/auth/refresh',
     { refreshToken: currentRefreshToken },
     {
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...antiCrawlHeaders,
+      },
       timeout: 10_000,
     },
   )
@@ -190,6 +195,15 @@ axiosInstance.interceptors.request.use((config: RetriableRequestConfig) => {
       config.headers.set('Authorization', `Bearer ${accessToken}`)
     }
   }
+  const antiCrawlHeaders = buildAntiCrawlHeaders(
+    config.method,
+    config.url,
+    config.baseURL || '/api',
+  )
+  config.headers.set('X-Zhige-Ts', antiCrawlHeaders['X-Zhige-Ts'])
+  config.headers.set('X-Zhige-Nonce', antiCrawlHeaders['X-Zhige-Nonce'])
+  config.headers.set('X-Zhige-Fp', antiCrawlHeaders['X-Zhige-Fp'])
+  config.headers.set('X-Zhige-Sign', antiCrawlHeaders['X-Zhige-Sign'])
   return config
 })
 

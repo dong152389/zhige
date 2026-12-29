@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS doc_version (
 CREATE TABLE IF NOT EXISTS sys_file_config (
     id              BIGINT       NOT NULL COMMENT '配置ID',
     name            VARCHAR(64)  NOT NULL COMMENT '配置名称',
-    storage         INT          NOT NULL COMMENT '存储器类型: 1=DB, 10=LOCAL, 11=FTP, 12=SFTP, 20=S3',
+    storage         INT          NOT NULL COMMENT '存储器类型: 1=DB, 10=LOCAL, 11=FTP, 12=SFTP, 20=S3, 30=CF_IMGBED',
     remark          VARCHAR(256) NOT NULL DEFAULT '' COMMENT '备注说明',
     master          TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否为主配置: 1是 0否',
     config_json     JSON         NOT NULL COMMENT '存储器具体配置 JSON',
@@ -122,18 +122,18 @@ CREATE TABLE IF NOT EXISTS sys_file (
     id              BIGINT       NOT NULL,
     config_id       BIGINT       NOT NULL DEFAULT 1 COMMENT '所属文件存储配置ID',
     uploader_id     BIGINT       NOT NULL,
-    storage_type    VARCHAR(16)  NOT NULL COMMENT 'DB / LOCAL / FTP / SFTP / S3',
+    storage_type    VARCHAR(16)  NOT NULL COMMENT 'DB / LOCAL / FTP / SFTP / S3 / CF_IMGBED',
     object_key      VARCHAR(256) NOT NULL COMMENT '存储对象路径',
     access_url      VARCHAR(512) NOT NULL COMMENT '对外访问URL',
     original_name   VARCHAR(256) NOT NULL COMMENT '原始文件名',
     mime_type       VARCHAR(64)  NOT NULL COMMENT '实际检测到的 MIME 类型',
     size_bytes      BIGINT       NOT NULL COMMENT '字节大小',
-    sha256          CHAR(64)     NOT NULL COMMENT '文件哈希',
+    sha256          CHAR(64)     NOT NULL COMMENT '文件哈希（全局唯一，保障同内容文件仅存一份）',
     created_at      DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (id),
     KEY idx_config_key (config_id, object_key(255)),
     KEY idx_uploader (uploader_id),
-    KEY idx_sha256 (sha256)
+    UNIQUE KEY uk_sha256 (sha256)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文件资源表';
 
 -- 9. 用户阅读进度记录表

@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { getNoteTree } from '@/api/notes'
 import { getSiteInfo, updateSiteSettings } from '@/api/site'
@@ -16,6 +16,29 @@ const DEFAULT_SITE_INFO: SiteInfo = {
   ownerAvatarUrl: '',
   ownerBio: '',
   navLinks: [],
+  navSectionIds: null,
+}
+
+/**
+ * 清洗顶栏自定义专题 ID 列表：未配置时返回 null，否则保序去重仅保留数字节点 ID。
+ *
+ * @param raw 原始专题 ID 数组或 null/undefined
+ * @returns 规范化后的专题 ID 列表或 null
+ */
+function normalizeNavSectionIds(raw?: string[] | null): string[] | null {
+  if (raw === null || raw === undefined) return null
+  if (!Array.isArray(raw)) return null
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const item of raw) {
+    if (typeof item !== 'string') continue
+    const trimmed = item.trim()
+    if (!/^\d{1,32}$/.test(trimmed) || seen.has(trimmed)) continue
+    seen.add(trimmed)
+    result.push(trimmed)
+    if (result.length >= 24) break
+  }
+  return result
 }
 
 /**
@@ -51,6 +74,21 @@ export const useSiteStore = defineStore('site', () => {
   let pendingFetch: Promise<SiteInfo> | null = null
   let pendingSectionsFetch: Promise<TopSectionItem[]> | null = null
 
+  /** 门户顶栏实际展示的一级专题列表（未自定义时跟随全量目录树顺序，自定义时按后台选定顺序展示） */
+  const headerTopSections = computed<TopSectionItem[]>(() => {
+    const customIds = site.value.navSectionIds
+    if (customIds === null) {
+      return topSections.value
+    }
+    const byId = new Map(topSections.value.map((sec) => [sec.id, sec]))
+    const ordered: TopSectionItem[] = []
+    for (const id of customIds) {
+      const matched = byId.get(id)
+      if (matched) ordered.push(matched)
+    }
+    return ordered
+  })
+
   /**
    * 合并并应用站点基础信息到响应式状态，缺失字段使用默认值兜底。
    *
@@ -65,6 +103,7 @@ export const useSiteStore = defineStore('site', () => {
       ownerAvatarUrl: info.ownerAvatarUrl ?? '',
       ownerBio: info.ownerBio ?? '',
       navLinks: normalizeNavLinks(info.navLinks),
+      navSectionIds: normalizeNavSectionIds(info.navSectionIds),
     }
     loaded.value = true
   }
@@ -167,6 +206,7 @@ export const useSiteStore = defineStore('site', () => {
     site,
     loaded,
     topSections,
+    headerTopSections,
     topSectionsLoaded,
     activeSectionId,
     applySiteInfo,

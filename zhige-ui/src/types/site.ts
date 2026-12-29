@@ -15,6 +15,8 @@ export interface SiteInfo {
   ownerAvatarUrl: string
   ownerBio: string
   navLinks: SiteNavLink[]
+  /** 顶栏自定义展示与排序的一级专题 ID 列表；为 null 表示自动跟随目录树默认顺序 */
+  navSectionIds: string[] | null
 }
 
 /** 首页三栏导览中的二级子分组 */
@@ -109,4 +111,8 @@ export interface UpdateSiteSettingsPayload {
   tagline: string
   uploadMaxImageMb: number
   navLinks?: SiteNavLink[]
+  /** 是否启用顶栏专题自定义展示与排序；传 false 恢复默认自动跟随目录树 */
+  useCustomNavSections?: boolean
+  /** 自定义顶栏专题 ID 列表（按展示顺序排列） */
+  navSectionIds?: string[]
 }

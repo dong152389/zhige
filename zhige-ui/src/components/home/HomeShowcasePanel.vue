@@ -9,7 +9,6 @@ import {
   ArrowRight,
   BookOpen,
   ChevronRight,
-  FilePlus2,
   FileText,
   FolderTree,
   LogIn,
@@ -37,17 +36,11 @@ const props = withDefaults(
     totalPublishedDocs: number
     firstDocSlug: string | null
     loading?: boolean
-    creatingNote?: boolean
   }>(),
   {
     loading: false,
-    creatingNote: false,
   },
 )
-
-const emit = defineEmits<{
-  (e: 'create-note'): void
-}>()
 
 const route = useRoute()
 const authStore = useAuthStore()
@@ -354,16 +347,6 @@ onBeforeUnmount(() => {
               开始阅读
               <ArrowRight :size="14" />
             </RouterLink>
-            <button
-              v-if="authStore.isAuthenticated"
-              type="button"
-              :disabled="creatingNote"
-              class="hsp-secondary-btn"
-              @click="emit('create-note')"
-            >
-              <FilePlus2 :size="14.5" />
-              新建笔记
-            </button>
           </div>
         </div>
       </div>
@@ -389,16 +372,6 @@ onBeforeUnmount(() => {
                 <div class="mt-0.5 text-[11px] text-ink-faint">阅读进度</div>
               </div>
             </div>
-            <button
-              type="button"
-              :disabled="creatingNote"
-              class="hsp-new-note-btn"
-              title="写一篇新笔记"
-              @click="emit('create-note')"
-            >
-              <FilePlus2 :size="13" />
-              <span>写笔记</span>
-            </button>
           </header>
 
           <div v-if="progressLoading && !progressSummary" class="space-y-3 p-5">
@@ -730,17 +703,6 @@ onBeforeUnmount(() => {
                 <div class="mt-0.5 text-[11px] text-ink-faint">阅读进度</div>
               </div>
             </div>
-
-            <button
-              type="button"
-              :disabled="creatingNote"
-              class="hsp-new-note-btn"
-              title="写一篇新笔记"
-              @click="emit('create-note')"
-            >
-              <FilePlus2 :size="13" />
-              <span>写笔记</span>
-            </button>
           </header>
 
           <!-- 进度加载骨架 -->

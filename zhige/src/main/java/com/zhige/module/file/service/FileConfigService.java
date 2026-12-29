@@ -1,6 +1,5 @@
 package com.zhige.module.file.service;
 
-import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.zhige.common.api.ErrorCodeConstants;
@@ -25,7 +24,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -42,6 +41,7 @@ import java.util.Set;
 public class FileConfigService {
 
     private static final DateTimeFormatter TEST_MONTH_FORMATTER = DateTimeFormatter.ofPattern("yyyy/MM");
+    private static final DateTimeFormatter TEST_TIMESTAMP_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     /**
      * 1x1 像素透明 PNG 测试图片字节数据，用于验证配置上传与访问链路。
@@ -202,8 +202,9 @@ public class FileConfigService {
     public FileConfigTestVO testFileConfig(Long id) {
         SysFileConfig config = requireConfig(id);
         fileClientFactory.removeFileClient(id);
-        String testPath = "test/" + LocalDate.now().format(TEST_MONTH_FORMATTER)
-                + "/" + IdUtil.fastSimpleUUID() + ".png";
+        LocalDateTime now = LocalDateTime.now();
+        String testPath = "test/" + now.format(TEST_MONTH_FORMATTER)
+                + "/" + now.format(TEST_TIMESTAMP_FORMATTER) + ".png";
         try {
             FileClient client = loadAndRegisterClient(config);
             String url = client.upload(TEST_PNG_BYTES, testPath, "image/png");

@@ -160,6 +160,63 @@ public class NoteEditService {
     }
 
     /**
+     * 放弃当前文档所有未发布的草稿修改，将草稿正文与标题还原为当前线上已发布版本，并清除未发布改动标记。
+     * 若标题被还原，将在事务提交后触发目录树与文档缓存刷新事件。
+     *
+     * @param docId 文档节点 ID
+     * @return 还原后的文档草稿视图对象
+     * @throws BizException 当文档不存在、非 DOC 节点或尚未发布过任何版本时抛出
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public NoteDraftVO discardDraft(Long docId) {
+        DocNode node = requireActiveDoc(docId);
+        if (!Boolean.TRUE.equals(node.getIsPublished())) {
+            throw new BizException(ErrorCodeConstants.DOC_NOT_PUBLISHED);
+        }
+
+        DocContent content = getOrCreateContent(node);
+        String publishedContent = StrUtil.nullToEmpty(content.getPublishedContent());
+
+        docContentMapper.update(null, new LambdaUpdateWrapper<DocContent>()
+                .eq(DocContent::getDocId, docId)
+                .set(DocContent::getDraftContent, publishedContent));
+        content.setDraftContent(publishedContent);
+
+        // 若未发布草稿修改过标题，尝试从最新发布快照恢复线上标题
+        String restoredTitle = null;
+        DocVersion latestVersion = docVersionMapper.selectOne(new LambdaQueryWrapperX<DocVersion>()
+                .select(DocVersion::getId, DocVersion::getVersionNo, DocVersion::getTitle)
+                .eq(DocVersion::getDocId, docId)
+                .orderByDesc(DocVersion::getVersionNo)
+                .last("LIMIT 1"));
+        if (latestVersion != null && StrUtil.isNotBlank(latestVersion.getTitle())) {
+            String snapshotTitle = latestVersion.getTitle().trim();
+            if (!snapshotTitle.equals(node.getTitle())) {
+                restoredTitle = snapshotTitle;
+            }
+        }
+
+        LambdaUpdateWrapper<DocNode> nodeUpdate = new LambdaUpdateWrapper<DocNode>()
+                .eq(DocNode::getId, docId)
+                .set(DocNode::getHasUnpublishedChanges, false);
+        if (restoredTitle != null) {
+            nodeUpdate.set(DocNode::getTitle, restoredTitle);
+            node.setTitle(restoredTitle);
+        }
+        docNodeMapper.update(null, nodeUpdate);
+        node.setHasUnpublishedChanges(false);
+
+        if (restoredTitle != null) {
+            afterCommitExecutor.execute(() -> {
+                eventPublisher.publishEvent(new TreeChangedEvent());
+                eventPublisher.publishEvent(new NotePublishedEvent(docId));
+            });
+        }
+
+        return NoteDraftVO.of(node, content);
+    }
+
+    /**
      * 将当前草稿正式发布，提取大纲（TOC）、字数与摘要，生成不可变版本快照并裁剪超出上限的历史版本。
      * 缓存失效与检索索引更新严格通过 {@link AfterCommitExecutor} 在事务提交后触发。
      *

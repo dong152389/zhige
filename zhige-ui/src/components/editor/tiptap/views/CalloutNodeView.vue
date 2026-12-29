@@ -75,7 +75,10 @@ const emojiInput = computed<string>({
   get: () => (isBuiltinIcon.value ? '' : effectiveIcon.value),
   set: (val: string) => {
     const trimmed = val.trim()
-    props.updateAttributes({ icon: trimmed || null })
+    props.updateAttributes({
+      icon: trimmed || null,
+      ...(trimmed && noTitle.value ? { noTitle: false } : {}),
+    })
   },
 })
 
@@ -96,7 +99,7 @@ function selectColor(colorName: string): void {
 }
 
 /**
- * 选择内置图标。
+ * 选择内置图标；若当前处于无标题纯背景模式，选定新图标时自动展开标题栏以呈现图标。
  *
  * @param iconName 内置图标白名单名称
  */
@@ -106,7 +109,10 @@ function selectIcon(iconName: string): void {
     props.updateAttributes({ icon: '' })
     return
   }
-  props.updateAttributes({ icon: iconName })
+  props.updateAttributes({
+    icon: iconName,
+    ...(noTitle.value ? { noTitle: false } : {}),
+  })
 }
 
 /**
@@ -319,7 +325,7 @@ onBeforeUnmount(() => {
         <button type="button" class="zg-ve-text-btn" @click="toggleNoTitle">
           <EyeOff v-if="!noTitle" :size="13" />
           <Eye v-else :size="13" />
-          <span>{{ noTitle ? '显示标题' : '隐藏标题' }}</span>
+          <span>{{ noTitle ? '显示标题与图标' : '无标题纯背景' }}</span>
         </button>
         <button type="button" class="zg-ve-text-btn is-danger" @click="removeBlock">
           <Trash2 :size="13" />

@@ -6,6 +6,8 @@ import com.zhige.module.file.client.db.DbFileClient;
 import com.zhige.module.file.client.db.DbFileClientConfig;
 import com.zhige.module.file.client.ftp.FtpFileClient;
 import com.zhige.module.file.client.ftp.FtpFileClientConfig;
+import com.zhige.module.file.client.imgbed.CfImgBedFileClient;
+import com.zhige.module.file.client.imgbed.CfImgBedFileClientConfig;
 import com.zhige.module.file.client.local.LocalFileClient;
 import com.zhige.module.file.client.local.LocalFileClientConfig;
 import com.zhige.module.file.client.s3.S3FileClient;
@@ -156,6 +158,8 @@ public class FileClientFactoryImpl implements FileClientFactory, DisposableBean 
                     configId, (SftpFileClientConfig) config);
             case S3 -> (AbstractFileClient<Config>) new S3FileClient(
                     configId, (S3FileClientConfig) config);
+            case CF_IMGBED -> (AbstractFileClient<Config>) new CfImgBedFileClient(
+                    configId, (CfImgBedFileClientConfig) config);
         };
     }
 }

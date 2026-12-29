@@ -19,8 +19,10 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 站点全局配置业务服务，负责读写 {@code sys_config} 配置项、安全校验顶栏外链并聚合站长公开资料。
@@ -38,6 +40,8 @@ public class SiteConfigService {
     public static final String KEY_UPLOAD_MAX_IMAGE_MB = "upload.max_image_mb";
     /** 顶栏自定义外链 JSON 配置键。 */
     public static final String KEY_SITE_NAV_LINKS = "site.nav_links";
+    /** 顶栏自定义专题展示与排序 JSON 配置键（留空表示自动跟随目录树）。 */
+    public static final String KEY_SITE_NAV_SECTIONS = "site.nav_sections";
 
     /** 默认站点名称。 */
     public static final String DEFAULT_SITE_TITLE = "知阁";
@@ -51,15 +55,21 @@ public class SiteConfigService {
     public static final int MAX_NAV_LINK_TITLE_LENGTH = 24;
     /** 顶栏外链 URL 最大字符数。 */
     public static final int MAX_NAV_LINK_URL_LENGTH = 512;
+    /** 顶栏自定义专题最大数量。 */
+    public static final int MAX_NAV_SECTIONS = 24;
+    /** 顶栏专题 ID 最大字符数。 */
+    public static final int MAX_NAV_SECTION_ID_LENGTH = 32;
 
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
     private static final TypeReference<List<SiteNavLinkVO>> NAV_LINKS_TYPE = new TypeReference<>() {};
+    private static final TypeReference<List<String>> NAV_SECTIONS_TYPE = new TypeReference<>() {};
 
     private static final Map<String, String> DEFAULT_DESCRIPTIONS = Map.of(
             KEY_SITE_TITLE, "站点名称",
             KEY_SITE_TAGLINE, "首页副标题标语",
             KEY_UPLOAD_MAX_IMAGE_MB, "单张图片最大上传体积(MB)",
-            KEY_SITE_NAV_LINKS, "顶栏自定义外链配置(JSON数组)"
+            KEY_SITE_NAV_LINKS, "顶栏自定义外链配置(JSON数组)",
+            KEY_SITE_NAV_SECTIONS, "顶栏自定义专题导航配置(JSON数组，留空自动跟随目录树)"
     );
 
     private final SysConfigMapper sysConfigMapper;
@@ -152,6 +162,38 @@ public class SiteConfigService {
     }
 
     /**
+     * 读取顶栏自定义专题 ID 列表；未配置或留空时返回 {@code null}，表示自动跟随目录树默认顺序。
+     *
+     * @return 去重并按自定义顺序排列的专题 ID 列表，未启用自定义时返回 {@code null}
+     */
+    public List<String> getNavSectionIds() {
+        String raw = getValue(KEY_SITE_NAV_SECTIONS, "");
+        if (StrUtil.isBlank(raw)) {
+            return null;
+        }
+        try {
+            List<String> parsed = JSON_MAPPER.readValue(raw, NAV_SECTIONS_TYPE);
+            if (parsed == null) {
+                return null;
+            }
+            Set<String> sanitized = new LinkedHashSet<>();
+            for (String id : parsed) {
+                if (sanitized.size() >= MAX_NAV_SECTIONS) {
+                    break;
+                }
+                String trimmed = StrUtil.trim(id);
+                if (isValidSectionId(trimmed)) {
+                    sanitized.add(trimmed);
+                }
+            }
+            return List.copyOf(sanitized);
+        } catch (Exception ex) {
+            log.warn("解析 site.nav_sections 配置失败，将回退为自动跟随目录树：{}", ex.getMessage());
+            return null;
+        }
+    }
+
+    /**
      * 聚合站点基础配置与主站长公开资料。
      *
      * @return 站点信息视图对象
@@ -166,6 +208,7 @@ public class SiteConfigService {
                 .ownerAvatarUrl(owner == null ? "" : StrUtil.nullToEmpty(owner.getAvatarUrl()))
                 .ownerBio(owner == null ? "" : StrUtil.nullToEmpty(owner.getBio()))
                 .navLinks(getNavLinks())
+                .navSectionIds(getNavSectionIds())
                 .build();
     }
 
@@ -209,7 +252,61 @@ public class SiteConfigService {
             }
         }
 
+        if (Boolean.FALSE.equals(request.getUseCustomNavSections())) {
+            upsertConfig(KEY_SITE_NAV_SECTIONS, "");
+        } else if (Boolean.TRUE.equals(request.getUseCustomNavSections()) || request.getNavSectionIds() != null) {
+            List<String> normalizedSections = validateAndNormalizeNavSectionIds(
+                    request.getNavSectionIds() == null ? List.of() : request.getNavSectionIds()
+            );
+            try {
+                upsertConfig(KEY_SITE_NAV_SECTIONS, JSON_MAPPER.writeValueAsString(normalizedSections));
+            } catch (Exception ex) {
+                throw new BizException(ErrorCodeConstants.SITE_NAV_SECTIONS_SERIALIZE_FAILED);
+            }
+        }
+
         return getSiteInfo();
+    }
+
+    /**
+     * 校验、去重并规范化顶栏自定义专题节点 ID 列表。
+     *
+     * @param rawIds 原始专题节点 ID 列表
+     * @return 校验通过且保序去重后的节点 ID 列表
+     * @throws BizException 当数量超过上限或存在非法 ID 时抛出
+     */
+    private List<String> validateAndNormalizeNavSectionIds(List<String> rawIds) {
+        if (rawIds.size() > MAX_NAV_SECTIONS) {
+            throw new BizException(ErrorCodeConstants.SITE_NAV_SECTIONS_TOO_MANY);
+        }
+        Set<String> normalized = new LinkedHashSet<>(rawIds.size());
+        for (String raw : rawIds) {
+            String trimmed = StrUtil.trim(raw);
+            if (!isValidSectionId(trimmed)) {
+                throw new BizException(ErrorCodeConstants.SITE_NAV_SECTION_ID_INVALID);
+            }
+            normalized.add(trimmed);
+        }
+        return new ArrayList<>(normalized);
+    }
+
+    /**
+     * 校验专题节点 ID 是否为非空且仅含数字的安全标识符。
+     *
+     * @param id 待校验的节点 ID 字符串
+     * @return 格式合法时返回 {@code true}
+     */
+    private static boolean isValidSectionId(String id) {
+        if (StrUtil.isBlank(id) || id.length() > MAX_NAV_SECTION_ID_LENGTH) {
+            return false;
+        }
+        for (int i = 0; i < id.length(); i++) {
+            char c = id.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

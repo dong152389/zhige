@@ -9,20 +9,35 @@
  * - 图片粘贴/拖拽/点击上传（复用 `@/api/file` `uploadImage`，严禁 SVG）；
  * - 外部 `modelValue` 与内部 Markdown 双向同步（比对 `lastEmittedMarkdown` 避免光标跳动）。
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, type Component } from 'vue'
 import type { Editor as CoreEditor } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
-import { NDropdown, type DropdownOption } from 'naive-ui'
+import { NPopover } from 'naive-ui'
 import {
+  AlignCenter,
+  BookOpen,
   ChevronDown,
+  ChevronRightSquare,
+  Code2,
   Columns2,
+  FileWarning,
+  Image,
   ImagePlus,
+  Info,
+  Layers,
+  LayoutGrid,
+  Lightbulb,
   Loader2,
-  Plus,
+  NotebookPen,
   Redo2,
   Rows2,
+  Sigma,
+  Sparkles,
+  Table2,
   Trash2,
+  TriangleAlert,
   Undo2,
+  Workflow,
 } from 'lucide-vue-next'
 import { uploadImage } from '@/api/file'
 import { ApiError } from '@/api/http'
@@ -81,28 +96,183 @@ const slashCoords = ref<{ left: number; top: number; bottom: number } | null>(nu
 const uploadingCount = ref(0)
 const uploadingLabel = ref('')
 
-/** 顶部「插入块」快捷下拉菜单项 */
-const insertMenuOptions: DropdownOption[] = [
-  { label: '提示框 · 技巧（tip）', key: 'callout-tip' },
-  { label: '提示框 · 说明（info）', key: 'callout-info' },
-  { label: '提示框 · 笔记（note）', key: 'callout-note' },
-  { label: '提示框 · 注意（warning）', key: 'callout-warning' },
-  { label: '提示框 · 警告（danger）', key: 'callout-danger' },
-  { type: 'divider', key: 'div-1' },
-  { label: '增强代码块', key: 'code-block' },
-  { label: '多标签代码组（code-group）', key: 'code-group' },
-  { label: 'Mermaid 图表', key: 'mermaid' },
-  { label: '块级公式（$$）', key: 'math-block' },
-  { type: 'divider', key: 'div-2' },
-  { label: '折叠详情（details）', key: 'details' },
-  { label: '定理块（theorem）', key: 'theorem' },
-  { label: '对齐容器（center）', key: 'align-center' },
-  { label: '表格（3×3）', key: 'table' },
-  { label: '卡片列表（cardList）', key: 'card-list' },
-  { label: '图文卡片列表（cardImgList）', key: 'card-img-list' },
-  { type: 'divider', key: 'div-3' },
-  { label: '上传图片…', key: 'upload-image' },
+/** 顶部工具栏分组插入弹窗的分组标识 */
+type InsertPopoverGroup = 'callout' | 'code' | 'layout'
+
+/** 顶部工具栏分组插入项定义 */
+interface ToolbarInsertItem {
+  /** 插入项唯一键 */
+  key: string
+  /** 简洁中文标题 */
+  label: string
+  /** 一句话说明 */
+  desc: string
+  /** 图标组件 */
+  icon: Component
+  /** 图标徽标强调色 CSS 变量或色值 */
+  tone: string
+}
+
+/** 当前展开的顶部插入分组弹窗标识（同一时间仅展开一个） */
+const activeInsertMenu = ref<InsertPopoverGroup | null>(null)
+
+/** 「提示框」分组插入面板选项（2×3 彩色语义网格） */
+const CALLOUT_INSERT_ITEMS: ToolbarInsertItem[] = [
+  {
+    key: 'callout-tip',
+    label: '技巧',
+    desc: '最佳实践与建议',
+    icon: Lightbulb,
+    tone: 'var(--zg-palette-green)',
+  },
+  {
+    key: 'callout-info',
+    label: '说明',
+    desc: '背景补充与注释',
+    icon: Info,
+    tone: 'var(--zg-palette-blue)',
+  },
+  {
+    key: 'callout-note',
+    label: '笔记',
+    desc: '要点沉淀与记录',
+    icon: NotebookPen,
+    tone: 'var(--zg-palette-purple)',
+  },
+  {
+    key: 'callout-warning',
+    label: '注意',
+    desc: '需留意的细节',
+    icon: TriangleAlert,
+    tone: 'var(--zg-palette-orange)',
+  },
+  {
+    key: 'callout-danger',
+    label: '警告',
+    desc: '风险与避坑提醒',
+    icon: FileWarning,
+    tone: 'var(--zg-palette-red)',
+  },
+  {
+    key: 'callout-custom',
+    label: '自定义',
+    desc: '自选色板与图标',
+    icon: Sparkles,
+    tone: 'var(--zg-palette-cyan)',
+  },
 ]
+
+/** 纯背景无标题信息框快捷配色定义 */
+interface PlainCalloutColorPreset {
+  /** 色板名称（写入 Markdown 如 `::: purple`） */
+  color: string
+  /** 简短中文色名 */
+  label: string
+}
+
+/** 「纯背景色块（无标题无图标）」一键插入色板列表 */
+const PLAIN_CALLOUT_COLORS: PlainCalloutColorPreset[] = [
+  { color: 'purple', label: '紫罗兰' },
+  { color: 'blue', label: '钴蓝' },
+  { color: 'green', label: '翠绿' },
+  { color: 'orange', label: '琥珀' },
+  { color: 'red', label: '绯红' },
+  { color: 'cyan', label: '湖青' },
+  { color: 'pink', label: '玫粉' },
+  { color: 'gray', label: '石板灰' },
+]
+
+/** 「代码与图表」分组插入面板选项（2×2 网格） */
+const CODE_INSERT_ITEMS: ToolbarInsertItem[] = [
+  {
+    key: 'code-block',
+    label: '增强代码块',
+    desc: '语法高亮、文件名与行高亮',
+    icon: Code2,
+    tone: 'var(--zg-accent)',
+  },
+  {
+    key: 'code-group',
+    label: '多标签代码组',
+    desc: '选项卡切换多段代码',
+    icon: Layers,
+    tone: 'var(--zg-palette-blue)',
+  },
+  {
+    key: 'mermaid',
+    label: 'Mermaid 图表',
+    desc: '流程、时序与状态图',
+    icon: Workflow,
+    tone: 'var(--zg-palette-green)',
+  },
+  {
+    key: 'math-block',
+    label: '块级公式',
+    desc: 'KaTeX 独立数学公式',
+    icon: Sigma,
+    tone: 'var(--zg-palette-purple)',
+  },
+]
+
+/** 「排版组件」分组插入面板选项（2×3 网格） */
+const LAYOUT_INSERT_ITEMS: ToolbarInsertItem[] = [
+  {
+    key: 'table',
+    label: '表格',
+    desc: '插入 3×3 数据表格',
+    icon: Table2,
+    tone: 'var(--zg-accent)',
+  },
+  {
+    key: 'details',
+    label: '折叠详情',
+    desc: '可展开收起的区块',
+    icon: ChevronRightSquare,
+    tone: 'var(--zg-palette-blue)',
+  },
+  {
+    key: 'theorem',
+    label: '定理块',
+    desc: '学术定义、命题或结论',
+    icon: BookOpen,
+    tone: 'var(--zg-palette-purple)',
+  },
+  {
+    key: 'align-center',
+    label: '对齐容器',
+    desc: '居中、左右或两端对齐',
+    icon: AlignCenter,
+    tone: 'var(--zg-palette-gray)',
+  },
+  {
+    key: 'card-list',
+    label: '卡片列表',
+    desc: '导航与链接卡片网格',
+    icon: LayoutGrid,
+    tone: 'var(--zg-palette-orange)',
+  },
+  {
+    key: 'card-img-list',
+    label: '图文卡片',
+    desc: '带封面图的画廊卡片',
+    icon: Image,
+    tone: 'var(--zg-palette-pink)',
+  },
+]
+
+/**
+ * 同步指定分组插入弹窗的显示状态，确保同一时刻最多展开一个面板。
+ *
+ * @param group 分组标识
+ * @param visible 目标展开状态
+ */
+function handleInsertPopoverShow(group: InsertPopoverGroup, visible: boolean): void {
+  if (visible) {
+    activeInsertMenu.value = group
+  } else if (activeInsertMenu.value === group) {
+    activeInsertMenu.value = null
+  }
+}
 
 /**
  * 关闭 `/` 斜杠菜单并重置状态。
@@ -322,11 +492,38 @@ function onFileInputChange(event: Event): void {
 }
 
 /**
- * 处理顶部工具栏「插入块」下拉菜单选择。
+ * 插入指定背景色、无标题且无图标的纯背景信息框（序列化为 `::: <color>`）。
  *
- * @param key 菜单项键名
+ * @param colorName 色板名称（如 `purple`、`blue`）
+ */
+function insertPlainCallout(colorName: string): void {
+  activeInsertMenu.value = null
+  const current = editor.value
+  if (!current) return
+  current
+    .chain()
+    .focus()
+    .insertContent({
+      type: 'zhigeCallout',
+      attrs: {
+        variant: 'custom',
+        color: colorName,
+        icon: null,
+        title: '',
+        noTitle: true,
+      },
+      content: [{ type: 'paragraph' }],
+    })
+    .run()
+}
+
+/**
+ * 处理顶部工具栏分组插入面板选项点击，关闭浮层并在当前光标处插入对应内容块。
+ *
+ * @param key 插入项键名
  */
 function handleInsertMenuSelect(key: string | number): void {
+  activeInsertMenu.value = null
   const current = editor.value
   if (!current) return
 
@@ -363,6 +560,13 @@ function handleInsertMenuSelect(key: string | number): void {
       current.chain().focus().insertContent({
         type: 'zhigeCallout',
         attrs: { variant: 'danger', color: null, icon: null, title: '警告', noTitle: false },
+        content: [{ type: 'paragraph' }],
+      }).run()
+      break
+    case 'callout-custom':
+      current.chain().focus().insertContent({
+        type: 'zhigeCallout',
+        attrs: { variant: 'custom', color: 'cyan', icon: 'flag', title: '重点说明', noTitle: false },
         content: [{ type: 'paragraph' }],
       }).run()
       break
@@ -472,21 +676,189 @@ defineExpose({
 
 <template>
   <div class="zg-ve-shell">
-    <!-- 顶部简洁轻量工具栏 -->
+    <!-- 顶部简洁轻量工具栏（按功能语义分组，避免单下拉过长拥挤） -->
     <header class="zg-ve-toolbar">
       <div class="zg-ve-toolbar-left">
-        <NDropdown
+        <!-- 分组 1：提示框 -->
+        <NPopover
           trigger="click"
           placement="bottom-start"
-          :options="insertMenuOptions"
-          @select="handleInsertMenuSelect"
+          :show-arrow="false"
+          raw
+          :show="activeInsertMenu === 'callout'"
+          @update:show="(val) => handleInsertPopoverShow('callout', val)"
         >
-          <button type="button" class="zg-ve-tool-btn is-primary" aria-label="插入内容块">
-            <Plus :size="14" />
-            <span>插入块</span>
-            <ChevronDown :size="13" class="zg-ve-tool-chevron" />
-          </button>
-        </NDropdown>
+          <template #trigger>
+            <button
+              type="button"
+              class="zg-ve-tool-btn"
+              :class="{ 'is-open': activeInsertMenu === 'callout' }"
+              aria-label="插入提示框"
+              :aria-expanded="activeInsertMenu === 'callout'"
+            >
+              <Lightbulb :size="14" />
+              <span>提示框</span>
+              <ChevronDown
+                :size="13"
+                class="zg-ve-tool-chevron"
+                :class="{ 'is-open': activeInsertMenu === 'callout' }"
+              />
+            </button>
+          </template>
+          <div class="zg-ve-insert-popover" role="menu" aria-label="选择提示框类型">
+            <div class="zg-ve-insert-head">
+              <span class="zg-ve-insert-head-title">带标题提示框</span>
+              <span class="zg-ve-insert-head-hint">6 种语义配色</span>
+            </div>
+            <div class="zg-ve-insert-grid">
+              <button
+                v-for="item in CALLOUT_INSERT_ITEMS"
+                :key="item.key"
+                type="button"
+                class="zg-ve-insert-card"
+                role="menuitem"
+                :style="{ '--zg-insert-tone': item.tone }"
+                @click="handleInsertMenuSelect(item.key)"
+              >
+                <span class="zg-ve-insert-card-icon">
+                  <component :is="item.icon" :size="15" />
+                </span>
+                <span class="zg-ve-insert-card-meta">
+                  <span class="zg-ve-insert-card-title">{{ item.label }}</span>
+                  <span class="zg-ve-insert-card-desc">{{ item.desc }}</span>
+                </span>
+              </button>
+            </div>
+
+            <div class="zg-ve-insert-plain-section">
+              <div class="zg-ve-insert-plain-head">
+                <span class="zg-ve-insert-head-title">纯背景框</span>
+                <span class="zg-ve-insert-head-hint">无标题 · 无图标</span>
+              </div>
+              <div class="zg-ve-insert-plain-grid">
+                <button
+                  v-for="preset in PLAIN_CALLOUT_COLORS"
+                  :key="preset.color"
+                  type="button"
+                  class="zg-ve-insert-plain-chip"
+                  role="menuitem"
+                  :style="{ '--zg-insert-tone': `var(--zg-palette-${preset.color})` }"
+                  :title="`插入${preset.label}纯背景框（无标题无图标）`"
+                  @click="insertPlainCallout(preset.color)"
+                >
+                  <span class="zg-ve-insert-plain-dot" aria-hidden="true" />
+                  <span>{{ preset.label }}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </NPopover>
+
+        <!-- 分组 2：代码与图表 -->
+        <NPopover
+          trigger="click"
+          placement="bottom-start"
+          :show-arrow="false"
+          raw
+          :show="activeInsertMenu === 'code'"
+          @update:show="(val) => handleInsertPopoverShow('code', val)"
+        >
+          <template #trigger>
+            <button
+              type="button"
+              class="zg-ve-tool-btn"
+              :class="{ 'is-open': activeInsertMenu === 'code' }"
+              aria-label="插入代码与图表"
+              :aria-expanded="activeInsertMenu === 'code'"
+            >
+              <Code2 :size="14" />
+              <span>代码与图表</span>
+              <ChevronDown
+                :size="13"
+                class="zg-ve-tool-chevron"
+                :class="{ 'is-open': activeInsertMenu === 'code' }"
+              />
+            </button>
+          </template>
+          <div class="zg-ve-insert-popover is-wide" role="menu" aria-label="选择代码与图表块">
+            <div class="zg-ve-insert-head">
+              <span class="zg-ve-insert-head-title">代码、图表与公式</span>
+              <span class="zg-ve-insert-head-hint">技术表达</span>
+            </div>
+            <div class="zg-ve-insert-grid">
+              <button
+                v-for="item in CODE_INSERT_ITEMS"
+                :key="item.key"
+                type="button"
+                class="zg-ve-insert-card"
+                role="menuitem"
+                :style="{ '--zg-insert-tone': item.tone }"
+                @click="handleInsertMenuSelect(item.key)"
+              >
+                <span class="zg-ve-insert-card-icon">
+                  <component :is="item.icon" :size="15" />
+                </span>
+                <span class="zg-ve-insert-card-meta">
+                  <span class="zg-ve-insert-card-title">{{ item.label }}</span>
+                  <span class="zg-ve-insert-card-desc">{{ item.desc }}</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </NPopover>
+
+        <!-- 分组 3：排版组件 -->
+        <NPopover
+          trigger="click"
+          placement="bottom-start"
+          :show-arrow="false"
+          raw
+          :show="activeInsertMenu === 'layout'"
+          @update:show="(val) => handleInsertPopoverShow('layout', val)"
+        >
+          <template #trigger>
+            <button
+              type="button"
+              class="zg-ve-tool-btn"
+              :class="{ 'is-open': activeInsertMenu === 'layout' }"
+              aria-label="插入排版组件"
+              :aria-expanded="activeInsertMenu === 'layout'"
+            >
+              <LayoutGrid :size="14" />
+              <span>排版组件</span>
+              <ChevronDown
+                :size="13"
+                class="zg-ve-tool-chevron"
+                :class="{ 'is-open': activeInsertMenu === 'layout' }"
+              />
+            </button>
+          </template>
+          <div class="zg-ve-insert-popover is-wide" role="menu" aria-label="选择排版与结构组件">
+            <div class="zg-ve-insert-head">
+              <span class="zg-ve-insert-head-title">排版结构与卡片</span>
+              <span class="zg-ve-insert-head-hint">布局组件</span>
+            </div>
+            <div class="zg-ve-insert-grid">
+              <button
+                v-for="item in LAYOUT_INSERT_ITEMS"
+                :key="item.key"
+                type="button"
+                class="zg-ve-insert-card"
+                role="menuitem"
+                :style="{ '--zg-insert-tone': item.tone }"
+                @click="handleInsertMenuSelect(item.key)"
+              >
+                <span class="zg-ve-insert-card-icon">
+                  <component :is="item.icon" :size="15" />
+                </span>
+                <span class="zg-ve-insert-card-meta">
+                  <span class="zg-ve-insert-card-title">{{ item.label }}</span>
+                  <span class="zg-ve-insert-card-desc">{{ item.desc }}</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </NPopover>
 
         <button
           type="button"

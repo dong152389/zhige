@@ -161,12 +161,13 @@ export function parseCalloutHeader(params: string): ParsedCalloutHeader {
         bareTitle = split.title
       }
     }
+    const resolvedTitle = (opts.title ?? bareTitle).trim()
     return {
       variant: 'custom',
       color: opts.color ?? null,
       icon,
-      title: (opts.title ?? bareTitle).trim(),
-      noTitle: opts.notitle,
+      title: resolvedTitle,
+      noTitle: opts.notitle || (!icon && !resolvedTitle),
     }
   }
 
@@ -207,14 +208,14 @@ export function parseCalloutHeader(params: string): ParsedCalloutHeader {
     }
   }
 
-  // 通用颜色位置语法：::: red flag 标题
+  // 通用颜色位置语法：::: red flag 标题 / ::: purple（无标题无图标纯背景框）
   const split = splitLeadingIcon(rest)
   return {
     variant: 'custom',
     color: head.toLowerCase(),
     icon: split.icon ?? null,
     title: split.title,
-    noTitle: false,
+    noTitle: !split.icon && !split.title,
   }
 }
 
@@ -242,8 +243,11 @@ function formatCalloutOpening(attrs: Record<string, unknown>): string {
   const hasCustomColor = Boolean(rawColor && rawColor !== presetColor)
   const hasCustomIcon = Boolean(rawIcon && rawIcon !== presetIcon)
 
-  // 隐藏标题栏统一使用显式选项语法以无损保留颜色与图标
+  // 隐藏标题栏（无标题无图标纯背景框）：若未保留图标且为标准颜色，优先输出最简语法 `::: purple`
   if (noTitle) {
+    if (!rawIcon && isCalloutColorToken(effectiveColor)) {
+      return `::: ${effectiveColor}`
+    }
     const parts = [`color=${effectiveColor}`]
     if (rawIcon) parts.push(`icon=${rawIcon}`)
     parts.push('notitle')

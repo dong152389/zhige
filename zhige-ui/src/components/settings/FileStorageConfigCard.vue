@@ -26,6 +26,7 @@ import {
   ExternalLink,
   FolderOpen,
   HardDrive,
+  Image,
   Pencil,
   Play,
   Plus,
@@ -75,6 +76,10 @@ interface StorageFormState {
   enablePathStyleAccess: boolean
   enablePublicAccess: boolean
   region: string
+  // 自定义 Web 图床参数（对齐 PicGo web-uploader）
+  paramName: string
+  jsonPath: string
+  customHeader: string
 }
 
 const loading = ref(false)
@@ -132,6 +137,9 @@ function createDefaultFormState(storage: FileStorageType): StorageFormState {
     enablePathStyleAccess: false,
     enablePublicAccess: true,
     region: '',
+    paramName: 'file',
+    jsonPath: '0.src',
+    customHeader: '',
   }
 }
 
@@ -277,6 +285,46 @@ const formRules = computed<FormRules>(() => {
     ]
   }
 
+  if (formState.storage === FILE_STORAGE_TYPE.CF_IMGBED) {
+    baseRules.endpoint = [
+      {
+        required: true,
+        message: '请输入图床上传 API 地址（如 https://img.example.com/upload?authCode=xxx）',
+        trigger: ['blur', 'input'],
+        transform: (v: string) => v.trim(),
+      },
+      {
+        validator: (_rule, value: string) => {
+          const val = (value ?? '').trim()
+          if (!val) return true
+          if (!isOptionalHttpUrl(val)) {
+            return new Error('图床 API 地址须为合法的 http:// 或 https:// 地址')
+          }
+          return true
+        },
+        trigger: ['blur', 'input'],
+      },
+    ]
+    baseRules.customHeader = [
+      {
+        validator: (_rule, value: string) => {
+          const val = (value ?? '').trim()
+          if (!val) return true
+          try {
+            const parsed = JSON.parse(val) as unknown
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+              return new Error('自定义请求头必须是 JSON 对象，例如 {"Authorization":"Bearer xxx"}')
+            }
+            return true
+          } catch {
+            return new Error('自定义请求头 JSON 格式有误')
+          }
+        },
+        trigger: ['blur', 'input'],
+      },
+    ]
+  }
+
   return baseRules
 })
 
@@ -355,6 +403,12 @@ function formatConfigSummary(item: FileConfigItem): string {
       const isPublic = readBooleanField(cfg, 'enablePublicAccess', true)
       return `Bucket：${bucket} · ${endpoint} · ${isPublic ? '公开直链' : '私有代理'}`
     }
+    case FILE_STORAGE_TYPE.CF_IMGBED: {
+      const endpoint = readStringField(cfg, 'endpoint')
+      const paramName = readStringField(cfg, 'paramName', 'file')
+      const jsonPath = readStringField(cfg, 'jsonPath', '0.src')
+      return `API：${endpoint} · 字段：${paramName} · 路径：${jsonPath}`
+    }
     default:
       return ''
   }
@@ -368,6 +422,8 @@ function formatConfigSummary(item: FileConfigItem): string {
  */
 function getStorageIcon(storage: FileStorageType) {
   switch (storage) {
+    case FILE_STORAGE_TYPE.CF_IMGBED:
+      return Image
     case FILE_STORAGE_TYPE.S3:
       return Cloud
     case FILE_STORAGE_TYPE.DB:
@@ -434,6 +490,9 @@ function openEditModal(item: FileConfigItem): void {
     enablePathStyleAccess: readBooleanField(cfg, 'enablePathStyleAccess', false),
     enablePublicAccess: readBooleanField(cfg, 'enablePublicAccess', true),
     region: readStringField(cfg, 'region', ''),
+    paramName: readStringField(cfg, 'paramName', 'file'),
+    jsonPath: readStringField(cfg, 'jsonPath', '0.src'),
+    customHeader: readStringField(cfg, 'customHeader', ''),
   })
   modalVisible.value = true
 }
@@ -505,6 +564,14 @@ function buildConfigPayload(): FileClientConfigMap {
         enablePathStyleAccess: formState.enablePathStyleAccess,
         enablePublicAccess: formState.enablePublicAccess,
         region: formState.region.trim(),
+      }
+    case FILE_STORAGE_TYPE.CF_IMGBED:
+      return {
+        endpoint: formState.endpoint.trim(),
+        paramName: formState.paramName.trim() || 'file',
+        jsonPath: formState.jsonPath.trim() || '0.src',
+        customHeader: formState.customHeader.trim(),
+        domain: formState.domain.trim(),
       }
   }
 }
@@ -632,7 +699,7 @@ onMounted(() => {
         <div>
           <h2 class="text-[15.5px] font-semibold text-ink-primary">文件存储配置</h2>
           <p class="text-[12.5px] text-ink-muted">
-            支持本地磁盘、S3 对象存储、数据库、FTP 与 SFTP，切换主配置后上传立即热生效
+            支持 CloudFlare ImgBed 图床、本地磁盘、S3、数据库、FTP 与 SFTP；截图与图片自动重命名为 yyyyMMddHHmmss 时间戳格式
           </p>
         </div>
       </div>
@@ -972,7 +1039,54 @@ onMounted(() => {
           </div>
         </template>
 
-        <!-- 非 S3 存储器的可选自定义域名 -->
+        <!-- 自定义 Web 图床专属配置（对齐 PicGo web-uploader） -->
+        <template v-else-if="formState.storage === FILE_STORAGE_TYPE.CF_IMGBED">
+          <NFormItem path="endpoint" label="API 地址（上传接口 URL）">
+            <NInput
+              v-model:value="formState.endpoint"
+              placeholder="例如：https://你的域名/upload?authCode=你的密码"
+              :disabled="submitting"
+            />
+          </NFormItem>
+
+          <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+            <NFormItem path="paramName" label="POST 参数名" :show-require-mark="false">
+              <NInput
+                v-model:value="formState.paramName"
+                placeholder="默认 file"
+                :disabled="submitting"
+              />
+            </NFormItem>
+
+            <NFormItem path="jsonPath" label="JSON 路径" :show-require-mark="false">
+              <NInput
+                v-model:value="formState.jsonPath"
+                placeholder="默认 0.src（CloudFlare ImgBed）"
+                :disabled="submitting"
+              />
+            </NFormItem>
+          </div>
+
+          <NFormItem path="customHeader" label="自定义请求头（JSON，可选）" :show-require-mark="false">
+            <NInput
+              v-model:value="formState.customHeader"
+              type="textarea"
+              :rows="2"
+              placeholder='例如：{"Authorization": "Bearer 你的API_Token"}（已在 API 地址传 authCode 时可留空）'
+              :disabled="submitting"
+            />
+          </NFormItem>
+
+          <NFormItem path="domain" label="自定义 URL 前缀（可选）" :show-require-mark="false">
+            <NInput
+              v-model:value="formState.domain"
+              placeholder="返回相对路径时自动拼接，留空默认使用 API 地址的根域名"
+              :disabled="submitting"
+            />
+          </NFormItem>
+        </template>
+
+        <!-- 非 S3 / 非图床存储器的可选自定义域名 -->
         <NFormItem
           v-else
           path="domain"

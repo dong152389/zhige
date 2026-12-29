@@ -6,7 +6,6 @@
 import { onMounted, ref } from 'vue'
 import { NButton, NEmpty, NSpin, useDialog } from 'naive-ui'
 import {
-  ArrowLeft,
   Clock,
   ExternalLink,
   FileText,
@@ -21,7 +20,7 @@ import {
   purgeRecycleNode,
   restoreRecycleNode,
 } from '@/api/recycle'
-import SiteLayout from '@/layouts/SiteLayout.vue'
+import AdminLayout from '@/layouts/AdminLayout.vue'
 import { NOTE_NODE_TYPE_LABELS } from '@/types/note'
 import type { RecycleNodeItem } from '@/types/recycle'
 import { toastError, toastSuccess } from '@/utils/feedback'
@@ -105,18 +104,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <SiteLayout>
-    <div class="mx-auto max-w-[920px] px-4 py-10 sm:px-6 sm:py-12">
-      <!-- 顶部返回与标题 -->
-      <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+  <AdminLayout>
+    <div class="mx-auto max-w-[920px] px-4 py-8 sm:px-6 sm:py-10">
+      <!-- 顶部标题 -->
+      <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <RouterLink
-            to="/notes"
-            class="mb-3 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink-muted transition-colors hover:text-ink-primary"
-          >
-            <ArrowLeft :size="13.5" />
-            返回笔记目录
-          </RouterLink>
           <h1 class="text-[22px] font-bold tracking-tight text-ink-primary">回收站</h1>
           <p class="mt-1 text-[13.5px] text-ink-muted">
             仅展示主动删除的条目；恢复时仅还原同批次连带删除的子节点，30 天到期自动清理。
@@ -218,5 +210,5 @@ onMounted(() => {
         </div>
       </div>
     </div>
-  </SiteLayout>
+  </AdminLayout>
 </template>

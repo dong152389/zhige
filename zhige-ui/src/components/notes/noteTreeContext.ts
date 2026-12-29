@@ -22,6 +22,7 @@ export interface NoteTreeContext {
   onSelectNode: (node: NoteTreeNode) => void
   openCreateChild: (parent: NoteTreeNode) => void
   openEditNode: (node: NoteTreeNode) => void
+  confirmDiscardDraft: (node: NoteTreeNode) => void
   confirmDeleteNode: (node: NoteTreeNode) => void
   startDrag: (nodeId: string) => void
   updateDragOver: (targetId: string, position: DropPosition) => void

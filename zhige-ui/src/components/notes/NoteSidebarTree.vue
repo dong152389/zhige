@@ -33,6 +33,7 @@ import { ApiError } from '@/api/http'
 import {
   createNoteNode,
   deleteNoteNode,
+  discardNoteDraft,
   getNoteTaxonomies,
   importMarkdownNote,
   moveNoteNode,
@@ -40,6 +41,7 @@ import {
 } from '@/api/notes'
 import type {
   DropPosition,
+  NoteDraft,
   NoteNodeType,
   NoteTreeNode,
   NoteVisibility,
@@ -89,6 +91,7 @@ const emit = defineEmits<{
   (e: 'node-created', node: NoteTreeNode): void
   (e: 'node-updated', node: NoteTreeNode): void
   (e: 'node-deleted', node: NoteTreeNode): void
+  (e: 'draft-discarded', payload: { node: NoteTreeNode; draft: NoteDraft }): void
   (e: 'request-refresh'): void
 }>()
 
@@ -539,6 +542,29 @@ async function submitNodeForm(): Promise<void> {
 }
 
 /**
+ * 弹出二次确认框并放弃指定已发布文档的未发布草稿，将其还原为当前线上已发布版本。
+ *
+ * @param node 存在未发布草稿的文档节点
+ */
+function confirmDiscardDraft(node: NoteTreeNode): void {
+  dialog.warning({
+    title: `还原「${node.title}」的未发布草稿？`,
+    content: '将丢弃该文档所有尚未发布的草稿改动，还原为当前线上已发布版本，此操作不可撤销。',
+    positiveText: '确认还原',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      try {
+        const draft = await discardNoteDraft(node.id)
+        toastSuccess(`已将「${draft.title}」还原为已发布版本`)
+        emit('draft-discarded', { node, draft })
+      } catch (error: unknown) {
+        toastError(error instanceof ApiError ? error.message : '还原草稿失败，请稍后重试')
+      }
+    },
+  })
+}
+
+/**
  * 弹出二次确认框并将指定节点（含其子节点）移入回收站。
  *
  * @param node 待删除的目录节点
@@ -769,6 +795,7 @@ provide(NOTE_TREE_CTX_KEY, {
   onSelectNode: (node) => emit('select-node', node),
   openCreateChild,
   openEditNode,
+  confirmDiscardDraft,
   confirmDeleteNode,
   startDrag,
   updateDragOver,

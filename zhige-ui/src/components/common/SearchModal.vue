@@ -11,13 +11,12 @@ import {
   CornerDownLeft,
   FileText,
   Home,
+  LayoutDashboard,
   Loader2,
   Lock,
   RefreshCw,
   Search,
-  Settings,
   Sparkles,
-  Trash2,
   X,
 } from 'lucide-vue-next'
 import { ApiError } from '@/api/http'
@@ -38,7 +37,7 @@ interface QuickEntry {
   title: string
   subtitle: string
   to: string
-  icon: 'home' | 'notes' | 'recycle' | 'settings'
+  icon: 'home' | 'notes' | 'admin'
 }
 
 const props = withDefaults(
@@ -89,22 +88,13 @@ const quickEntries = computed<QuickEntry[]>(() => {
     },
   ]
   if (authStore.isAuthenticated) {
-    base.push(
-      {
-        id: 'nav-recycle',
-        title: '回收站',
-        subtitle: '查看并恢复 30 天内删除的文档或目录',
-        to: '/recycle',
-        icon: 'recycle',
-      },
-      {
-        id: 'nav-settings',
-        title: '站点与账号设置',
-        subtitle: '修改站点名称、标语、上传上限与登录密码',
-        to: '/settings',
-        icon: 'settings',
-      },
-    )
+    base.push({
+      id: 'nav-admin',
+      title: '进入管理后台',
+      subtitle: '管理目录与文档写作、回收站及站点设置',
+      to: '/admin/notes',
+      icon: 'admin',
+    })
   }
   return base
 })
@@ -488,8 +478,7 @@ onBeforeUnmount(() => {
                   <span class="search-item-icon">
                     <Home v-if="item.icon === 'home'" :size="15" />
                     <BookOpen v-else-if="item.icon === 'notes'" :size="15" />
-                    <Trash2 v-else-if="item.icon === 'recycle'" :size="15" />
-                    <Settings v-else :size="15" />
+                    <LayoutDashboard v-else :size="15" />
                   </span>
                   <span class="search-item-text">
                     <span class="search-item-title">{{ item.title }}</span>

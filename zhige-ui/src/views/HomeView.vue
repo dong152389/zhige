@@ -8,7 +8,6 @@ import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { NPagination } from 'naive-ui'
 import {
   ArrowRight,
-  FilePlus2,
   FileText,
   Layers,
   Lock,
@@ -16,7 +15,6 @@ import {
   X,
 } from 'lucide-vue-next'
 import { ApiError } from '@/api/http'
-import { createNoteNode } from '@/api/notes'
 import { getHomeArticles, getHomeData } from '@/api/site'
 import CategoryListCard from '@/components/home/CategoryListCard.vue'
 import HomeShowcasePanel from '@/components/home/HomeShowcasePanel.vue'
@@ -25,7 +23,6 @@ import SiteLayout from '@/layouts/SiteLayout.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
 import type { HomeData, RecentDoc } from '@/types/site'
-import { toastError, toastSuccess } from '@/utils/feedback'
 import { formatDate, formatWordCount } from '@/utils/format'
 import { getHueStyle } from '@/utils/palette'
 import { isTaxonomyEqual } from '@/utils/taxonomy'
@@ -40,7 +37,6 @@ const siteStore = useSiteStore()
 const loading = ref(true)
 const errorMessage = ref('')
 const home = ref<HomeData | null>(null)
-const creatingNote = ref(false)
 
 const articles = ref<RecentDoc[]>([])
 const articleTotal = ref(0)
@@ -280,32 +276,6 @@ async function loadHomeAndArticles(): Promise<void> {
   }
 }
 
-/**
- * 快速创建一篇新的公开笔记并直接跳转至原地编辑视图。
- *
- * @returns 异步创建与跳转完成后的 Promise
- */
-async function handleCreateFirstNote(): Promise<void> {
-  if (creatingNote.value) return
-  creatingNote.value = true
-  try {
-    const created = await createNoteNode({
-      nodeType: 'DOC',
-      title: '未命名笔记',
-      visibility: 'PUBLIC',
-    })
-    toastSuccess('已创建新笔记')
-    await router.push({
-      path: `/notes/${encodeURIComponent(created.slug)}`,
-      query: { edit: '1', _r: String(Date.now()) },
-    })
-  } catch (error: unknown) {
-    toastError(error instanceof ApiError ? error.message : '新建笔记失败')
-  } finally {
-    creatingNote.value = false
-  }
-}
-
 watch(
   [activeCategory, activeTag, currentPage],
   () => {
@@ -392,17 +362,6 @@ onMounted(() => {
                 <span>{{ home.showcaseSections.length }} 大专题</span>
               </template>
             </span>
-
-            <button
-              v-if="authStore.isAuthenticated"
-              type="button"
-              :disabled="creatingNote"
-              class="home-masthead-cta"
-              @click="handleCreateFirstNote"
-            >
-              <FilePlus2 :size="13.5" />
-              <span>新建笔记</span>
-            </button>
           </div>
         </header>
 
@@ -413,9 +372,7 @@ onMounted(() => {
           :total-published-docs="home.totalPublishedDocs"
           :first-doc-slug="home.firstDocSlug"
           :loading="loading"
-          :creating-note="creatingNote"
           class="mb-9 sm:mb-10"
-          @create-note="handleCreateFirstNote"
         />
 
         <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -645,22 +602,8 @@ onMounted(() => {
               <template v-else>
                 <h3 class="mt-4 text-[15px] font-semibold text-ink-primary">还没有已发布的文章</h3>
                 <p class="mt-1.5 max-w-[360px] text-[13px] leading-[1.6] text-ink-muted">
-                  {{
-                    authStore.isAuthenticated
-                      ? '点击下方按钮创建第一篇笔记，编写并发布后即会出现在这里。'
-                      : '站长正在整理内容，请稍后再来看看。'
-                  }}
+                  站长正在整理内容，请稍后再来看看。
                 </p>
-                <button
-                  v-if="authStore.isAuthenticated"
-                  type="button"
-                  :disabled="creatingNote"
-                  class="mt-5 inline-flex h-9 items-center gap-1.5 rounded-control bg-accent px-4 text-[13px] font-medium text-[var(--zg-text-on-accent)] cursor-pointer transition-colors hover:bg-accent-hover disabled:opacity-50"
-                  @click="handleCreateFirstNote"
-                >
-                  <FilePlus2 :size="14.5" />
-                  新建第一篇笔记
-                </button>
               </template>
             </div>
           </section>

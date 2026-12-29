@@ -13,6 +13,7 @@ import {
   Lock,
   Pencil,
   Plus,
+  RotateCcw,
   Trash2,
 } from 'lucide-vue-next'
 import type { DropPosition, NoteTreeNode } from '@/types/note'
@@ -211,6 +212,16 @@ function handleRowClick(): void {
 
       <!-- 站长态 hover 操作栏 -->
       <span v-if="ctx.ownerMode.value" class="nsn-actions" @click.stop>
+        <button
+          v-if="isDoc && node.isPublished && node.hasUnpublishedChanges"
+          type="button"
+          class="nsn-act-btn is-warn"
+          title="放弃未发布草稿，还原为已发布版"
+          aria-label="还原未发布草稿"
+          @click="ctx.confirmDiscardDraft(node)"
+        >
+          <RotateCcw :size="11.5" />
+        </button>
         <button
           v-if="canAddChild"
           type="button"
@@ -480,6 +491,11 @@ function handleRowClick(): void {
 .nsn-act-btn:hover {
   background-color: var(--zg-bg-elevated);
   color: var(--zg-text-primary);
+}
+
+.nsn-act-btn.is-warn:hover {
+  background-color: var(--zg-status-warn-bg);
+  color: var(--zg-status-warn);
 }
 
 .nsn-act-btn.is-danger:hover {

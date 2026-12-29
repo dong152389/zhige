@@ -47,3 +47,20 @@ zhige:
       url: ${ZHIGE_MEILI_URL:http://127.0.0.1:7700}
       api-key: ${ZHIGE_MEILI_API_KEY:}
       index-name: ${ZHIGE_MEILI_INDEX:zhige_docs}
+  anti-crawl:
+    enabled: ${ZHIGE_ANTI_CRAWL_ENABLED:true}
+    signature-required: ${ZHIGE_ANTI_CRAWL_SIGNATURE_REQUIRED:true}
+    sign-secret: ${ZHIGE_ANTI_CRAWL_SIGN_SECRET:zhige-ac-v2-default-sign-salt-2026}
+    timestamp-skew-seconds: ${ZHIGE_ANTI_CRAWL_TS_SKEW:90}
+    nonce-ttl-seconds: ${ZHIGE_ANTI_CRAWL_NONCE_TTL:180}
+    strike-threshold: ${ZHIGE_ANTI_CRAWL_STRIKE_THRESHOLD:5}
+    strike-window-seconds: ${ZHIGE_ANTI_CRAWL_STRIKE_WINDOW:600}
+    ip-ban-minutes: ${ZHIGE_ANTI_CRAWL_IP_BAN_MINUTES:60}
+    honeypot-ban-hours: ${ZHIGE_ANTI_CRAWL_HONEYPOT_BAN_HOURS:24}
+    global-per-ip-per-minute: ${ZHIGE_ANTI_CRAWL_GLOBAL_RPM:90}
+    global-per-ip-burst-5s: ${ZHIGE_ANTI_CRAWL_GLOBAL_BURST_5S:25}
+    public-list-per-ip-per-minute: ${ZHIGE_ANTI_CRAWL_PUBLIC_RPM:30}
+    article-read-per-ip-per-minute: ${ZHIGE_ANTI_CRAWL_ARTICLE_RPM:20}
+    max-page-depth: ${ZHIGE_ANTI_CRAWL_MAX_PAGE:50}
+    max-page-size: ${ZHIGE_ANTI_CRAWL_MAX_SIZE:50}
+    file-hotlink-protection: ${ZHIGE_ANTI_CRAWL_FILE_HOTLINK:true}

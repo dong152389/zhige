@@ -186,4 +186,24 @@ class FileConfigServiceTest {
         verify(fileClientFactory).removeFileClient(5L);
         assertThat(result.getUrl()).isEqualTo("/api/files/5/get/test/2026/12/sample.png");
     }
+
+    /**
+     * 验证新增自定义 Web 图床配置会拦截非法的 JSON 请求头格式。
+     */
+    @Test
+    void createCfImgBedConfigValidatesParameters() {
+        FileConfigSaveRequest invalid = FileConfigSaveRequest.builder()
+                .name("图床非法请求头")
+                .storage(FileStorageEnum.CF_IMGBED.getStorage())
+                .config(Map.of(
+                        "endpoint", "https://cfbed.example.com/upload",
+                        "customHeader", "not-json"
+                ))
+                .build();
+
+        assertThatThrownBy(() -> fileConfigService.createFileConfig(invalid))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getErrorCode().getCode())
+                .isEqualTo(ErrorCodeConstants.FILE_CONFIG_PARAM_INVALID.getCode());
+    }
 }

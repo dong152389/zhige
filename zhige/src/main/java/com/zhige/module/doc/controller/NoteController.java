@@ -67,11 +67,12 @@ public class NoteController {
     }
 
     /**
-     * 根据路径标识（slug）获取文档阅读详情。
+     * 根据路径标识（slug）获取文档阅读详情（需登录后访问）。
      *
      * @param slug 文档路径标识
      * @return 文档正文、大纲、面包屑及上下篇导航信息
      */
+    @RequireAuth
     @GetMapping("/by-slug/{slug}")
     public Result<NoteDetailVO> getBySlug(@PathVariable String slug) {
         return Result.ok(noteReaderService.getNoteBySlug(slug, UserContext.getUserId() != null));
@@ -178,6 +179,18 @@ public class NoteController {
             @Valid @RequestBody SaveDraftRequest request
     ) {
         return Result.ok(noteEditService.saveDraft(docId, request));
+    }
+
+    /**
+     * 放弃未发布的草稿修改，将草稿还原为当前已发布版本并清除未发布改动标记。
+     *
+     * @param docId 文档 ID
+     * @return 还原后的文档草稿视图对象
+     */
+    @RequireAuth
+    @PostMapping("/{docId}/draft/discard")
+    public Result<NoteDraftVO> discardDraft(@PathVariable Long docId) {
+        return Result.ok(noteEditService.discardDraft(docId));
     }
 
     /**

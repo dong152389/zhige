@@ -12,6 +12,8 @@ export const FILE_STORAGE_TYPE = {
   SFTP: 12,
   /** S3 兼容对象存储 */
   S3: 20,
+  /** CloudFlare ImgBed 开源图床 */
+  CF_IMGBED: 30,
 } as const
 
 /** 文件存储器类型编码联合类型 */
@@ -29,8 +31,14 @@ export interface FileStorageOption {
   description: string
 }
 
-/** 支持的五种文件存储器选项列表 */
+/** 支持的文件存储器选项列表 */
 export const FILE_STORAGE_OPTIONS: readonly FileStorageOption[] = [
+  {
+    value: FILE_STORAGE_TYPE.CF_IMGBED,
+    label: '自定义 Web 图床',
+    code: 'CF_IMGBED',
+    description: '兼容 PicGo web-uploader 协议与 CloudFlare ImgBed，填写上传 API 地址即可对接，图片自动按 yyyyMMddHHmmss 重命名',
+  },
   {
     value: FILE_STORAGE_TYPE.LOCAL,
     label: '本地磁盘存储',
@@ -132,6 +140,20 @@ export interface S3StorageConfig {
   enablePublicAccess: boolean
   /** 区域标识（可选，留空自动从节点地址识别） */
   region: string
+}
+
+/** 自定义 Web 图床配置参数（对齐 PicGo web-uploader 协议） */
+export interface CfImgBedStorageConfig {
+  /** 图床上传 API 完整地址（如 https://img.example.com/upload?authCode=xxx） */
+  endpoint: string
+  /** POST 文件字段名（默认 file） */
+  paramName: string
+  /** 响应 JSON 图片链接提取路径（默认 0.src） */
+  jsonPath: string
+  /** 可选自定义请求头（JSON 对象格式，如 {"Authorization":"Bearer xxx"}） */
+  customHeader: string
+  /** 可选自定义 URL 前缀（返回相对路径时用于拼接，留空自动使用 API 地址域名） */
+  domain: string
 }
 
 /** 具体存储器配置参数联合类型 */

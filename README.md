@@ -103,5 +103,5 @@ keytool -genkeypair -v -keystore zhige-release.jks -storetype PKCS12 \
 
 ### 3. 触发打包与手机下载安装
 
-- **手动打包**：进入 GitHub 仓库 **Actions → Build Android APK → Run workflow**，构建完成后在页面底部的 **Artifacts** 下载 `zhige-android-*.zip` 解压得到 APK（勾选 `create_release` 可同步发布到 Releases）。
+- **手动打包**：进入 GitHub 仓库 **Actions → Build Android APK → Run workflow**，构建完成后会自动发布到 **Releases**（手机可直接下载 `.apk` 安装），同时也会在本次运行页底部的 **Artifacts** 保留一份备份。
 - **发版自动打包**：推送 `v*` 标签（如 `git tag v2.1.0 && git push origin v2.1.0`），工作流会自动编译并上传 APK 至对应 **GitHub Release**，手机直接访问 Releases 页面下载安装即可。

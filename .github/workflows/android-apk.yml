@@ -20,9 +20,9 @@ on:
         required: false
         type: string
       create_release:
-        description: "手动触发时是否同步创建/更新 GitHub Release（推送 v* 标签时默认自动发布）"
+        description: "手动触发时是否同步创建/更新 GitHub Release（默认开启，推送 v* 标签时也自动发布）"
         required: false
-        default: false
+        default: true
         type: boolean
 
 concurrency:
@@ -223,8 +223,10 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.config.outputs.release_tag }}
+          target_commitish: ${{ github.sha }}
           name: "知阁 Android ${{ steps.config.outputs.release_tag }}"
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
             ${{ steps.package.outputs.apk_path }}
             ${{ steps.package.outputs.sha256_path }}

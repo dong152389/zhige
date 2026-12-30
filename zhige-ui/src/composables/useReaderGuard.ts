@@ -17,6 +17,8 @@ export interface ReaderGuardOptions {
   watermarkText: Ref<string>
   /** 当前文章标题（用于版权溯源提示） */
   articleTitle: Ref<string>
+  /** 是否启用阅读防爬保护（管理员进入原地编辑态时自动暂停，退出后恢复） */
+  enabled?: Ref<boolean>
 }
 
 const WATERMARK_ATTR = 'data-zg-wm-layer'
@@ -83,8 +85,25 @@ export function useReaderGuard(options: ReaderGuardOptions): void {
   let themeObserver: MutationObserver | null = null
   let syncingWatermark = false
 
+  /** 判断当前是否处于启用阅读保护的激活态 */
+  function isGuardEnabled(): boolean {
+    return options.enabled ? options.enabled.value : true
+  }
+
+  /** 卸载当前水印节点并停止 DOM 防篡改监听 */
+  function teardownWatermark(): void {
+    domObserver?.disconnect()
+    domObserver = null
+    watermarkEl?.remove()
+    watermarkEl = null
+  }
+
   /** 在目标容器内挂载或刷新自愈式水印层 */
   function mountOrRefreshWatermark(): void {
+    if (!isGuardEnabled()) {
+      teardownWatermark()
+      return
+    }
     const host = options.containerRef.value
     if (!host || syncingWatermark) return
 
@@ -130,11 +149,12 @@ export function useReaderGuard(options: ReaderGuardOptions): void {
   /** 启动 MutationObserver 监听，防止通过开发者工具隐藏或删除水印层 */
   function startDomObserver(): void {
     domObserver?.disconnect()
+    if (!isGuardEnabled()) return
     const host = options.containerRef.value
     if (!host) return
 
     domObserver = new MutationObserver(() => {
-      if (syncingWatermark) return
+      if (syncingWatermark || !isGuardEnabled()) return
       if (!watermarkEl || !host.contains(watermarkEl)) {
         mountOrRefreshWatermark()
         return
@@ -154,6 +174,7 @@ export function useReaderGuard(options: ReaderGuardOptions): void {
 
   /** 拦截保存网页、打印导出及查看源码快捷键 */
   function handleKeyDown(event: KeyboardEvent): void {
+    if (!isGuardEnabled()) return
     const mod = event.ctrlKey || event.metaKey
     if (!mod) return
     const key = event.key.toLowerCase()
@@ -166,6 +187,7 @@ export function useReaderGuard(options: ReaderGuardOptions): void {
 
   /** 拦截正文内图片右键保存与拖拽另存 */
   function handleContextMenu(event: MouseEvent): void {
+    if (!isGuardEnabled()) return
     const target = event.target as HTMLElement | null
     if (!target) return
     if (target.tagName === 'IMG' && options.containerRef.value?.contains(target)) {
@@ -175,6 +197,7 @@ export function useReaderGuard(options: ReaderGuardOptions): void {
 
   /** 拦截正文内图片拖拽行为 */
   function handleDragStart(event: DragEvent): void {
+    if (!isGuardEnabled()) return
     const target = event.target as HTMLElement | null
     if (target && target.tagName === 'IMG' && options.containerRef.value?.contains(target)) {
       event.preventDefault()
@@ -183,6 +206,7 @@ export function useReaderGuard(options: ReaderGuardOptions): void {
 
   /** 对门户正文区的大段非代码复制进行节制保护（代码块内复制完全放行） */
   function handleCopy(event: ClipboardEvent): void {
+    if (!isGuardEnabled()) return
     const host = options.containerRef.value
     if (!host) return
     const selection = window.getSelection()
@@ -208,8 +232,12 @@ export function useReaderGuard(options: ReaderGuardOptions): void {
   }
 
   watch(
-    () => [options.containerRef.value, options.watermarkText.value],
+    () => [options.containerRef.value, options.watermarkText.value, isGuardEnabled()],
     () => {
+      if (!isGuardEnabled()) {
+        teardownWatermark()
+        return
+      }
       mountOrRefreshWatermark()
       startDomObserver()
     },

@@ -31,7 +31,7 @@ withDefaults(
   defineProps<{
     /** 是否在移动端/平板端显示左侧目录抽屉触发按钮。 */
     showSidebarToggle?: boolean
-    /** 预留兼容属性；全站顶栏现已统一最大宽度以消除路由切换水平位移。 */
+    /** 预留兼容属性；全站顶栏现已统一采用全宽流式布局以自适应大分辨率并消除路由切换水平位移。 */
     fluid?: boolean
   }>(),
   {
@@ -266,7 +266,7 @@ onBeforeUnmount(() => {
 <template>
   <header class="zg-glass-header sticky top-0 z-40">
     <div
-      class="mx-auto flex h-full w-full max-w-[1520px] items-center justify-between gap-3 px-4 sm:px-6 lg:gap-4 lg:px-8"
+      class="flex h-full w-full items-center justify-between gap-3 px-4 sm:px-6 lg:gap-4 lg:px-7 xl:px-8"
     >
       <!-- 左侧区域：移动端目录开关 + Logo/站点名（平板端附带紧凑导航，桌面端等权重占位） -->
       <div class="flex shrink-0 items-center gap-2 sm:gap-3 lg:flex-1 lg:shrink">

@@ -10,6 +10,7 @@ import com.zhige.module.site.vo.RecentDocVO;
 import com.zhige.module.site.vo.ShowcaseDocVO;
 import com.zhige.module.site.vo.SiteInfoVO;
 import com.zhige.security.UserContext;
+import com.zhige.security.annotation.RequireAdmin;
 import com.zhige.security.annotation.RequireAuth;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -58,30 +59,30 @@ public class SiteController {
     }
 
     /**
-     * 更新站点名称、标语、上传大小上限及顶栏自定义外链配置。
+     * 更新站点名称、标语、上传大小上限及顶栏自定义外链配置（仅管理员可操作）。
      *
      * @param request 站点设置更新请求体
      * @return 更新后的站点信息视图对象
      */
-    @RequireAuth
+    @RequireAdmin
     @PutMapping("/site/settings")
     public Result<SiteInfoVO> updateSiteSettings(@Valid @RequestBody UpdateSiteSettingsRequest request) {
         return Result.ok(siteConfigService.updateSiteSettings(request));
     }
 
     /**
-     * 获取首页聚合数据，包括站点信息、顶层栏目导览、专题展板、分类标签统计及最新文章列表（需登录后访问）。
+     * 获取首页聚合数据，包括站点信息、顶层栏目导览、专题展板、分类标签统计及最新文章列表（需登录后访问；仅管理员可见私密内容）。
      *
      * @return 首页聚合视图对象
      */
     @RequireAuth
     @GetMapping("/home")
     public Result<HomeVO> getHome() {
-        return Result.ok(siteHomeService.getHome(UserContext.getUserId() != null));
+        return Result.ok(siteHomeService.getHome(UserContext.isAdmin()));
     }
 
     /**
-     * 按顶层栏目或子分组查询首页专题展板的文档列表（需登录后访问）。
+     * 按顶层栏目或子分组查询首页专题展板的文档列表（需登录后访问；仅管理员可见私密内容）。
      *
      * @param sectionId  顶层栏目节点 ID
      * @param subGroupId 可选的子分组节点 ID
@@ -96,11 +97,11 @@ public class SiteController {
             @RequestParam(defaultValue = "6") int limit
     ) {
         return Result.ok(siteHomeService.listSectionDocs(
-                sectionId, subGroupId, limit, UserContext.getUserId() != null));
+                sectionId, subGroupId, limit, UserContext.isAdmin()));
     }
 
     /**
-     * 按文章分类与标签筛选并分页查询首页已发布文章列表（需登录后访问）。
+     * 按文章分类与标签筛选并分页查询首页已发布文章列表（需登录后访问；仅管理员可见私密内容）。
      *
      * @param category 可选的文章分类名称
      * @param tag      可选的标签名称
@@ -116,6 +117,6 @@ public class SiteController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "12") int size
     ) {
-        return Result.ok(siteHomeService.listHomeArticles(category, tag, page, size, UserContext.getUserId() != null));
+        return Result.ok(siteHomeService.listHomeArticles(category, tag, page, size, UserContext.isAdmin()));
     }
 }

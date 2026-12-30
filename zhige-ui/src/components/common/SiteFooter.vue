@@ -20,7 +20,7 @@ interface PersonalSiteLink {
 
 withDefaults(
   defineProps<{
-    /** 是否与三栏阅读页同宽（1520px），默认采用首页标准版心（1200px） */
+    /** 是否与三栏阅读页同宽（全宽自适应），默认采用首页响应式版心（1280px / 2xl 1440px） */
     fluid?: boolean
   }>(),
   {
@@ -73,7 +73,7 @@ function scrollToTop(): void {
 </script>
 
 <template>
-  <footer class="sf-root" role="contentinfo">
+  <footer class="sf-root" :class="{ 'is-fluid': fluid }" role="contentinfo">
     <div class="sf-inner" :class="{ 'is-fluid': fluid }">
       <!-- 左侧：克制触感「回到顶部」控件 -->
       <div class="sf-left">
@@ -128,6 +128,10 @@ function scrollToTop(): void {
   transition: var(--zg-theme-transition);
 }
 
+.sf-root.is-fluid {
+  margin-top: 0;
+}
+
 /* 顶部发丝分隔线中央微弱品牌高光 */
 .sf-root::before {
   content: "";
@@ -146,13 +150,26 @@ function scrollToTop(): void {
   align-items: center;
   justify-content: space-between;
   gap: 16px 24px;
-  max-width: 1200px;
+  max-width: 1280px;
   margin: 0 auto;
   padding: 16px 24px;
 }
 
+@media (min-width: 1536px) {
+  .sf-inner:not(.is-fluid) {
+    max-width: 1440px;
+  }
+}
+
 .sf-inner.is-fluid {
-  max-width: 1520px;
+  max-width: none;
+  padding: 16px 24px;
+}
+
+@media (min-width: 1024px) {
+  .sf-inner.is-fluid {
+    padding: 16px 32px;
+  }
 }
 
 .sf-left {

@@ -299,7 +299,7 @@ onMounted(() => {
 <template>
   <SiteLayout>
     <!-- 主内容区域：紧凑刊头 + 一体化专题导览 Bento + 双栏博客流 -->
-    <div class="mx-auto max-w-[1200px] px-4 pb-12 pt-6 sm:px-6 sm:pt-7">
+    <div class="mx-auto max-w-[1280px] 2xl:max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 sm:pt-7">
       <!-- 错误态 -->
       <div
         v-if="errorMessage && !loading"
@@ -321,11 +321,11 @@ onMounted(() => {
           <div class="h-7 w-56 rounded-lg bg-elevated/80 animate-pulse" />
           <div class="h-7 w-40 rounded-full bg-elevated/80 animate-pulse" />
         </div>
-        <div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_328px]">
           <div class="h-[364px] rounded-[18px] border border-line bg-elevated/80 shadow-card animate-pulse" />
           <div class="h-[364px] rounded-[18px] border border-line bg-elevated/80 shadow-card animate-pulse" />
         </div>
-        <div class="grid grid-cols-1 items-start gap-5 pt-2 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div class="grid grid-cols-1 items-start gap-5 pt-2 lg:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_328px]">
           <div class="h-[420px] rounded-[18px] border border-line bg-elevated/80 shadow-card animate-pulse" />
           <div class="space-y-5">
             <div class="h-[196px] rounded-[16px] border border-line bg-elevated/80 shadow-card animate-pulse" />
@@ -375,7 +375,7 @@ onMounted(() => {
           class="mb-9 sm:mb-10"
         />
 
-        <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_328px]">
           <!-- 左主列：统一纸面文章流 -->
           <section ref="articlesSectionRef" class="min-w-0 scroll-mt-[80px]">
             <div class="mb-4 flex flex-wrap items-end justify-between gap-3 px-0.5">
@@ -505,7 +505,7 @@ onMounted(() => {
                       </span>
 
                       <span
-                        v-if="authStore.isAuthenticated && doc.visibility === 'PRIVATE'"
+                        v-if="authStore.isAdmin && doc.visibility === 'PRIVATE'"
                         class="inline-flex items-center gap-1 rounded-full border border-[var(--zg-callout-warning-border)] bg-[var(--zg-callout-warning-bg)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--zg-callout-warning-title)]"
                       >
                         <Lock :size="10" />

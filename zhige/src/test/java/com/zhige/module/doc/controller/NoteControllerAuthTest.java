@@ -4,12 +4,22 @@ import com.zhige.common.api.ErrorCodeConstants;
 import com.zhige.common.api.Result;
 import com.zhige.common.exception.BizException;
 import com.zhige.config.ZhigeProperties;
+import com.zhige.module.doc.dto.CreateDocNodeRequest;
+import com.zhige.module.doc.dto.MoveDocNodeRequest;
+import com.zhige.module.doc.dto.PublishDocRequest;
+import com.zhige.module.doc.dto.SaveDraftRequest;
+import com.zhige.module.doc.dto.UpdateDocNodeRequest;
 import com.zhige.module.doc.service.NoteEditService;
 import com.zhige.module.doc.service.NoteReaderService;
 import com.zhige.module.doc.service.NoteTreeService;
+import com.zhige.module.file.controller.FileController;
+import com.zhige.module.file.service.FileUploadService;
+import com.zhige.module.recycle.controller.RecycleController;
+import com.zhige.module.recycle.service.RecycleService;
 import com.zhige.module.search.controller.SearchController;
 import com.zhige.module.search.service.SearchFacadeService;
 import com.zhige.module.site.controller.SiteController;
+import com.zhige.module.site.dto.UpdateSiteSettingsRequest;
 import com.zhige.module.site.service.SiteConfigService;
 import com.zhige.module.site.service.SiteHomeService;
 import com.zhige.module.site.vo.SiteInfoVO;
@@ -29,12 +39,14 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.lang.reflect.Method;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -65,6 +77,12 @@ class NoteControllerAuthTest {
     private SearchFacadeService searchFacadeService;
 
     @Mock
+    private RecycleService recycleService;
+
+    @Mock
+    private FileUploadService fileUploadService;
+
+    @Mock
     private BanService banService;
 
     @Mock
@@ -75,6 +93,8 @@ class NoteControllerAuthTest {
     private NoteController noteController;
     private SiteController siteController;
     private SearchController searchController;
+    private RecycleController recycleController;
+    private FileController fileController;
 
     /**
      * 初始化 JWT 服务、鉴权拦截器及目标控制器实例。
@@ -88,6 +108,8 @@ class NoteControllerAuthTest {
         noteController = new NoteController(noteReaderService, noteTreeService, noteEditService);
         siteController = new SiteController(siteConfigService, siteHomeService);
         searchController = new SearchController(searchFacadeService);
+        recycleController = new RecycleController(recycleService);
+        fileController = new FileController(fileUploadService);
     }
 
     /**
@@ -179,5 +201,91 @@ class NoteControllerAuthTest {
         assertThat(result.getData().getTitle()).isEqualTo("知阁");
         assertThat(result.getData().getNavLinks()).isEmpty();
         assertThat(result.getData().getNavSectionIds()).isNull();
+    }
+
+    /**
+     * 验证普通登录用户（USER）禁止调用所有文档编辑、目录管理、回收站、站点设置与图片上传接口，
+     * 并在只读接口中严格按非管理员视图隔离私密与未发布文档。
+     *
+     * @throws Exception 反射定位控制器方法失败时抛出
+     */
+    @Test
+    void regularUserBlockedFromAdminEditEndpointsAndIsolatedOnReadEndpoints() throws Exception {
+        String userToken = jwtTokenService.createAccessToken(2002L, "reader", "USER");
+        when(banService.isBanned(2002L)).thenReturn(false);
+
+        List<HandlerMethod> adminOnlyHandlers = List.of(
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("getTaxonomies")),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("createNode", CreateDocNodeRequest.class)),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("importMarkdown", MultipartFile.class, String.class, String.class)),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("updateNode", Long.class, UpdateDocNodeRequest.class)),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("moveNode", Long.class, MoveDocNodeRequest.class)),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("deleteNode", Long.class)),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("getDraft", Long.class)),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("saveDraft", Long.class, SaveDraftRequest.class)),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("discardDraft", Long.class)),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("publish", Long.class, PublishDocRequest.class)),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("listVersions", Long.class)),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("getVersionDetail", Long.class, Long.class)),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("restoreVersion", Long.class, Long.class)),
+                new HandlerMethod(recycleController, RecycleController.class.getDeclaredMethod("getRecycleNodes")),
+                new HandlerMethod(siteController, SiteController.class.getDeclaredMethod("updateSiteSettings", UpdateSiteSettingsRequest.class)),
+                new HandlerMethod(fileController, FileController.class.getDeclaredMethod("upload", MultipartFile.class))
+        );
+
+        for (HandlerMethod handlerMethod : adminOnlyHandlers) {
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/admin-only");
+            request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + userToken);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            assertThatThrownBy(() -> authInterceptor.preHandle(request, response, handlerMethod))
+                    .isInstanceOf(BizException.class)
+                    .extracting(ex -> ((BizException) ex).getErrorCode())
+                    .isEqualTo(ErrorCodeConstants.ADMIN_PERMISSION_REQUIRED);
+        }
+
+        // 验证普通登录用户读取目录、正文与检索时仅传递 includeAll/includePrivate = false
+        MockHttpServletRequest readReq = new MockHttpServletRequest("GET", "/api/notes/tree");
+        readReq.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + userToken);
+        HandlerMethod treeHandler = new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("getTree"));
+        assertThat(authInterceptor.preHandle(readReq, new MockHttpServletResponse(), treeHandler)).isTrue();
+        assertThat(UserContext.isAdmin()).isFalse();
+
+        noteController.getTree();
+        noteController.getBySlug("java-intro");
+        searchController.search("java", 1, 10);
+        verify(noteReaderService).getTree(false);
+        verify(noteReaderService).getNoteBySlug("java-intro", false);
+        verify(searchFacadeService).search("java", false, 1, 10);
+    }
+
+    /**
+     * 验证管理员（ADMIN）可正常访问所有文档编辑、草稿保存与发布接口。
+     *
+     * @throws Exception 反射定位控制器方法失败时抛出
+     */
+    @Test
+    void adminAllowedOnEditAndManagementEndpoints() throws Exception {
+        String adminToken = jwtTokenService.createAccessToken(1001L, "admin", "ADMIN");
+        when(banService.isBanned(1001L)).thenReturn(false);
+
+        List<HandlerMethod> adminHandlers = List.of(
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("getDraft", Long.class)),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("saveDraft", Long.class, SaveDraftRequest.class)),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("publish", Long.class, PublishDocRequest.class)),
+                new HandlerMethod(noteController, NoteController.class.getDeclaredMethod("createNode", CreateDocNodeRequest.class)),
+                new HandlerMethod(recycleController, RecycleController.class.getDeclaredMethod("getRecycleNodes")),
+                new HandlerMethod(fileController, FileController.class.getDeclaredMethod("upload", MultipartFile.class))
+        );
+
+        for (HandlerMethod handlerMethod : adminHandlers) {
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/admin-edit");
+            request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            assertThat(authInterceptor.preHandle(request, response, handlerMethod)).isTrue();
+            assertThat(UserContext.isAdmin()).isTrue();
+            UserContext.clear();
+        }
     }
 }

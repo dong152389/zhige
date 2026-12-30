@@ -12,7 +12,7 @@
 
   /* 布局尺寸 */
   --zg-header-height: 60px;
-  --zg-sidebar-width: 268px;
+  --zg-sidebar-width: 272px;
   --zg-toc-width: 224px;
   --zg-prose-max-width: 740px;
 
@@ -422,4 +422,15 @@
   /* 滚动条 */
   --zg-scrollbar-thumb: rgba(255, 255, 255, 0.14);
   --zg-scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
+}
+
+/* ==========================================================================
+   宽屏与高分辨率（2K / 4K）自适应布局尺寸令牌
+   ========================================================================== */
+@media (min-width: 1536px) {
+  :root {
+    --zg-sidebar-width: clamp(276px, 16.5vw, 336px);
+    --zg-toc-width: clamp(228px, 14vw, 288px);
+    --zg-prose-max-width: 780px;
+  }
 }

@@ -8,7 +8,7 @@ import com.zhige.module.file.client.FilePathUtils;
 import com.zhige.module.file.service.FileUploadService;
 import com.zhige.module.file.vo.FileUploadVO;
 import com.zhige.security.UserContext;
-import com.zhige.security.annotation.RequireAuth;
+import com.zhige.security.annotation.RequireAdmin;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -45,12 +45,12 @@ public class FileController {
     private final FileUploadService fileUploadService;
 
     /**
-     * 上传单张图片文件并返回文件访问元数据。
+     * 上传单张图片文件并返回文件访问元数据（仅管理员可操作）。
      *
      * @param file 前端上传的 multipart 图片文件
      * @return 包含文件 ID、访问 URL、原始文件名与大小等信息的响应结果
      */
-    @RequireAuth
+    @RequireAdmin
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Result<FileUploadVO> upload(@RequestParam("file") MultipartFile file) {
         return Result.ok(fileUploadService.uploadImage(UserContext.requireUserId(), file));

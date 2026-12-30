@@ -30,6 +30,65 @@ export function formatDateTime(value?: string | null): string {
 }
 
 /**
+ * 将 ISO / 时间字符串格式化为 `HH:mm`。
+ *
+ * @param value 待格式化的时间字符串
+ * @returns 格式化时分字符串，空值返回 `'—'`
+ */
+export function formatTimeOnly(value?: string | null): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  return `${hours}:${minutes}`
+}
+
+/**
+ * 计算时间轴按天分组的稳定键值与中文日期分组标题（如「今天」「昨天」「12月28日」「2025年10月18日」）。
+ *
+ * @param value 待分组的时间字符串
+ * @returns 包含稳定日期键 `key` 与中文展示标签 `label` 的对象
+ */
+export function formatTimelineDayLabel(value?: string | null): { key: string; label: string } {
+  if (!value) return { key: 'unknown', label: '未知日期' }
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return { key: value, label: value }
+  }
+
+  const key = formatDate(value)
+  const now = new Date()
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const targetStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+  const diffDays = Math.round((todayStart - targetStart) / (1000 * 60 * 60 * 24))
+
+  if (diffDays === 0) return { key, label: '今天' }
+  if (diffDays === 1) return { key, label: '昨天' }
+
+  const month = date.getMonth() + 1
+  const day = date.getDate()
+  if (date.getFullYear() === now.getFullYear()) {
+    return { key, label: `${month}月${day}日` }
+  }
+  return { key, label: `${date.getFullYear()}年${month}月${day}日` }
+}
+
+/**
+ * 将历史快照时间格式化为自然中文时间戳（如「今天 15:20」「昨天 20:05」「12月28日 14:30」）。
+ *
+ * @param value 快照创建时间字符串
+ * @returns 适合弹窗与标题栏展示的人性化快照时间戳
+ */
+export function formatSnapshotTimestamp(value?: string | null): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const { label } = formatTimelineDayLabel(value)
+  return `${label} ${formatTimeOnly(value)}`
+}
+
+/**
  * 格式化相对时间（用于搜索结果、首页文章列表）。
  *
  * @param value 待格式化的时间字符串

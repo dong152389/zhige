@@ -36,7 +36,7 @@ public class SearchController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size
     ) {
-        boolean includePrivate = UserContext.getUserId() != null;
+        boolean includePrivate = UserContext.isAdmin();
         return Result.ok(searchFacadeService.search(query, includePrivate, page, size));
     }
 }

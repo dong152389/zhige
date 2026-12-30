@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { onAuthExpired } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
+import { toastWarning } from '@/utils/feedback'
 import { resolveSafeRedirect } from '@/utils/format'
 
 /** 全站路由表定义：除登录页外所有页面均需登录后访问，未登录零内容暴露 */
@@ -44,25 +45,25 @@ const routes: RouteRecordRaw[] = [
     path: '/admin/notes',
     name: 'admin-notes-index',
     component: () => import('@/views/admin/AdminNotesView.vue'),
-    meta: { title: '文档管理 · 管理后台', requiresAuth: true },
+    meta: { title: '文档管理 · 管理后台', requiresAuth: true, requiresAdmin: true },
   },
   {
     path: '/admin/notes/:slug',
     name: 'admin-note-detail',
     component: () => import('@/views/admin/AdminNotesView.vue'),
-    meta: { title: '文档管理 · 管理后台', requiresAuth: true },
+    meta: { title: '文档管理 · 管理后台', requiresAuth: true, requiresAdmin: true },
   },
   {
     path: '/admin/recycle',
     name: 'admin-recycle',
     component: () => import('@/views/RecycleView.vue'),
-    meta: { title: '回收站 · 管理后台', requiresAuth: true },
+    meta: { title: '回收站 · 管理后台', requiresAuth: true, requiresAdmin: true },
   },
   {
     path: '/admin/settings',
     name: 'admin-settings',
     component: () => import('@/views/SettingsView.vue'),
-    meta: { title: '站点与设置 · 管理后台', requiresAuth: true },
+    meta: { title: '站点与设置 · 管理后台', requiresAuth: true, requiresAdmin: true },
   },
   {
     path: '/recycle',
@@ -131,6 +132,11 @@ router.beforeEach(async (to) => {
 
   if (to.name === 'init-account') {
     return { path: '/notes' }
+  }
+
+  if (to.meta.requiresAdmin && !authStore.isAdmin) {
+    toastWarning('仅管理员可访问管理后台')
+    return { path: '/' }
   }
 
   if (to.meta.guestOnly && authStore.isAuthenticated) {

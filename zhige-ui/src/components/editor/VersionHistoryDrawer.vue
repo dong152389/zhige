@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * 笔记发布历史版本抽屉组件。
- * 展示最近最多 50 版发布快照列表，支持与当前草稿进行行级 Diff 对比、仅看差异筛选以及回滚至草稿。
+ * 笔记历史快照抽屉组件（时间轴快照风）。
+ * 按发布日期分组展示最近最多 50 条历史快照时间轴，支持与当前草稿行级 Diff 对比、仅看差异筛选、回滚至草稿及放弃未发布改动。
  */
 import { computed, ref, watch } from 'vue'
 import {
@@ -10,16 +10,21 @@ import {
   NDrawerContent,
   NEmpty,
   NSpin,
-  NTag,
   useDialog,
 } from 'naive-ui'
 import { diffLines } from 'diff'
-import { History, RotateCcw } from 'lucide-vue-next'
+import { Clock, History, RotateCcw } from 'lucide-vue-next'
 import { discardNoteDraft, getNoteVersion, listNoteVersions, restoreNoteVersion } from '@/api/notes'
 import { ApiError } from '@/api/http'
 import type { NoteDraft, NoteVersionDetail, NoteVersionSummary } from '@/types/note'
 import { toastError, toastSuccess } from '@/utils/feedback'
-import { formatDateTime } from '@/utils/format'
+import {
+  formatDateTime,
+  formatRelativeTime,
+  formatSnapshotTimestamp,
+  formatTimeOnly,
+  formatTimelineDayLabel,
+} from '@/utils/format'
 
 const props = defineProps<{
   show: boolean
@@ -51,6 +56,16 @@ const restoring = ref(false)
 const discarding = ref(false)
 const onlyChanges = ref(false)
 
+/** 时间轴按天分组结构定义。 */
+interface TimelineDayGroup {
+  /** 稳定日期分组键（如 YYYY-MM-DD） */
+  key: string
+  /** 中文日期分组标题（如「今天」「昨天」「12月28日」） */
+  label: string
+  /** 当日按时间倒序排列的历史快照列表 */
+  items: NoteVersionSummary[]
+}
+
 /** 行级 Diff 视图单行数据结构。 */
 interface DiffRow {
   type: 'same' | 'added' | 'removed'
@@ -58,6 +73,51 @@ interface DiffRow {
   newLine: number | null
   text: string
 }
+
+/** 将历史快照列表按发布日期聚合为时间轴分组。 */
+const timelineGroups = computed<TimelineDayGroup[]>(() => {
+  const groups: TimelineDayGroup[] = []
+  const groupMap = new Map<string, TimelineDayGroup>()
+
+  for (const item of versions.value) {
+    const { key, label } = formatTimelineDayLabel(item.createdAt)
+    let group = groupMap.get(key)
+    if (!group) {
+      group = { key, label, items: [] }
+      groupMap.set(key, group)
+      groups.push(group)
+    }
+    group.items.push(item)
+  }
+
+  return groups
+})
+
+/**
+ * 为指定历史快照生成可读名称：优先取变更备注，其次回退为人性化快照时间戳。
+ *
+ * @param snapshot 历史快照摘要或详情对象
+ * @returns 适合弹窗与对比栏展示的快照名称
+ */
+function resolveSnapshotLabel(snapshot: Pick<NoteVersionSummary, 'changeLog' | 'createdAt'>): string {
+  const noteText = snapshot.changeLog?.trim()
+  if (noteText) return noteText
+  return formatSnapshotTimestamp(snapshot.createdAt)
+}
+
+/**
+ * 判断时间字符串是否属于今天，用于决定是否在时间轴节点旁补充相对时间提示。
+ *
+ * @param value 待判断的时间字符串
+ * @returns 属于今天时返回 true
+ */
+function isTodaySnapshot(value?: string | null): boolean {
+  return formatTimelineDayLabel(value).label === '今天'
+}
+
+const selectedSnapshotLabel = computed(() =>
+  selectedDetail.value ? resolveSnapshotLabel(selectedDetail.value) : '',
+)
 
 const diffData = computed<{
   rows: DiffRow[]
@@ -124,9 +184,9 @@ const visibleRows = computed<DiffRow[]>(() => {
 })
 
 /**
- * 拉取并缓存指定历史版本的详情快照。
+ * 拉取并缓存指定历史快照的正文详情。
  *
- * @param versionId 目标版本快照主键 ID
+ * @param versionId 目标快照主键 ID
  * @returns 异步加载完成后的 Promise
  */
 async function fetchVersionDetail(versionId: string): Promise<void> {
@@ -149,7 +209,7 @@ async function fetchVersionDetail(versionId: string): Promise<void> {
   } catch (error: unknown) {
     if (selectedVersionId.value === versionId) {
       selectedDetail.value = null
-      detailError.value = error instanceof ApiError ? error.message : '加载版本内容失败'
+      detailError.value = error instanceof ApiError ? error.message : '加载快照内容失败'
     }
   } finally {
     if (selectedVersionId.value === versionId) {
@@ -159,7 +219,7 @@ async function fetchVersionDetail(versionId: string): Promise<void> {
 }
 
 /**
- * 加载当前笔记的全部发布历史版本列表，并自动选中最新版本详情。
+ * 加载当前笔记的全部历史快照列表，并自动选中最新一条快照详情。
  *
  * @returns 异步加载完成后的 Promise
  */
@@ -178,28 +238,28 @@ async function loadVersions(): Promise<void> {
       selectedVersionId.value = null
     }
   } catch (error: unknown) {
-    listError.value = error instanceof ApiError ? error.message : '获取历史版本失败'
+    listError.value = error instanceof ApiError ? error.message : '获取历史快照失败'
     versions.value = []
   } finally {
     loadingList.value = false
   }
 }
 
-/** 弹出二次确认框，放弃当前所有未发布的草稿修改并还原为当前线上版本。 */
+/** 弹出二次确认框，放弃当前所有未发布的草稿修改并还原为当前线上内容。 */
 function confirmDiscardToPublished(): void {
   if (discarding.value) return
 
   dialog.warning({
-    title: `放弃未发布草稿，还原为线上 v${props.currentVersionNo}？`,
+    title: '放弃未发布草稿，还原为当前线上内容？',
     content:
-      '将丢弃当前所有未发布的草稿改动，并清除「有未发布的草稿」标记，此操作不可撤销。',
+      '将丢弃当前所有未发布的草稿改动，并清除「有未发布改动」标记，此操作不可撤销。',
     positiveText: '确认还原',
     negativeText: '取消',
     onPositiveClick: async () => {
       discarding.value = true
       try {
         const updatedDraft = await discardNoteDraft(props.docId)
-        toastSuccess(`已还原为线上版本 v${props.currentVersionNo}`)
+        toastSuccess('已还原为当前线上内容')
         emit('discarded', updatedDraft)
         emit('update:show', false)
       } catch (error: unknown) {
@@ -211,22 +271,23 @@ function confirmDiscardToPublished(): void {
   })
 }
 
-/** 弹出二次确认框，将当前选中的历史版本内容回滚写入草稿（不直接覆盖线上版本）。 */
+/** 弹出二次确认框，将当前选中的历史快照内容回滚写入草稿（不直接覆盖线上页面）。 */
 function confirmRestore(): void {
   const detail = selectedDetail.value
   if (!detail || restoring.value) return
 
+  const label = resolveSnapshotLabel(detail)
   dialog.warning({
-    title: `将版本 v${detail.versionNo} 回滚到当前草稿？`,
+    title: `回滚至「${label}」的快照？`,
     content:
-      '此操作只会将该版本的标题与正文写入当前草稿，不会立即覆盖线上已发布页面。请在确认内容无误后再点击「发布」。',
+      '此操作只会将该快照的标题与正文写入当前草稿，不会立即覆盖线上已发布页面。请在确认内容无误后再点击「发布」。',
     positiveText: '确认回滚至草稿',
     negativeText: '取消',
     onPositiveClick: async () => {
       restoring.value = true
       try {
         const updatedDraft = await restoreNoteVersion(props.docId, detail.id)
-        toastSuccess(`已将 v${detail.versionNo} 回滚至当前草稿`)
+        toastSuccess(`已将「${label}」快照回滚至当前草稿`)
         emit('restored', updatedDraft)
         emit('update:show', false)
       } catch (error: unknown) {
@@ -261,7 +322,7 @@ watch(
 <template>
   <NDrawer
     :show="show"
-    :width="920"
+    :width="940"
     style="max-width: 96vw"
     placement="right"
     @update:show="emit('update:show', $event)"
@@ -270,15 +331,15 @@ watch(
       <template #header>
         <div class="flex items-center gap-2.5">
           <History :size="17" class="text-accent-text" />
-          <span class="text-[15px] font-semibold text-ink-primary">发布历史版本</span>
-          <span class="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-ink-muted">
-            最近最多 50 版
+          <span class="text-[15px] font-semibold text-ink-primary">历史快照</span>
+          <span class="zg-tabular rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+            {{ versions.length > 0 ? `共 ${versions.length} 条 · 最多保留 50 条` : '最多保留 50 条' }}
           </span>
         </div>
       </template>
 
       <div v-if="loadingList" class="flex h-[320px] items-center justify-center">
-        <NSpin description="正在加载历史版本…" />
+        <NSpin description="正在加载历史快照…" />
       </div>
 
       <div
@@ -293,47 +354,79 @@ watch(
         v-else-if="versions.length === 0"
         class="flex h-[320px] items-center justify-center"
       >
-        <NEmpty description="尚未发布过任何版本，点击右上角「发布」即可生成首个快照。" />
+        <NEmpty description="尚未发布过任何内容，点击右上角「发布」即可生成首个历史快照。" />
       </div>
 
-      <div v-else class="grid min-h-[540px] grid-cols-1 gap-4 md:grid-cols-[248px_1fr]">
-        <!-- 左侧版本列表 -->
-        <aside class="flex flex-col gap-1.5 overflow-y-auto border-b border-line pb-3 md:border-b-0 md:border-r md:pb-0 md:pr-3">
-          <button
-            v-for="ver in versions"
-            :key="ver.id"
-            type="button"
-            class="flex w-full flex-col gap-1 rounded-control border px-3 py-2.5 text-left transition-colors cursor-pointer"
-            :class="
-              selectedVersionId === ver.id
-                ? 'border-[var(--zg-accent)] bg-accent-soft'
-                : 'border-transparent bg-subtle hover:border-line hover:bg-[var(--zg-bg-hover)]'
-            "
-            @click="fetchVersionDetail(ver.id)"
+      <div v-else class="grid min-h-[540px] grid-cols-1 gap-4 md:grid-cols-[276px_1fr]">
+        <!-- 左侧：按日期分组的垂直时间轴 -->
+        <aside class="vhd-timeline-rail">
+          <div
+            v-for="group in timelineGroups"
+            :key="group.key"
+            class="vhd-day-group"
           >
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-mono text-[12.5px] font-semibold text-ink-primary">
-                v{{ ver.versionNo }}
-              </span>
-              <NTag
-                v-if="ver.versionNo === currentVersionNo"
-                size="tiny"
-                type="success"
-                :bordered="false"
+            <div class="vhd-day-label">
+              <span>{{ group.label }}</span>
+              <span class="vhd-day-count zg-tabular">{{ group.items.length }}</span>
+            </div>
+
+            <div class="vhd-day-track">
+              <button
+                v-for="ver in group.items"
+                :key="ver.id"
+                type="button"
+                class="vhd-node"
+                :class="{
+                  'is-selected': selectedVersionId === ver.id,
+                  'is-live': ver.versionNo === currentVersionNo,
+                }"
+                :title="formatDateTime(ver.createdAt)"
+                @click="fetchVersionDetail(ver.id)"
               >
-                线上
-              </NTag>
+                <span class="vhd-dot" aria-hidden="true" />
+
+                <div class="vhd-node-body">
+                  <div class="vhd-node-top">
+                    <span class="vhd-node-time zg-tabular">
+                      {{ formatTimeOnly(ver.createdAt) }}
+                    </span>
+                    <span
+                      v-if="isTodaySnapshot(ver.createdAt)"
+                      class="vhd-node-rel"
+                    >
+                      {{ formatRelativeTime(ver.createdAt) }}
+                    </span>
+
+                    <span
+                      v-if="ver.versionNo === currentVersionNo"
+                      class="vhd-badge is-live"
+                    >
+                      当前线上
+                    </span>
+                    <span
+                      v-else-if="ver.versionNo === 1"
+                      class="vhd-badge is-initial"
+                    >
+                      首次发布
+                    </span>
+                  </div>
+
+                  <p
+                    v-if="ver.changeLog?.trim()"
+                    class="vhd-node-summary"
+                  >
+                    {{ ver.changeLog.trim() }}
+                  </p>
+                  <p v-else class="vhd-node-summary is-muted">
+                    {{ ver.versionNo === 1 ? '首次成稿发布' : '常规发布快照' }}
+                  </p>
+                </div>
+              </button>
             </div>
-            <div class="truncate text-[12.5px] text-ink-secondary">
-              {{ ver.changeLog || ver.title || '发布快照' }}
-            </div>
-            <div class="font-mono text-[11px] text-ink-faint">
-              {{ formatDateTime(ver.createdAt) }}
-            </div>
-          </button>
+          </div>
         </aside>
 
-        <!-- 右侧 Diff 对比区 -->
+        <!-- 右侧：行级 Diff 对比区 -->
         <section class="flex min-w-0 flex-col gap-3">
           <div v-if="loadingDetail" class="flex h-[320px] items-center justify-center">
             <NSpin description="正在读取快照内容…" />
@@ -355,12 +448,24 @@ watch(
           </div>
 
           <template v-else-if="selectedDetail">
-            <!-- 顶部操作栏 -->
+            <!-- 顶部快照对比信息与操作栏 -->
             <div class="flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-subtle px-3.5 py-2.5">
-              <div class="min-w-0">
+              <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-mono text-[13px] font-semibold text-ink-primary">
-                    v{{ selectedDetail.versionNo }}
+                  <span class="truncate text-[13px] font-semibold text-ink-primary">
+                    {{ selectedSnapshotLabel }}
+                  </span>
+                  <span
+                    v-if="selectedDetail.versionNo === currentVersionNo"
+                    class="vhd-badge is-live"
+                  >
+                    当前线上
+                  </span>
+                  <span
+                    v-else-if="selectedDetail.versionNo === 1"
+                    class="vhd-badge is-initial"
+                  >
+                    首次发布
                   </span>
                   <span class="text-[12px] text-ink-faint">→ 当前草稿</span>
                   <span class="rounded bg-[var(--zg-status-ok-bg)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[var(--zg-status-ok)]">
@@ -370,9 +475,12 @@ watch(
                     -{{ diffData.removedCount }}
                   </span>
                 </div>
-                <div class="mt-1 truncate text-[12px] text-ink-muted">
-                  标题：{{ selectedDetail.title }}
-                  <span v-if="selectedDetail.changeLog"> · 备注：{{ selectedDetail.changeLog }}</span>
+                <div class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-ink-muted">
+                  <span class="zg-tabular inline-flex items-center gap-1 font-mono text-[11px] text-ink-faint">
+                    <Clock :size="11" />
+                    {{ formatDateTime(selectedDetail.createdAt) }}
+                  </span>
+                  <span class="truncate">标题：{{ selectedDetail.title }}</span>
                 </div>
               </div>
 
@@ -393,7 +501,7 @@ watch(
                   @click="confirmDiscardToPublished"
                 >
                   <template #icon><RotateCcw :size="13.5" /></template>
-                  还原为线上 v{{ currentVersionNo }}
+                  还原为当前线上
                 </NButton>
                 <NButton
                   v-else
@@ -404,7 +512,7 @@ watch(
                   @click="confirmRestore"
                 >
                   <template #icon><RotateCcw :size="13.5" /></template>
-                  回滚到当前草稿
+                  回滚到此快照
                 </NButton>
               </div>
             </div>
@@ -426,9 +534,9 @@ watch(
 
             <div
               v-if="diffData.isIdentical"
-              class="rounded-control border border-line bg-subtle px-4 py-8 text-center text-[13px] text-ink-muted"
+              class="rounded-control border border-line bg-subtle px-4 py-10 text-center text-[13px] text-ink-muted"
             >
-              当前草稿与 v{{ selectedDetail.versionNo }} 内容完全一致。
+              当前草稿与「{{ selectedSnapshotLabel }}」快照内容完全一致。
             </div>
 
             <div
@@ -474,3 +582,191 @@ watch(
     </NDrawerContent>
   </NDrawer>
 </template>
+
+<style scoped>
+.vhd-timeline-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: calc(100vh - 130px);
+  overflow-y: auto;
+  border-bottom: 1px solid var(--zg-border-default);
+  padding-bottom: 14px;
+}
+
+@media (min-width: 768px) {
+  .vhd-timeline-rail {
+    border-bottom: 0;
+    border-right: 1px solid var(--zg-border-default);
+    padding-bottom: 12px;
+    padding-right: 14px;
+  }
+}
+
+.vhd-day-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vhd-day-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 2px 2px;
+  font-size: 11.5px;
+  font-weight: 620;
+  letter-spacing: 0.015em;
+  color: var(--zg-text-muted);
+}
+
+.vhd-day-count {
+  font-family: var(--zg-font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--zg-text-faint);
+}
+
+.vhd-day-track {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 15px;
+}
+
+/* 垂直时间轴细线 */
+.vhd-day-track::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 5px;
+  width: 1px;
+  background-color: var(--zg-border-default);
+}
+
+.vhd-node {
+  position: relative;
+  display: flex;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--zg-ease),
+    border-color 140ms var(--zg-ease),
+    box-shadow 140ms var(--zg-ease);
+}
+
+.vhd-node:hover {
+  background-color: var(--zg-bg-hover);
+  border-color: var(--zg-border-subtle);
+}
+
+.vhd-node.is-selected {
+  background-color: var(--zg-accent-soft);
+  border-color: var(--zg-accent-border);
+  box-shadow: var(--zg-shadow-soft);
+}
+
+.vhd-dot {
+  position: absolute;
+  left: -13.5px;
+  top: 14px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--zg-border-strong);
+  background-color: var(--zg-bg-canvas);
+  transition:
+    background-color 140ms var(--zg-ease),
+    border-color 140ms var(--zg-ease),
+    box-shadow 140ms var(--zg-ease);
+}
+
+.vhd-node.is-live .vhd-dot {
+  border-color: var(--zg-accent);
+  background-color: var(--zg-accent);
+}
+
+.vhd-node.is-selected .vhd-dot {
+  border-color: var(--zg-accent);
+  background-color: var(--zg-accent);
+  box-shadow: 0 0 0 3px var(--zg-accent-soft);
+}
+
+.vhd-node-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vhd-node-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.vhd-node-time {
+  font-family: var(--zg-font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--zg-text-primary);
+  line-height: 1.25;
+}
+
+.vhd-node.is-selected .vhd-node-time {
+  color: var(--zg-accent-text);
+}
+
+.vhd-node-rel {
+  font-size: 11px;
+  color: var(--zg-text-faint);
+}
+
+.vhd-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 580;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.vhd-badge.is-live {
+  background-color: var(--zg-status-ok-bg);
+  color: var(--zg-status-ok);
+}
+
+.vhd-badge.is-initial {
+  background-color: var(--zg-bg-muted);
+  color: var(--zg-text-muted);
+}
+
+.vhd-node-summary {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--zg-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.vhd-node-summary.is-muted {
+  color: var(--zg-text-faint);
+  font-size: 12px;
+}
+</style>

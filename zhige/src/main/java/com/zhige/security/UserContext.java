@@ -51,6 +51,16 @@ public final class UserContext {
     }
 
     /**
+     * 判断当前线程绑定的登录用户是否具备管理员角色。
+     *
+     * @return 当前已登录且角色为 {@code ADMIN} 时返回 {@code true}，否则返回 {@code false}
+     */
+    public static boolean isAdmin() {
+        UserPrincipal principal = HOLDER.get();
+        return principal != null && principal.isAdmin();
+    }
+
+    /**
      * 获取当前已登录的用户主体，未登录时直接抛出未授权异常。
      *
      * @return 当前已认证用户主体

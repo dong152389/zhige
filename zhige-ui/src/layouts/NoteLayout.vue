@@ -50,10 +50,11 @@ watch(
 
     <!-- 三栏阅读 / 原地编辑骨架 -->
     <div
-      class="nl-shell mx-auto w-full flex-1"
+      class="nl-shell w-full flex-1"
       :class="{
         'is-editing': editing,
         'is-sidebar-collapsed': sidebarCollapsed,
+        'is-toc-hidden': hideToc,
       }"
     >
       <!-- 左栏：桌面常驻目录树 -->
@@ -137,12 +138,12 @@ watch(
 .nl-shell {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  max-width: 1520px;
+  width: 100%;
 }
 
 @media (min-width: 1024px) {
   .nl-shell {
-    grid-template-columns: 272px minmax(0, 1fr);
+    grid-template-columns: var(--zg-sidebar-width) minmax(0, 1fr);
   }
 
   .nl-shell.is-sidebar-collapsed {
@@ -151,12 +152,12 @@ watch(
 }
 
 @media (min-width: 1280px) {
-  .nl-shell:not(.is-editing) {
-    grid-template-columns: 272px minmax(0, 1fr) 224px;
+  .nl-shell:not(.is-editing):not(.is-toc-hidden) {
+    grid-template-columns: var(--zg-sidebar-width) minmax(0, 1fr) var(--zg-toc-width);
   }
 
-  .nl-shell.is-sidebar-collapsed:not(.is-editing) {
-    grid-template-columns: minmax(0, 1fr) 224px;
+  .nl-shell.is-sidebar-collapsed:not(.is-editing):not(.is-toc-hidden) {
+    grid-template-columns: minmax(0, 1fr) var(--zg-toc-width);
   }
 }
 
@@ -183,7 +184,7 @@ watch(
 }
 
 .nl-toc .nl-sticky-rail {
-  padding: 26px 20px 36px 8px;
+  padding: 26px 24px 36px 14px;
 }
 
 .nl-main {
@@ -200,7 +201,13 @@ watch(
 
 @media (min-width: 1280px) {
   .nl-main {
-    padding: 34px 52px 88px;
+    padding: 34px 44px 88px;
+  }
+}
+
+@media (min-width: 1536px) {
+  .nl-main {
+    padding: 38px 56px 96px;
   }
 }
 
@@ -220,7 +227,7 @@ watch(
   justify-content: center;
   width: 28px;
   height: 28px;
-  margin-left: -26px;
+  margin-left: -24px;
   border-radius: 7px;
   border: 1px solid transparent;
   background-color: transparent;
@@ -232,7 +239,13 @@ watch(
 
 @media (min-width: 1280px) {
   .nl-fold-btn {
-    margin-left: -38px;
+    margin-left: -32px;
+  }
+}
+
+@media (min-width: 1536px) {
+  .nl-fold-btn {
+    margin-left: -42px;
   }
 }
 

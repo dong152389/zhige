@@ -4,7 +4,7 @@ import com.zhige.common.api.Result;
 import com.zhige.module.recycle.dto.RecycleActionRequest;
 import com.zhige.module.recycle.service.RecycleService;
 import com.zhige.module.recycle.vo.RecycleNodeVO;
-import com.zhige.security.annotation.RequireAuth;
+import com.zhige.security.annotation.RequireAdmin;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -22,7 +22,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/api/recycle")
-@RequireAuth
+@RequireAdmin
 @RequiredArgsConstructor
 public class RecycleController {
 

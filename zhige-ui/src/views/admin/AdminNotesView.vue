@@ -589,7 +589,7 @@ async function handleConfirmPublish(): Promise<void> {
     draftVersionNo.value = result.versionNo
     draftHasUnpublishedChanges.value = false
     publishModalOpen.value = false
-    toastSuccess(`已发布版本 v${result.versionNo}`)
+    toastSuccess('发布成功，已保存为最新快照')
 
     if (note.value && note.value.id === doc.id) {
       note.value = {
@@ -637,10 +637,9 @@ function confirmDiscardCurrentDraft(): void {
   const doc = note.value
   if (!doc || !draftIsPublished.value || discardingDraft.value) return
 
-  const verText = draftVersionNo.value > 0 ? ` v${draftVersionNo.value}` : ''
   dialog.warning({
     title: '还原未发布的草稿？',
-    content: `将丢弃当前所有尚未发布的草稿修改，还原为线上已发布版本${verText}，并清除未发布标记，此操作不可撤销。`,
+    content: '将丢弃当前所有尚未发布的草稿修改，还原为当前线上内容，并清除未发布标记，此操作不可撤销。',
     positiveText: '确认还原',
     negativeText: '取消',
     onPositiveClick: async () => {
@@ -649,7 +648,7 @@ function confirmDiscardCurrentDraft(): void {
         clearAutoSave()
         const restored = await discardNoteDraft(doc.id)
         applyDiscardedDraftResult(restored)
-        toastSuccess(`已还原为已发布版本${verText}`)
+        toastSuccess('已还原为当前线上内容')
       } catch (error: unknown) {
         toastError(error instanceof ApiError ? error.message : '还原草稿失败，请稍后重试')
       } finally {
@@ -1096,7 +1095,7 @@ onBeforeUnmount(() => {
               <span
                 v-else-if="draftHasUnpublishedChanges"
                 class="hidden rounded-full border border-[var(--zg-callout-warning-border)] bg-[var(--zg-callout-warning-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--zg-callout-warning-title)] xl:inline-flex"
-                :title="`线上版本 v${draftVersionNo}，草稿包含未发布改动`"
+                title="草稿包含尚未发布的改动"
               >
                 有未发布改动
               </span>
@@ -1180,7 +1179,7 @@ onBeforeUnmount(() => {
                 v-if="canDiscardDraft"
                 type="button"
                 class="anv-bar-icon-btn is-warn"
-                :title="`放弃未发布草稿，还原为已发布版本${draftVersionNo > 0 ? ` v${draftVersionNo}` : ''}`"
+                title="放弃未发布草稿，还原为当前线上内容"
                 aria-label="还原未发布草稿"
                 :disabled="discardingDraft"
                 @click="confirmDiscardCurrentDraft"
@@ -1202,8 +1201,8 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 class="anv-bar-icon-btn"
-                title="发布历史版本"
-                aria-label="发布历史版本"
+                title="历史快照"
+                aria-label="历史快照"
                 @click="historyOpen = true"
               >
                 <History :size="14.5" />
@@ -1391,7 +1390,7 @@ onBeforeUnmount(() => {
     >
       <div class="space-y-4">
         <p class="text-[13px] leading-[1.6] text-ink-secondary">
-          将当前草稿发布为新版本快照（保留最近 50 版历史），可见性设为
+          将当前草稿发布为新的历史快照（最近保留 50 条），可见性设为
           <strong class="text-ink-primary">{{ draftVisibility === 'PRIVATE' ? '私密（仅管理员）' : '公开' }}</strong>。
         </p>
 

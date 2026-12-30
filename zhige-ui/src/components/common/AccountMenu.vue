@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 门户顶栏账户头像与操作菜单组件。
- * 未登录时渲染登录入口链接；已登录后保持门户纯净，仅提供「进入管理后台」与「退出登录」两个入口。
+ * 未登录时渲染登录入口链接；已登录后管理员展示「进入管理后台」与「退出登录」，普通登录用户仅展示个人身份与「退出登录」。
  */
 import { computed, h, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -43,65 +43,75 @@ function renderIcon(icon: Component) {
   return () => h(icon, { size: 15, strokeWidth: 1.85 })
 }
 
-const dropdownOptions = computed<DropdownOption[]>(() => [
-  {
-    key: 'header',
-    type: 'render',
-    render: () =>
-      h(
-        'div',
-        {
-          style: {
-            padding: '8px 12px',
-            minWidth: '188px',
-            borderBottom: '1px solid var(--zg-border-subtle)',
-            marginBottom: '4px',
+const dropdownOptions = computed<DropdownOption[]>(() => {
+  const options: DropdownOption[] = [
+    {
+      key: 'header',
+      type: 'render',
+      render: () =>
+        h(
+          'div',
+          {
+            style: {
+              padding: '8px 12px',
+              minWidth: '188px',
+              borderBottom: '1px solid var(--zg-border-subtle)',
+              marginBottom: '4px',
+            },
           },
-        },
-        [
-          h(
-            'div',
-            {
-              style: {
-                fontSize: '13px',
-                fontWeight: '600',
-                color: 'var(--zg-text-primary)',
-                lineHeight: '1.35',
+          [
+            h(
+              'div',
+              {
+                style: {
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  color: 'var(--zg-text-primary)',
+                  lineHeight: '1.35',
+                },
               },
-            },
-            displayName.value,
-          ),
-          h(
-            'div',
-            {
-              style: {
-                fontSize: '11.5px',
-                color: 'var(--zg-text-faint)',
-                lineHeight: '1.4',
-                fontFamily: 'var(--zg-font-mono)',
-                marginTop: '1px',
+              displayName.value,
+            ),
+            h(
+              'div',
+              {
+                style: {
+                  fontSize: '11.5px',
+                  color: 'var(--zg-text-faint)',
+                  lineHeight: '1.4',
+                  fontFamily: 'var(--zg-font-mono)',
+                  marginTop: '1px',
+                },
               },
-            },
-            authStore.user?.email || authStore.user?.username || '站点管理员',
-          ),
-        ],
-      ),
-  },
-  {
-    label: '进入管理后台',
-    key: 'admin',
-    icon: renderIcon(LayoutDashboard),
-  },
-  {
-    type: 'divider',
-    key: 'divider-1',
-  },
-  {
+              authStore.user?.email || authStore.user?.username || (authStore.isAdmin ? '站点管理员' : '已登录读者'),
+            ),
+          ],
+        ),
+    },
+  ]
+
+  if (authStore.isAdmin) {
+    options.push(
+      {
+        label: '进入管理后台',
+        key: 'admin',
+        icon: renderIcon(LayoutDashboard),
+      },
+      {
+        type: 'divider',
+        key: 'divider-1',
+      },
+    )
+  }
+
+  options.push({
     label: '退出登录',
     key: 'logout',
     icon: renderIcon(LogOut),
-  },
-])
+  })
+
+  return options
+})
 
 /**
  * 处理账户下拉菜单选项点击事件。

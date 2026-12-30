@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 站长登录视图组件。
+ * 账号登录视图组件。
  * 校验用户名/邮箱与密码并调用认证 Store 完成登录，成功后安全跳转至目标来源路径。
  */
 import { computed, reactive, ref } from 'vue'
@@ -40,7 +40,7 @@ const loginSubtitle = computed(() => {
   if (redirect === '/notes' || redirect.startsWith('/notes/')) {
     return '请先登录，登录后将自动跳转回目标文章'
   }
-  return `「${siteStore.site.title}」仅限登录后访问，请先验证身份`
+  return `欢迎访问「${siteStore.site.title}」，请先登录账号`
 })
 
 const formModel = reactive({
@@ -67,7 +67,7 @@ const rules: FormRules = {
 }
 
 /**
- * 校验登录表单并提交站长登录请求。
+ * 校验登录表单并提交登录请求。
  *
  * @returns 异步登录流程完成后的 Promise
  */
@@ -122,7 +122,7 @@ async function handleSubmit(): Promise<void> {
             <BrandMark :size="36" />
           </div>
           <h1 class="text-[20px] font-semibold tracking-tight text-ink-primary">
-            站长登录
+            账号登录
           </h1>
           <p class="mt-1 text-[13px] text-ink-muted">
             {{ loginSubtitle }}
@@ -150,7 +150,7 @@ async function handleSubmit(): Promise<void> {
           <NFormItem path="account" label="用户名或邮箱">
             <NInput
               v-model:value="formModel.account"
-              placeholder="admin 或 admin@example.com"
+              placeholder="请输入用户名或邮箱"
               size="large"
               :disabled="loading"
               :input-props="{ autocomplete: 'username' }"

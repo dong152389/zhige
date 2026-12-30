@@ -158,6 +158,7 @@ const noteErrorStatus = ref<number | null>(null)
 const tocItems = ref<TocItem[]>([])
 const activeHeadingId = ref('')
 const articleContainerRef = ref<HTMLElement | null>(null)
+const desktopTocRef = ref<InstanceType<typeof NoteToc> | null>(null)
 const automatedBlocked = ref(isAutomatedBrowser())
 
 // ---------- 管理员原地编辑状态 ----------
@@ -237,8 +238,13 @@ const activeEmptySection = computed(() => {
 })
 
 const displayedToc = computed<TocItem[]>(() => {
-  if (tocItems.value.length > 0) return tocItems.value
-  return note.value?.toc ?? []
+  const source = tocItems.value.length > 0 ? tocItems.value : (note.value?.toc ?? [])
+  return source.filter((item) => item.id && (item.level === 2 || item.level === 3 || item.level === 4))
+})
+
+const activeHeadingTitle = computed(() => {
+  if (!activeHeadingId.value) return ''
+  return displayedToc.value.find((item) => item.id === activeHeadingId.value)?.title ?? ''
 })
 
 const activeArticleEl = computed<HTMLElement | null>(() => articleContainerRef.value)
@@ -453,6 +459,24 @@ function handleActiveHeadingChange(id: string): void {
   if (id && trackedDocId && authStore.isAuthenticated && !isEditing.value) {
     scheduleScrollProgressReport()
   }
+}
+
+/**
+ * 响应移动端/窄屏大纲抽屉内的条目点击：先收起抽屉，再委托主大纲实例执行平滑滚动与高亮锁定。
+ *
+ * @param item 被点击的目标大纲标题项
+ * @param close 关闭抽屉的回调函数
+ */
+function handleDrawerTocSelect(item: TocItem, close: () => void): void {
+  close()
+  if (desktopTocRef.value) {
+    desktopTocRef.value.scrollToHeading(item)
+    return
+  }
+  const target = document.getElementById(item.id)
+  if (!target) return
+  activeHeadingId.value = item.id
+  target.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 /** 根据当前文章标题、编辑态与站点名称同步浏览器标签页标题。 */
@@ -1347,6 +1371,8 @@ onBeforeUnmount(() => {
     :editing="isEditing"
     :hide-toc="isEditing || !note || displayedToc.length === 0"
     :sidebar-collapsed="sidebarCollapsed"
+    :active-toc-title="activeHeadingTitle"
+    :toc-count="displayedToc.length"
     @toggle-sidebar="sidebarCollapsed = !sidebarCollapsed"
   >
     <!-- 左栏：目录树（仅管理员开放原地新建/导入/重命名/拖拽/删除） -->
@@ -1369,12 +1395,23 @@ onBeforeUnmount(() => {
       />
     </template>
 
-    <!-- 右栏：大纲 TOC -->
-    <template #toc>
+    <!-- 右栏与移动端抽屉：大纲 TOC -->
+    <template #toc="{ inDrawer, close }">
       <NoteToc
+        v-if="!inDrawer"
+        ref="desktopTocRef"
         :items="displayedToc"
         :container-el="activeArticleEl"
         @active-change="handleActiveHeadingChange"
+      />
+      <NoteToc
+        v-else
+        :items="displayedToc"
+        :observe="false"
+        :active-id="activeHeadingId"
+        hide-heading
+        comfortable
+        @select="handleDrawerTocSelect($event, close)"
       />
     </template>
 

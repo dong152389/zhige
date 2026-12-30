@@ -36,7 +36,7 @@
   color: var(--zg-text-primary);
   font-weight: 650;
   letter-spacing: -0.022em;
-  scroll-margin-top: calc(var(--zg-header-height) + 28px);
+  scroll-margin-top: calc(var(--zg-header-height) + var(--zg-mobile-toc-bar-height, 0px) + 28px);
 }
 
 .reader-prose h1 {

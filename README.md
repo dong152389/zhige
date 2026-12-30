@@ -16,6 +16,7 @@
 ├── sql/                # 手动执行的一体化 MySQL 初始化脚本（init.sql，不使用 Flyway）
 ├── zhige/              # Spring Boot 4 REST API
 ├── zhige-ui/           # Vue 3 + Vite SPA
+├── android/            # 轻量原生 Android WebView 客户端工程（支持 GitHub Actions 自动打包 APK）
 └── deploy/             # Dockerfile、docker-compose.yml、Nginx 配置、环境变量模板
 ```
 
@@ -74,3 +75,33 @@ cd deploy
 docker compose pull
 docker compose up -d
 ```
+
+## Android 客户端打包（GitHub Actions 自动构建 APK）
+
+仓库内置轻量原生 Android WebView 客户端（`android/`）与自动打包工作流 [`.github/workflows/android-apk.yml`](.github/workflows/android-apk.yml)，直接承载已部署的知阁站点，无需改动前后端接口与防盗链配置，网页端更新后手机端即刻生效。
+
+### 1. 配置必填站点地址
+
+在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中新增变量或密钥（二选一，推荐放 **Secrets** 避免公开）：
+
+- `ZHIGE_APP_URL`：已部署的知阁公网地址（例如 `https://notes.example.com`，不带末尾斜杠）。
+
+### 2. （可选）配置固定正式签名 Keystore
+
+未配置时，工作流会自动生成临时自签名证书打包（手机可直接安装，但后续安装新版本需先卸载旧版）。若希望未来覆盖安装保留登录态，可在本地生成一次 Keystore 并配置以下 4 个 **Secrets**：
+
+```bash
+keytool -genkeypair -v -keystore zhige-release.jks -storetype PKCS12 \
+  -keyalg RSA -keysize 2048 -validity 10000 -alias zhige
+# 转为 Base64（Linux/macOS: base64 -w 0 zhige-release.jks；Windows PowerShell: [Convert]::ToBase64String([IO.File]::ReadAllBytes('zhige-release.jks'))）
+```
+
+- `ANDROID_KEYSTORE_BASE64`：Keystore 文件的 Base64 编码字符串
+- `ANDROID_KEYSTORE_PASSWORD`：Keystore 密码
+- `ANDROID_KEY_ALIAS`：密钥别名（如 `zhige`）
+- `ANDROID_KEY_PASSWORD`：密钥密码
+
+### 3. 触发打包与手机下载安装
+
+- **手动打包**：进入 GitHub 仓库 **Actions → Build Android APK → Run workflow**，构建完成后在页面底部的 **Artifacts** 下载 `zhige-android-*.zip` 解压得到 APK（勾选 `create_release` 可同步发布到 Releases）。
+- **发版自动打包**：推送 `v*` 标签（如 `git tag v2.1.0 && git push origin v2.1.0`），工作流会自动编译并上传 APK 至对应 **GitHub Release**，手机直接访问 Releases 页面下载安装即可。

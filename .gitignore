@@ -18,6 +18,14 @@ zhige/target/
 *.log
 hs_err_pid*
 
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.keystore
+*.jks
+
 # Node / Frontend
 zhige-ui/node_modules/
 zhige-ui/dist/

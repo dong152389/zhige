@@ -6,6 +6,7 @@ Thumbs.db
 # Root markdown files & SQL scripts (not required inside app images)
 /*.md
 sql
+android
 
 # Local build outputs & dependencies
 zhige/target

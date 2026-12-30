@@ -1,0 +1,254 @@
+name: Build Android APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      site_url:
+        description: "可选：覆盖本次打包的知阁站点地址（留空则读取仓库 Secret/Variable: ZHIGE_APP_URL）"
+        required: false
+        type: string
+      app_name:
+        description: "可选：自定义手机桌面显示的应用名称（默认：知阁）"
+        required: false
+        default: "知阁"
+        type: string
+      version_name:
+        description: "可选：自定义版本号（如 2.1.0，留空则自动生成）"
+        required: false
+        type: string
+      create_release:
+        description: "手动触发时是否同步创建/更新 GitHub Release（推送 v* 标签时默认自动发布）"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    name: Build Release APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Resolve build configuration
+        id: config
+        shell: bash
+        env:
+          INPUT_SITE_URL: ${{ inputs.site_url }}
+          VAR_SITE_URL: ${{ vars.ZHIGE_APP_URL }}
+          SECRET_SITE_URL: ${{ secrets.ZHIGE_APP_URL }}
+          INPUT_APP_NAME: ${{ inputs.app_name }}
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+
+          # 按优先级解析站点地址：手动输入 > 仓库 Variable > 仓库 Secret
+          SITE_URL="${INPUT_SITE_URL:-${VAR_SITE_URL:-${SECRET_SITE_URL:-}}}"
+          SITE_URL="$(printf '%s' "$SITE_URL" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | sed 's:/*$::')"
+
+          if [ -z "$SITE_URL" ]; then
+            echo "::error::未配置知阁站点地址！请在仓库 Settings -> Secrets and variables -> Actions 中新增 ZHIGE_APP_URL（如 https://notes.example.com），或在手动触发工作流时填写 site_url。"
+            exit 1
+          fi
+
+          if [[ ! "$SITE_URL" =~ ^https?://[^[:space:]/]+ ]]; then
+            echo "::error::ZHIGE_APP_URL 格式不合法，必须以 http:// 或 https:// 开头并包含有效域名或 IP。"
+            exit 1
+          fi
+
+          # 对站点地址进行日志脱敏，避免在公开构建日志中暴露私人域名
+          echo "::add-mask::$SITE_URL"
+
+          APP_NAME="${INPUT_APP_NAME:-知阁}"
+          if [ -n "${INPUT_VERSION_NAME:-}" ]; then
+            VERSION_NAME="${INPUT_VERSION_NAME#v}"
+            RELEASE_TAG="v${VERSION_NAME}"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            VERSION_NAME="${REF_NAME#v}"
+            RELEASE_TAG="$REF_NAME"
+          else
+            VERSION_NAME="1.0.${RUN_NUMBER}"
+            RELEASE_TAG="v${VERSION_NAME}"
+          fi
+
+          VERSION_CODE="${RUN_NUMBER}"
+          APK_FILENAME="zhige-${RELEASE_TAG}.apk"
+
+          {
+            echo "ZHIGE_SITE_URL=${SITE_URL}"
+            echo "ZHIGE_APP_NAME=${APP_NAME}"
+            echo "ZHIGE_VERSION_NAME=${VERSION_NAME}"
+            echo "ZHIGE_VERSION_CODE=${VERSION_CODE}"
+          } >> "$GITHUB_ENV"
+
+          {
+            echo "version_name=${VERSION_NAME}"
+            echo "version_code=${VERSION_CODE}"
+            echo "release_tag=${RELEASE_TAG}"
+            echo "apk_filename=${APK_FILENAME}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Prepare APK signing keystore
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS_VAL: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS_VAL" ] && [ -n "$KEY_PASS" ]; then
+            KEYSTORE_FILE="${RUNNER_TEMP}/zhige-release.jks"
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_FILE"
+            {
+              echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_FILE}"
+              echo "ANDROID_KEYSTORE_PASSWORD=${KEYSTORE_PASS}"
+              echo "ANDROID_KEY_ALIAS=${KEY_ALIAS_VAL}"
+              echo "ANDROID_KEY_PASSWORD=${KEY_PASS}"
+            } >> "$GITHUB_ENV"
+            echo "mode=fixed" >> "$GITHUB_OUTPUT"
+            echo "已加载仓库配置的正式签名 Keystore。"
+          else
+            KEYSTORE_FILE="${RUNNER_TEMP}/zhige-ephemeral.jks"
+            TEMP_PASS="zhige-temp-signing-pass"
+            TEMP_ALIAS="zhige"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias "$TEMP_ALIAS" \
+              -storepass "$TEMP_PASS" \
+              -keypass "$TEMP_PASS" \
+              -dname "CN=ZhiGe, OU=App, O=ZhiGe, L=Local, ST=Local, C=CN" >/dev/null 2>&1
+            {
+              echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_FILE}"
+              echo "ANDROID_KEYSTORE_PASSWORD=${TEMP_PASS}"
+              echo "ANDROID_KEY_ALIAS=${TEMP_ALIAS}"
+              echo "ANDROID_KEY_PASSWORD=${TEMP_PASS}"
+            } >> "$GITHUB_ENV"
+            echo "mode=ephemeral" >> "$GITHUB_OUTPUT"
+            echo "::notice::未检测到正式签名 Secrets，已自动生成临时自签名证书完成打包（手机可直接安装；如需后续无损覆盖升级，建议配置 ANDROID_KEYSTORE_* Secrets）。"
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.1.0"
+
+      - name: Ensure Android SDK platform 35 is installed
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK_MANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDK_MANAGER" ]; then
+            yes | "$SDK_MANAGER" --licenses >/dev/null 2>&1 || true
+            "$SDK_MANAGER" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+          else
+            echo "::warning::未找到 sdkmanager，将由 Gradle 按需自动解析 Android SDK 组件。"
+          fi
+
+      - name: Build Release APK
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Package APK and checksum
+        id: package
+        shell: bash
+        env:
+          APK_FILENAME: ${{ steps.config.outputs.apk_filename }}
+        run: |
+          set -euo pipefail
+          RAW_APK="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$RAW_APK" ]; then
+            echo "::error::未找到编译生成的 Release APK：$RAW_APK"
+            exit 1
+          fi
+
+          OUT_DIR="${RUNNER_TEMP}/apk-dist"
+          mkdir -p "$OUT_DIR"
+          OUT_APK="${OUT_DIR}/${APK_FILENAME}"
+          cp "$RAW_APK" "$OUT_APK"
+
+          (
+            cd "$OUT_DIR"
+            sha256sum "$APK_FILENAME" > "${APK_FILENAME}.sha256"
+          )
+
+          SHA256_VAL="$(cut -d ' ' -f 1 "${OUT_APK}.sha256")"
+          SIZE_HUMAN="$(du -h "$OUT_APK" | cut -f 1)"
+
+          {
+            echo "apk_path=${OUT_APK}"
+            echo "sha256_path=${OUT_APK}.sha256"
+            echo "sha256=${SHA256_VAL}"
+            echo "size=${SIZE_HUMAN}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhige-android-${{ steps.config.outputs.release_tag }}
+          path: |
+            ${{ steps.package.outputs.apk_path }}
+            ${{ steps.package.outputs.sha256_path }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.config.outputs.release_tag }}
+          name: "知阁 Android ${{ steps.config.outputs.release_tag }}"
+          generate_release_notes: true
+          files: |
+            ${{ steps.package.outputs.apk_path }}
+            ${{ steps.package.outputs.sha256_path }}
+
+      - name: Output build summary
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.config.outputs.version_name }}
+          VERSION_CODE: ${{ steps.config.outputs.version_code }}
+          APK_FILENAME: ${{ steps.config.outputs.apk_filename }}
+          APK_SIZE: ${{ steps.package.outputs.size }}
+          APK_SHA256: ${{ steps.package.outputs.sha256 }}
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+        run: |
+          {
+            echo "### 知阁 Android APK 构建完成"
+            echo ""
+            echo "- **安装包文件**: \`${APK_FILENAME}\`"
+            echo "- **版本号**: \`${VERSION_NAME}\` (versionCode: \`${VERSION_CODE}\`)"
+            echo "- **安装包大小**: \`${APK_SIZE}\`"
+            echo "- **SHA-256**: \`${APK_SHA256}\`"
+            if [ "$SIGNING_MODE" = "fixed" ]; then
+              echo "- **签名模式**: 正式固定签名（支持后续版本直接覆盖升级）"
+            else
+              echo "- **签名模式**: 临时自签名（手机可直接安装；如需覆盖升级不卸载旧版，请配置 \`ANDROID_KEYSTORE_*\` Secrets）"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

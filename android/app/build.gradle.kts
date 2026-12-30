@@ -41,15 +41,15 @@ val appVersionCode = resolveStringOption("zhigeVersionCode", "ZHIGE_VERSION_CODE
     ?.coerceAtLeast(1)
     ?: 1
 
-val keystorePath = resolveStringOption("zhigeKeystorePath", "ANDROID_KEYSTORE_PATH")
-val keystorePassword = resolveStringOption("zhigeKeystorePassword", "ANDROID_KEYSTORE_PASSWORD")
-val keyAlias = resolveStringOption("zhigeKeyAlias", "ANDROID_KEY_ALIAS")
-val keyPassword = resolveStringOption("zhigeKeyPassword", "ANDROID_KEY_PASSWORD")
-val hasReleaseSigning = keystorePath.isNotEmpty() &&
-    keystorePassword.isNotEmpty() &&
-    keyAlias.isNotEmpty() &&
-    keyPassword.isNotEmpty() &&
-    file(keystorePath).exists()
+val signingStorePath = resolveStringOption("zhigeKeystorePath", "ANDROID_KEYSTORE_PATH")
+val signingStorePassword = resolveStringOption("zhigeKeystorePassword", "ANDROID_KEYSTORE_PASSWORD")
+val signingKeyAlias = resolveStringOption("zhigeKeyAlias", "ANDROID_KEY_ALIAS")
+val signingKeyPassword = resolveStringOption("zhigeKeyPassword", "ANDROID_KEY_PASSWORD")
+val hasReleaseSigning = signingStorePath.isNotEmpty() &&
+    signingStorePassword.isNotEmpty() &&
+    signingKeyAlias.isNotEmpty() &&
+    signingKeyPassword.isNotEmpty() &&
+    file(signingStorePath).exists()
 
 android {
     namespace = "com.zhige.app"
@@ -70,10 +70,10 @@ android {
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
-                storeFile = file(keystorePath)
-                storePassword = keystorePassword
-                this.keyAlias = keyAlias
-                this.keyPassword = keyPassword
+                storeFile = file(signingStorePath)
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
                 enableV1Signing = true
                 enableV2Signing = true
             }

@@ -152,12 +152,121 @@ CREATE TABLE IF NOT EXISTS user_read_progress (
     KEY idx_user_recent (user_id, last_read_at DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户阅读进度记录表';
 
+-- 10. AI 模型配置表（支持 Chat / Embedding / Rerank 多配置动态切换与加密密钥存储）
+CREATE TABLE IF NOT EXISTS ai_model_config (
+    id                  BIGINT        NOT NULL COMMENT '主键ID',
+    name                VARCHAR(64)   NOT NULL COMMENT '配置展示名称',
+    model_type          VARCHAR(16)   NOT NULL COMMENT '模型用途: CHAT / EMBEDDING / RERANK',
+    provider            VARCHAR(32)   NOT NULL DEFAULT 'OPENAI' COMMENT '供应商标识: OPENAI / DEEPSEEK / DASHSCOPE / ZHIPU / SILICONFLOW / OLLAMA / CUSTOM',
+    base_url            VARCHAR(256)  NOT NULL COMMENT 'OpenAI 兼容接口根地址',
+    api_key_encrypted   VARCHAR(512)  NOT NULL DEFAULT '' COMMENT 'AES-GCM 加密后的 API Key',
+    api_key_masked      VARCHAR(64)   NOT NULL DEFAULT '' COMMENT '脱敏展示密钥',
+    model_name          VARCHAR(128)  NOT NULL COMMENT '模型标识名称',
+    dimensions          INT           DEFAULT NULL COMMENT 'Embedding 向量维度(仅 EMBEDDING 类型有效)',
+    max_tokens          INT           DEFAULT 4096 COMMENT '单次最大输出 Token 数',
+    temperature         DECIMAL(3,2)  DEFAULT 0.30 COMMENT '默认采样温度',
+    supports_reasoning  TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '是否为推理模型(支持思考过程折叠): 1是 0否',
+    enabled             TINYINT(1)    NOT NULL DEFAULT 1 COMMENT '是否启用: 1启用 0禁用',
+    is_default          TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '是否为同类型默认主模型: 1是 0否',
+    remark              VARCHAR(256)  NOT NULL DEFAULT '' COMMENT '备注说明',
+    created_at          DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at          DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_type_enabled (model_type, enabled, is_default)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='AI 模型配置表';
+
+-- 11. AI 对话会话表（按用户隔离持久化）
+CREATE TABLE IF NOT EXISTS ai_session (
+    id                  BIGINT        NOT NULL COMMENT '会话ID',
+    user_id             BIGINT        NOT NULL COMMENT '所属用户ID',
+    title               VARCHAR(128)  NOT NULL COMMENT '会话标题',
+    scope_type          VARCHAR(16)   NOT NULL DEFAULT 'ALL' COMMENT '问答范围: DOC(当前文章) / ALL(全部知识库)',
+    doc_id              BIGINT        DEFAULT NULL COMMENT '绑定文档ID(scope_type=DOC时有效)',
+    doc_slug            VARCHAR(64)   DEFAULT NULL COMMENT '绑定文档Slug快照',
+    doc_title           VARCHAR(128)  DEFAULT NULL COMMENT '绑定文档标题快照',
+    model_config_id     BIGINT        DEFAULT NULL COMMENT '首选 Chat 模型配置ID',
+    strict_kb_only      TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '是否仅基于知识库回答: 1是 0否',
+    last_message_at     DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '最后消息时间',
+    created_at          DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at          DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_user_last (user_id, last_message_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='AI 对话会话表';
+
+-- 12. AI 对话消息记录表
+CREATE TABLE IF NOT EXISTS ai_message (
+    id                  BIGINT        NOT NULL COMMENT '消息ID',
+    session_id          BIGINT        NOT NULL COMMENT '所属会话ID',
+    user_id             BIGINT        NOT NULL COMMENT '所属用户ID',
+    role                VARCHAR(16)   NOT NULL COMMENT '消息角色: USER / ASSISTANT',
+    content             MEDIUMTEXT    NOT NULL COMMENT '消息正文(Markdown)',
+    reasoning_content   MEDIUMTEXT    DEFAULT NULL COMMENT '推理模型思考过程内容',
+    citations_json      JSON          DEFAULT NULL COMMENT '引用来源列表 JSON',
+    tool_steps_json     JSON          DEFAULT NULL COMMENT 'Agent 工具调用步骤 JSON',
+    model_config_id     BIGINT        DEFAULT NULL COMMENT '实际使用的模型配置ID',
+    model_name          VARCHAR(128)  NOT NULL DEFAULT '' COMMENT '实际使用的模型名称快照',
+    prompt_tokens       INT           NOT NULL DEFAULT 0 COMMENT '输入 Token 数',
+    completion_tokens   INT           NOT NULL DEFAULT 0 COMMENT '输出 Token 数',
+    total_tokens        INT           NOT NULL DEFAULT 0 COMMENT '总 Token 数',
+    status              VARCHAR(16)   NOT NULL DEFAULT 'COMPLETED' COMMENT '消息状态: COMPLETED / STOPPED / FAILED',
+    created_at          DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_session_created (session_id, created_at ASC),
+    KEY idx_user_created (user_id, created_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='AI 对话消息记录表';
+
+-- 13. AI 知识库文档向量索引状态表
+CREATE TABLE IF NOT EXISTS ai_doc_index_status (
+    doc_id                  BIGINT        NOT NULL COMMENT '关联 doc_node.id',
+    source_type             VARCHAR(32)   NOT NULL DEFAULT 'NOTE' COMMENT '来源类型(预留扩展): NOTE / PDF / EXTERNAL',
+    doc_title               VARCHAR(128)  NOT NULL DEFAULT '' COMMENT '文档标题快照',
+    doc_slug                VARCHAR(64)   NOT NULL DEFAULT '' COMMENT '文档Slug快照',
+    visibility              VARCHAR(16)   NOT NULL DEFAULT 'PUBLIC' COMMENT '文档可见性: PUBLIC / PRIVATE',
+    content_hash            CHAR(64)      NOT NULL DEFAULT '' COMMENT '已发布正文 SHA-256 哈希',
+    embedding_model_id      BIGINT        DEFAULT NULL COMMENT '生成向量所用的 Embedding 模型配置ID',
+    embedding_model_name    VARCHAR(128)  NOT NULL DEFAULT '' COMMENT 'Embedding 模型名称快照',
+    embedding_dimensions    INT           NOT NULL DEFAULT 0 COMMENT '向量维度',
+    chunk_count             INT           NOT NULL DEFAULT 0 COMMENT '切片分块数量',
+    index_status            VARCHAR(16)   NOT NULL DEFAULT 'PENDING' COMMENT '索引状态: PENDING / INDEXING / INDEXED / FAILED',
+    error_message           VARCHAR(512)  NOT NULL DEFAULT '' COMMENT '最近一次失败错误信息',
+    last_indexed_at         DATETIME(3)   DEFAULT NULL COMMENT '最后索引完成时间',
+    updated_at              DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (doc_id),
+    KEY idx_status_updated (index_status, updated_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='AI 知识库文档向量索引状态表';
+
+-- 14. AI Token 用量明细表（涵盖对话、改写、向量化、重排、连通测试）
+CREATE TABLE IF NOT EXISTS ai_usage_log (
+    id                  BIGINT        NOT NULL COMMENT '主键ID',
+    user_id             BIGINT        NOT NULL DEFAULT 0 COMMENT '触发用户ID(系统任务为0)',
+    scene               VARCHAR(24)   NOT NULL COMMENT '调用场景: CHAT / REWRITE / EMBEDDING / RERANK / TEST',
+    model_config_id     BIGINT        DEFAULT NULL COMMENT '模型配置ID',
+    model_name          VARCHAR(128)  NOT NULL DEFAULT '' COMMENT '模型名称快照',
+    prompt_tokens       INT           NOT NULL DEFAULT 0 COMMENT '输入 Token 数',
+    completion_tokens   INT           NOT NULL DEFAULT 0 COMMENT '输出 Token 数',
+    total_tokens        INT           NOT NULL DEFAULT 0 COMMENT '总 Token 数',
+    created_at          DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_created_scene (created_at, scene),
+    KEY idx_user_created (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='AI Token 用量明细表';
+
 -- 初始站点与系统配置
 INSERT IGNORE INTO sys_config (config_key, config_value, description) VALUES
     ('site.title', '知阁', '站点名称'),
     ('site.tagline', '沉淀思考，构建清晰优雅的技术笔记与数字花园', '首页副标题标语'),
     ('site.nav_links', '[]', '顶栏自定义外链配置(JSON数组)'),
-    ('upload.max_image_mb', '10', '单张图片最大上传体积(MB)');
+    ('upload.max_image_mb', '10', '单张图片最大上传体积(MB)'),
+    ('ai.enabled', 'true', '是否启用门户 AI 知识库问答助手'),
+    ('ai.system_prompt_extra', '', 'AI 问答附加系统提示词指令(不超过500字)'),
+    ('ai.top_k', '6', '知识库混合检索返回的最大分块数'),
+    ('ai.min_score', '0.25', '知识库向量检索最低相似度阈值'),
+    ('ai.max_react_steps', '4', 'AgentScope 全库问答最大推理工具调用步数'),
+    ('ai.full_doc_char_limit', '12000', '当前文章模式直喂全文的最大字符阈值'),
+    ('ai.rate_limit_per_minute', '10', '普通用户每分钟 AI 提问最大次数'),
+    ('ai.rate_limit_per_day', '100', '普通用户每日 AI 提问最大次数'),
+    ('ai.admin_rate_limit_exempt', 'true', '管理员是否豁免 AI 提问频率限流'),
+    ('ai.query_rewrite_enabled', 'true', '是否开启全库多轮追问指代消解改写');
 
 -- 初始默认文件存储配置（本地磁盘主配置，后续可在设置页新增/编辑/切换为 S3、DB、FTP 或 SFTP）
 INSERT IGNORE INTO sys_file_config (id, name, storage, remark, master, config_json) VALUES

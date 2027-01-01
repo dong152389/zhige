@@ -553,6 +553,93 @@ public final class ErrorCodeConstants {
      */
     public static final ErrorCode FILE_CONFIG_TEST_FAILED = new ErrorCode(50007, "文件存储配置测试失败");
 
+    // ==================== AI 知识库问答 ====================
+
+    /**
+     * 门户 AI 知识库问答功能已关闭。
+     */
+    public static final ErrorCode AI_DISABLED = new ErrorCode(40311, "AI 知识库问答功能暂未开启");
+
+    /**
+     * 无权访问目标私密或未发布文档进行问答。
+     */
+    public static final ErrorCode AI_DOC_NOT_ACCESSIBLE = new ErrorCode(40312, "无权访问该文档进行 AI 问答");
+
+    /**
+     * AI 模型配置不存在。
+     */
+    public static final ErrorCode AI_MODEL_NOT_FOUND = new ErrorCode(40411, "AI 模型配置不存在");
+
+    /**
+     * AI 会话不存在或无权访问。
+     */
+    public static final ErrorCode AI_SESSION_NOT_FOUND = new ErrorCode(40412, "AI 会话不存在");
+
+    /**
+     * AI 消息不存在或无权访问。
+     */
+    public static final ErrorCode AI_MESSAGE_NOT_FOUND = new ErrorCode(40413, "AI 消息不存在");
+
+    /**
+     * AI 模型配置参数非法。
+     */
+    public static final ErrorCode AI_MODEL_PARAM_INVALID = new ErrorCode(40073, "AI 模型配置参数不合法");
+
+    /**
+     * 所选 AI 模型已被禁用。
+     */
+    public static final ErrorCode AI_MODEL_DISABLED = new ErrorCode(40074, "所选 AI 模型已禁用，请切换其他模型");
+
+    /**
+     * 尚未配置可用的 Chat 对话模型。
+     */
+    public static final ErrorCode AI_CHAT_MODEL_NOT_CONFIGURED = new ErrorCode(40075, "尚未配置可用的对话模型，请联系管理员在设置中添加并启用");
+
+    /**
+     * 尚未配置可用的 Embedding 向量模型。
+     */
+    public static final ErrorCode AI_EMBEDDING_MODEL_NOT_CONFIGURED = new ErrorCode(40076, "尚未配置可用的向量（Embedding）模型，请先添加并启用");
+
+    /**
+     * AI 策略配置参数非法。
+     */
+    public static final ErrorCode AI_SETTINGS_INVALID = new ErrorCode(40077, "AI 策略配置参数不合法");
+
+    /**
+     * AI 会话参数非法。
+     */
+    public static final ErrorCode AI_SESSION_PARAM_INVALID = new ErrorCode(40078, "AI 会话参数不合法");
+
+    /**
+     * AI 提问请求参数非法。
+     */
+    public static final ErrorCode AI_CHAT_REQUEST_INVALID = new ErrorCode(40079, "AI 提问请求参数不合法");
+
+    /**
+     * 全量向量索引重建任务正在执行中。
+     */
+    public static final ErrorCode AI_REBUILD_IN_PROGRESS = new ErrorCode(42903, "全量索引重建任务正在执行中，请稍后再试");
+
+    /**
+     * AI 提问触发分钟级或日级频率限流。
+     */
+    public static final ErrorCode AI_RATE_LIMITED = new ErrorCode(42904, "AI 提问过于频繁，请稍后再试");
+
+    /**
+     * 向量库 PostgreSQL pgvector 当前不可用。
+     */
+    public static final ErrorCode AI_PGVECTOR_UNAVAILABLE = new ErrorCode(50009, "向量数据库当前未启用或连接不可用");
+
+    /**
+     * AI 模型连通性测试失败。
+     */
+    public static final ErrorCode AI_MODEL_TEST_FAILED = new ErrorCode(50010, "AI 模型连通性测试失败");
+
+    /**
+     * AI API Key 加解密失败。
+     */
+    public static final ErrorCode AI_SECRET_CRYPTO_FAILED = new ErrorCode(50011, "AI 密钥加解密处理失败");
+
     // ==================== 动态错误码构造方法 ====================
 
     /**

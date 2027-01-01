@@ -12,11 +12,14 @@ import {
   ExternalLink,
   Folder,
   Menu,
+  PanelRight,
   Search,
+  Sparkles,
 } from 'lucide-vue-next'
 import AccountMenu from '@/components/common/AccountMenu.vue'
 import BrandMark from '@/components/common/BrandMark.vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
+import { useAiStore } from '@/stores/ai'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
 import type { SiteNavLink } from '@/types/site'
@@ -47,8 +50,24 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const router = useRouter()
+const aiStore = useAiStore()
 const authStore = useAuthStore()
 const siteStore = useSiteStore()
+
+/** 允许在顶栏展示 AI 助手入口的门户路由集合 */
+const PORTAL_AI_ROUTE_NAMES = new Set(['home', 'notes-index', 'note-detail'])
+
+/** 当前顶栏是否应展示 AI 停靠分栏切换按钮 */
+const showHeaderAiToggle = computed(() => {
+  const name = typeof route.name === 'string' ? route.name : ''
+  return (
+    authStore.isAuthenticated &&
+    !authStore.mustChangeCredentials &&
+    PORTAL_AI_ROUTE_NAMES.has(name) &&
+    aiStore.meta.enabled &&
+    !aiStore.editorActive
+  )
+})
 
 const navRootRef = ref<HTMLElement | null>(null)
 const compactMenuRef = ref<HTMLElement | null>(null)
@@ -599,7 +618,7 @@ onBeforeUnmount(() => {
         </a>
       </nav>
 
-      <!-- 右侧区域：Ctrl+K 搜索 + 主题切换 + 账户头像（桌面端与左侧等权重占位以保持三区平衡） -->
+      <!-- 右侧区域：Ctrl+K 搜索 + AI 助手入口 + 主题切换 + 账户头像 -->
       <div class="flex shrink-0 items-center justify-end gap-2 lg:flex-1 lg:shrink">
         <button
           type="button"
@@ -610,6 +629,22 @@ onBeforeUnmount(() => {
           <Search :size="14" :stroke-width="1.9" class="text-ink-faint shrink-0" />
           <span class="hidden sm:inline">搜索笔记…</span>
           <kbd class="header-kbd hidden xl:inline-flex">Ctrl K</kbd>
+        </button>
+
+        <button
+          v-if="showHeaderAiToggle"
+          type="button"
+          class="header-ai-btn"
+          :class="{ 'is-active': aiStore.drawerOpen }"
+          :title="aiStore.drawerOpen ? '收起知阁 AI 分栏 (Ctrl+I)' : '打开知阁 AI 并排分栏 (Ctrl+I)'"
+          :aria-label="aiStore.drawerOpen ? '收起知阁 AI 分栏' : '打开知阁 AI 并排分栏'"
+          :aria-pressed="aiStore.drawerOpen"
+          @click="aiStore.toggleDrawer()"
+        >
+          <PanelRight v-if="aiStore.isDockedOpen" :size="14" :stroke-width="1.95" class="shrink-0" />
+          <Sparkles v-else :size="14" :stroke-width="1.9" class="shrink-0" />
+          <span class="hidden sm:inline">AI</span>
+          <kbd class="header-kbd hidden 2xl:inline-flex">Ctrl I</kbd>
         </button>
 
         <ThemeToggle />
@@ -1018,6 +1053,48 @@ onBeforeUnmount(() => {
   color: var(--zg-text-primary);
   box-shadow: var(--zg-shadow-soft), var(--zg-specular-top);
   transform: translateY(-0.5px);
+}
+
+.header-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--zg-border-default);
+  background-color: var(--zg-bg-subtle);
+  color: var(--zg-text-secondary);
+  font-size: 12.5px;
+  font-weight: 540;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: var(--zg-specular-top);
+  transition:
+    border-color 140ms var(--zg-ease),
+    background-color 140ms var(--zg-ease),
+    color 140ms var(--zg-ease),
+    box-shadow 140ms var(--zg-ease),
+    transform 140ms var(--zg-ease);
+}
+
+.header-ai-btn:hover {
+  border-color: var(--zg-accent-border);
+  background-color: var(--zg-bg-elevated);
+  color: var(--zg-accent-text);
+  box-shadow: var(--zg-shadow-soft), var(--zg-specular-top);
+  transform: translateY(-0.5px);
+}
+
+.header-ai-btn.is-active {
+  border-color: var(--zg-accent-border);
+  background-color: var(--zg-accent-soft);
+  color: var(--zg-accent-text);
+}
+
+.header-ai-btn:focus-visible {
+  outline: 2px solid var(--zg-accent-border);
+  outline-offset: 1px;
 }
 
 .header-kbd {

@@ -19,6 +19,7 @@ public class ZhigeProperties {
     private Admin admin = new Admin();
     private Search search = new Search();
     private AntiCrawl antiCrawl = new AntiCrawl();
+    private Ai ai = new Ai();
 
     /**
      * JWT 签名密钥与各类令牌有效期配置。
@@ -101,5 +102,60 @@ public class ZhigeProperties {
         private boolean fileHotlinkProtection = true;
         /** 豁免防爬拦截的受信 IP 白名单（如内网监控节点） */
         private List<String> whitelistedIps = new ArrayList<>();
+    }
+
+    /**
+     * AI 知识库问答、独立向量库（PostgreSQL + pgvector）与 Tavily 联网搜索配置。
+     */
+    @Data
+    public static class Ai {
+        /** AI 模型 API Key AES-GCM 加密主密钥（留空时回退使用 zhige.jwt.secret 派生） */
+        private String encryptSecret = "";
+        /** PostgreSQL + pgvector 独立向量存储配置 */
+        private PgVector pgvector = new PgVector();
+        /** Tavily 联网搜索 API 配置 */
+        private Tavily tavily = new Tavily();
+
+        /**
+         * PostgreSQL + pgvector 独立数据源配置（不干扰主 MySQL 数据源）。
+         */
+        @Data
+        public static class PgVector {
+            /** 是否启用 PostgreSQL pgvector 向量存储 */
+            private boolean enabled = false;
+            /** JDBC 连接地址 */
+            private String url = "jdbc:postgresql://127.0.0.1:5432/zhige_ai";
+            /** 数据库用户名 */
+            private String username = "postgres";
+            /** 数据库密码 */
+            private String password = "";
+            /** 启动连接成功后是否自动初始化扩展与向量切片表 */
+            private boolean autoInitSchema = true;
+            /** 应用启动完成后是否自动检查并补齐未索引的已发布文档 */
+            private boolean autoSyncOnStartup = true;
+            /** 独立连接池最大连接数 */
+            private int maxPoolSize = 6;
+        }
+
+        /**
+         * Tavily 联网搜索服务配置（用于配合知识库补充互联网最新资料）。
+         */
+        @Data
+        public static class Tavily {
+            /** 是否启用 Tavily 联网搜索（配置了有效 apiKey 后自动生效） */
+            private boolean enabled = true;
+            /** Tavily API Key（形如 tvly-xxxx，建议通过 application-local.yml 或环境变量注入） */
+            private String apiKey = "";
+            /** Tavily API 基础地址 */
+            private String baseUrl = "https://api.tavily.com";
+            /** 搜索深度：basic（快速，1 credit）或 advanced（深度，2 credits） */
+            private String searchDepth = "basic";
+            /** 默认返回的最大网页结果条数（1~10） */
+            private int maxResults = 5;
+            /** 单次联网请求超时时间（秒） */
+            private int timeoutSeconds = 15;
+            /** 是否请求 Tavily 附带简短汇总 answer 字段 */
+            private boolean includeAnswer = false;
+        }
     }
 }

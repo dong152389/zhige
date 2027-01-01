@@ -14,6 +14,7 @@ import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import jakarta.servlet.DispatcherType;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -137,5 +138,20 @@ class AntiCrawlInterceptorTest {
 
         assertThat(allowed).isTrue();
         assertThat(resp.getHeader("X-Robots-Tag")).contains("noimageindex");
+    }
+
+    /**
+     * 验证 SSE 异步二次派发（DispatcherType.ASYNC）直接放行，避免重复校验 HMAC 防重放 Nonce。
+     */
+    @Test
+    void asyncDispatchBypassesAntiCrawlReplayCheck() {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/ai/chat/stream");
+        req.setDispatcherType(DispatcherType.ASYNC);
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+
+        boolean allowed = interceptor.preHandle(req, resp, new Object());
+
+        assertThat(allowed).isTrue();
+        verify(rateLimitService, never()).checkAndConsume(anyString(), anyInt(), anyInt());
     }
 }

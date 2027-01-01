@@ -13,6 +13,7 @@ import {
   Menu,
   Settings,
   ShieldCheck,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-vue-next'
@@ -42,7 +43,7 @@ const mobileNavOpen = ref(false)
 
 /** 管理后台左侧导航菜单项定义 */
 interface AdminNavItem {
-  key: 'notes' | 'recycle' | 'settings'
+  key: 'notes' | 'recycle' | 'ai' | 'settings'
   label: string
   to: string
   matchPrefix: string
@@ -60,6 +61,12 @@ const NAV_ITEMS: AdminNavItem[] = [
     label: '回收站',
     to: '/admin/recycle',
     matchPrefix: '/admin/recycle',
+  },
+  {
+    key: 'ai',
+    label: 'AI 与知识库',
+    to: '/admin/ai',
+    matchPrefix: '/admin/ai',
   },
   {
     key: 'settings',
@@ -184,6 +191,7 @@ watch(
           >
             <FileText v-if="item.key === 'notes'" :size="15" :stroke-width="1.85" />
             <Trash2 v-else-if="item.key === 'recycle'" :size="15" :stroke-width="1.85" />
+            <Sparkles v-else-if="item.key === 'ai'" :size="15" :stroke-width="1.85" />
             <Settings v-else :size="15" :stroke-width="1.85" />
             <span>{{ item.label }}</span>
           </RouterLink>
@@ -240,6 +248,7 @@ watch(
               >
                 <FileText v-if="item.key === 'notes'" :size="15" :stroke-width="1.85" />
                 <Trash2 v-else-if="item.key === 'recycle'" :size="15" :stroke-width="1.85" />
+                <Sparkles v-else-if="item.key === 'ai'" :size="15" :stroke-width="1.85" />
                 <Settings v-else :size="15" :stroke-width="1.85" />
                 <span>{{ item.label }}</span>
               </RouterLink>

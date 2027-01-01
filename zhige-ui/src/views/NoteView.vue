@@ -57,12 +57,17 @@ import MarkdownEditor from '@/components/editor/MarkdownEditor.vue'
 import MarkdownPreview from '@/components/editor/MarkdownPreview.vue'
 import VisualMarkdownEditor from '@/components/editor/VisualMarkdownEditor.vue'
 import VersionHistoryDrawer from '@/components/editor/VersionHistoryDrawer.vue'
+import NoteInlineAiFooter from '@/components/ai/NoteInlineAiFooter.vue'
+import NoteInlineAiHeader from '@/components/ai/NoteInlineAiHeader.vue'
+import NoteSelectionAiBar from '@/components/ai/NoteSelectionAiBar.vue'
 import NotePrevNext from '@/components/notes/NotePrevNext.vue'
 import NoteSidebarTree from '@/components/notes/NoteSidebarTree.vue'
 import NoteToc from '@/components/notes/NoteToc.vue'
 import NoteLayout from '@/layouts/NoteLayout.vue'
+import { useAiStore } from '@/stores/ai'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
+import type { AiCurrentDoc } from '@/types/ai'
 import { ErrorCode } from '@/types/api'
 import type { TocItem } from '@/types/doc'
 import type {
@@ -141,6 +146,7 @@ const router = useRouter()
 const dialog = useDialog()
 const authStore = useAuthStore()
 const siteStore = useSiteStore()
+const aiStore = useAiStore()
 
 /** 当前访问者是否具备管理员权限（仅管理员开放门户原地编辑与目录管理）。 */
 const isAdmin = computed(() => authStore.isAuthenticated && authStore.isAdmin)
@@ -206,6 +212,26 @@ const watermarkText = computed(() => {
 
 const articleTitleText = computed(() => note.value?.title || siteStore.site.title || '知阁笔记')
 const readerGuardEnabled = computed(() => Boolean(note.value) && !isEditing.value)
+
+/** 当前阅读页是否展示文章内联 AI 导读条、划词浮条与底部追问条 */
+const showArticleAiAssist = computed(
+  () =>
+    Boolean(note.value) &&
+    !isEditing.value &&
+    !automatedBlocked.value &&
+    authStore.isAuthenticated &&
+    aiStore.meta.enabled,
+)
+
+/** 提供给文章内联 AI 组件的当前文档精简上下文 */
+const activeAiDoc = computed<AiCurrentDoc | null>(() => {
+  if (!note.value) return null
+  return {
+    id: note.value.id,
+    slug: note.value.slug,
+    title: note.value.title,
+  }
+})
 
 useReaderGuard({
   containerRef: articleContainerRef,
@@ -1357,9 +1383,26 @@ onMounted(async () => {
   }
 })
 
+watch(
+  () => note.value,
+  (doc) => {
+    aiStore.setCurrentDoc(doc ? { id: doc.id, slug: doc.slug, title: doc.title } : null)
+  },
+  { immediate: true },
+)
+
+watch(
+  () => isEditing.value,
+  (editing) => {
+    aiStore.setEditorActive(editing)
+  },
+  { immediate: true },
+)
+
 onBeforeUnmount(() => {
   clearAutoSave()
   resetProgressTracking()
+  aiStore.setEditorActive(false)
   siteStore.setActiveSectionId(null)
   window.removeEventListener('scroll', handleReaderScroll)
   window.removeEventListener('beforeunload', handleBeforeUnload)
@@ -1921,6 +1964,12 @@ onBeforeUnmount(() => {
           </div>
         </header>
 
+        <!-- 文章顶部轻量 AI 导读条（支持原地流式摘要与侧栏接力追问） -->
+        <NoteInlineAiHeader
+          v-if="showArticleAiAssist && activeAiDoc"
+          :doc="activeAiDoc"
+        />
+
         <!-- 单渲染管线正文 -->
         <div ref="articleContainerRef">
           <MarkdownPreview
@@ -1931,8 +1980,22 @@ onBeforeUnmount(() => {
           />
         </div>
 
+        <!-- 正文划词快捷 AI 浮条 -->
+        <NoteSelectionAiBar
+          v-if="showArticleAiAssist"
+          :container-el="activeArticleEl"
+          :doc-title="note.title"
+          :enabled="showArticleAiAssist"
+        />
+
+        <!-- 文章底部轻量 AI 追问条 -->
+        <NoteInlineAiFooter
+          v-if="showArticleAiAssist && activeAiDoc"
+          :doc="activeAiDoc"
+        />
+
         <!-- 底部上下篇导航 -->
-        <div class="mt-14">
+        <div class="mt-10">
           <NotePrevNext
             :prev-doc="note.prevDoc"
             :next-doc="note.nextDoc"

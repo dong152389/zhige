@@ -7,6 +7,7 @@ import com.zhige.security.annotation.AllowPendingCredentialsChange;
 import com.zhige.security.annotation.RateLimit;
 import com.zhige.security.annotation.RequireAdmin;
 import com.zhige.security.annotation.RequireAuth;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,9 @@ public class AuthInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         UserContext.clear();
+        if (request.getDispatcherType() == DispatcherType.ASYNC) {
+            return true;
+        }
         if (!(handler instanceof HandlerMethod handlerMethod)) {
             return true;
         }

@@ -4,7 +4,7 @@
  * 组织顶部导航栏、桌面端可折叠左侧目录树、中间正文或编辑器主区域、右侧大纲栏，
  * 以及移动端/窄屏的左侧目录抽屉、吸顶大纲触发条与右侧滑出大纲抽屉。
  */
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   ArrowUp,
@@ -17,6 +17,7 @@ import {
 import SearchModal from '@/components/common/SearchModal.vue'
 import SiteFooter from '@/components/common/SiteFooter.vue'
 import SiteHeader from '@/components/common/SiteHeader.vue'
+import { useAiStore } from '@/stores/ai'
 
 const props = withDefaults(
   defineProps<{
@@ -45,10 +46,14 @@ const emit = defineEmits<{
 }>()
 
 const route = useRoute()
+const aiStore = useAiStore()
 const searchOpen = ref(false)
 const mobileDrawerOpen = ref(false)
 const mobileTocOpen = ref(false)
 let xlMediaQuery: MediaQueryList | null = null
+
+/** 右侧 AI 分栏停靠展开时，自动让出桌面大纲栏位并将大纲收至顶部吸顶轻条 */
+const aiDocked = computed(() => !props.editing && aiStore.meta.enabled && aiStore.isDockedOpen)
 
 /** 切换移动端左侧目录抽屉，打开时自动互斥关闭右侧大纲抽屉。 */
 function toggleMobileSidebar(): void {
@@ -100,9 +105,9 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 }
 
-/** 视口宽度扩展至桌面 xl（1280px）及以上时自动收起移动端大纲抽屉。 */
+/** 视口宽度扩展至桌面 xl（1280px）及以上且未停靠 AI 分栏时自动收起大纲抽屉。 */
 function handleXlMediaChange(event: MediaQueryListEvent): void {
-  if (event.matches) {
+  if (event.matches && !aiDocked.value) {
     mobileTocOpen.value = false
   }
 }
@@ -155,6 +160,7 @@ onBeforeUnmount(() => {
         'is-editing': editing,
         'is-sidebar-collapsed': sidebarCollapsed,
         'is-toc-hidden': hideToc,
+        'is-ai-docked': aiDocked,
       }"
     >
       <!-- 左栏：桌面常驻目录树 -->
@@ -167,12 +173,13 @@ onBeforeUnmount(() => {
         </div>
       </aside>
 
-      <!-- 中栏容器：窄屏吸顶大纲条 + 正文阅读或原地编辑器 -->
+      <!-- 中栏容器：窄屏/AI停靠时吸顶大纲条 + 正文阅读或原地编辑器 -->
       <div class="nl-main-col">
-        <!-- 手机端 / 窄屏（< xl）吸顶本页大纲条：实时显示当前阅读章节，点击从右侧滑出完整大纲 -->
+        <!-- 窄屏（< xl）或右侧 AI 分栏停靠时的吸顶本页大纲条 -->
         <div
           v-if="!editing && !hideToc"
-          class="nl-mobile-toc-bar xl:hidden"
+          class="nl-mobile-toc-bar"
+          :class="{ 'xl:hidden': !aiDocked }"
         >
           <button
             type="button"
@@ -215,8 +222,12 @@ onBeforeUnmount(() => {
         </main>
       </div>
 
-      <!-- 右栏：大纲（阅读态且 xl 宽度以上可见；在窄屏隐藏时仍挂载以持续同步当前章节与阅读进度） -->
-      <aside v-if="!editing && !hideToc" class="nl-toc hidden xl:block">
+      <!-- 右栏：大纲（阅读态且 xl 宽度以上且未停靠 AI 分栏时可见；隐藏时仍挂载以持续同步阅读进度） -->
+      <aside
+        v-if="!editing && !hideToc"
+        class="nl-toc hidden"
+        :class="{ 'xl:block': !aiDocked }"
+      >
         <div class="nl-sticky-rail">
           <slot name="toc" :in-drawer="false" :close="noopClose" />
         </div>
@@ -257,13 +268,14 @@ onBeforeUnmount(() => {
       </Transition>
     </Teleport>
 
-    <!-- 手机端 / 窄屏右侧大纲抽屉（与左侧目录抽屉镜像对称） -->
+    <!-- 手机端 / 窄屏 / AI 停靠时的右侧大纲抽屉 -->
     <Teleport to="body">
       <Transition name="nl-toc-drawer">
         <div
           v-if="mobileTocOpen && !editing && !hideToc"
           id="nl-mobile-toc-drawer"
-          class="nl-drawer-backdrop xl:hidden"
+          class="nl-drawer-backdrop"
+          :class="{ 'xl:hidden': !aiDocked }"
           role="dialog"
           aria-modal="true"
           aria-label="本页大纲"
@@ -335,11 +347,15 @@ onBeforeUnmount(() => {
     --zg-mobile-toc-bar-height: 0px;
   }
 
-  .nl-shell:not(.is-editing):not(.is-toc-hidden) {
+  .nl-shell.is-ai-docked:not(.is-editing):not(.is-toc-hidden) {
+    --zg-mobile-toc-bar-height: 42px;
+  }
+
+  .nl-shell:not(.is-editing):not(.is-toc-hidden):not(.is-ai-docked) {
     grid-template-columns: var(--zg-sidebar-width) minmax(0, 1fr) var(--zg-toc-width);
   }
 
-  .nl-shell.is-sidebar-collapsed:not(.is-editing):not(.is-toc-hidden) {
+  .nl-shell.is-sidebar-collapsed:not(.is-editing):not(.is-toc-hidden):not(.is-ai-docked) {
     grid-template-columns: minmax(0, 1fr) var(--zg-toc-width);
   }
 }

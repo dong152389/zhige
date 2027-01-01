@@ -34,3 +34,24 @@ zhige:
       api-key:
       index-name: zhige_docs
       # 使用 meilisearch 时若远端索引为空（或不存在），后端启动会自动分批写入全部已发布文档构建索引
+  ai:
+    # 可选：独立的 API Key AES-GCM 加密密钥（留空时自动从 zhige.jwt.secret 派生）
+    encrypt-secret:
+    pgvector:
+      # 开启后使用 PostgreSQL + pgvector 承载 AI 知识库分块向量与混合检索
+      enabled: false
+      url: jdbc:postgresql://127.0.0.1:5432/zhige_ai
+      username: postgres
+      password: your_postgres_password
+      auto-init-schema: true
+      auto-sync-on-startup: true
+      max-pool-size: 6
+    tavily:
+      # 联网搜索配置（支持官方接口或任意 Tavily 兼容中转/代理地址）
+      enabled: true
+      base-url: https://api.tavily.com
+      api-key: tvly-your-api-key
+      search-depth: basic
+      max-results: 5
+      timeout-seconds: 15
+      include-answer: false

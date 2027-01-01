@@ -188,6 +188,16 @@ function getOrCreateRefreshPromise(): Promise<string> {
   return refreshPromise
 }
 
+/**
+ * 复用全站单飞刷新机制主动刷新 AccessToken，供原生 fetch SSE 流等非 Axios 请求在 401 时调用。
+ *
+ * @returns 刷新得到的新 AccessToken
+ * @throws {ApiError} 当本地无刷新令牌或服务端拒绝刷新时抛出
+ */
+export async function refreshAccessToken(): Promise<string> {
+  return getOrCreateRefreshPromise()
+}
+
 axiosInstance.interceptors.request.use((config: RetriableRequestConfig) => {
   if (!config.skipAuth) {
     const accessToken = getAccessToken()

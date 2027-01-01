@@ -18,6 +18,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.method.HandlerMethod;
 
+import jakarta.servlet.DispatcherType;
 import java.lang.reflect.Method;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -218,6 +219,18 @@ class AuthInterceptorTest {
 
         assertThat(allowed).isTrue();
         assertThat(UserContext.get()).isEqualTo(new UserPrincipal(1L, "admin", "ADMIN", true));
+    }
+
+    @Test
+    void asyncDispatchBypassesAuthAndRateLimitRecheck() throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/ai/chat/stream");
+        req.setDispatcherType(DispatcherType.ASYNC);
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+
+        boolean allowed = interceptor.preHandle(req, resp, handlerMethod("authEndpoint"));
+
+        assertThat(allowed).isTrue();
+        assertThat(UserContext.get()).isNull();
     }
 
     private HandlerMethod handlerMethod(String methodName) throws NoSuchMethodException {

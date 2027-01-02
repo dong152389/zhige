@@ -703,8 +703,8 @@ public class AiModelConfigService {
 
             String modelName = item.getModelName().trim();
             String displayName = StrUtil.isNotBlank(item.getName())
-                    ? StrUtil.maxLength(item.getName().trim(), 64)
-                    : StrUtil.maxLength(modelName, 64);
+                    ? StrUtil.subPre(item.getName().trim(), 64)
+                    : StrUtil.subPre(modelName, 64);
             AiModelCatalogItemVO catalogHit = modelType == AiModelType.CHAT
                     ? lookupCatalogQuietly(modelName, provider)
                     : null;

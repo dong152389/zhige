@@ -109,10 +109,10 @@ public class AiSessionService {
         }
 
         String defaultTitle = scopeType == AiScopeType.DOC && StrUtil.isNotBlank(docTitle)
-                ? StrUtil.maxLength("关于《" + docTitle + "》", AiConstants.MAX_SESSION_TITLE_LENGTH)
+                ? StrUtil.subPre("关于《" + docTitle + "》", AiConstants.MAX_SESSION_TITLE_LENGTH)
                 : "新对话";
         String title = StrUtil.isNotBlank(request == null ? null : request.getTitle())
-                ? StrUtil.maxLength(request.getTitle().trim(), AiConstants.MAX_SESSION_TITLE_LENGTH)
+                ? StrUtil.subPre(request.getTitle().trim(), AiConstants.MAX_SESSION_TITLE_LENGTH)
                 : defaultTitle;
 
         LocalDateTime now = LocalDateTime.now();

@@ -176,13 +176,13 @@ public class PgVectorStoreService {
                             insStmt.setLong(1, IdUtil.getSnowflakeNextId());
                             insStmt.setString(2, AiConstants.SOURCE_TYPE_NOTE);
                             insStmt.setLong(3, docId);
-                            insStmt.setString(4, StrUtil.maxLength(StrUtil.nullToEmpty(docSlug), 64));
-                            insStmt.setString(5, StrUtil.maxLength(StrUtil.nullToEmpty(docTitle), 128));
-                            insStmt.setString(6, StrUtil.blankToDefault(visibility, "PUBLIC"));
+                            insStmt.setString(4, sanitizePgText(docSlug, 64));
+                            insStmt.setString(5, sanitizePgText(docTitle, 128));
+                            insStmt.setString(6, sanitizePgText(StrUtil.blankToDefault(visibility, "PUBLIC"), 16));
                             insStmt.setInt(7, chunk.chunkIndex());
-                            insStmt.setString(8, StrUtil.maxLength(StrUtil.nullToEmpty(chunk.headingPath()), 512));
-                            insStmt.setString(9, StrUtil.maxLength(StrUtil.nullToEmpty(chunk.headingId()), 128));
-                            insStmt.setString(10, chunk.content());
+                            insStmt.setString(8, sanitizePgText(chunk.headingPath(), 512));
+                            insStmt.setString(9, sanitizePgText(chunk.headingId(), 128));
+                            insStmt.setString(10, sanitizePgText(chunk.content(), 0));
                             insStmt.setInt(11, chunk.charCount());
                             insStmt.setInt(12, embeddingDim);
                             insStmt.setString(13, formatVector(vec));
@@ -202,6 +202,28 @@ public class PgVectorStoreService {
                 conn.setAutoCommit(originalAutoCommit);
             }
         }
+    }
+
+    /**
+     * 清洗并按严格最大字符数截断待写入 PostgreSQL 的文本字段。
+     * <p>
+     * 去除 PostgreSQL UTF-8 文本禁止的 NUL（{@code \u0000}）字节，并在指定正数 {@code maxLen} 时
+     * 严格截取前 {@code maxLen} 个字符，避免 Hutool {@code StrUtil.maxLength} 额外追加 {@code "..."}
+     * 导致超出 {@code VARCHAR(N)} 长度限制。
+     *
+     * @param raw    原始文本（可为 {@code null}）
+     * @param maxLen 允许的最大字符数；传入 {@code <= 0} 表示不限长（如 {@code TEXT} 列）
+     * @return 清洗并严格截断后的安全文本
+     */
+    static String sanitizePgText(String raw, int maxLen) {
+        String text = StrUtil.nullToEmpty(raw);
+        if (text.indexOf('\u0000') >= 0) {
+            text = text.replace("\u0000", "");
+        }
+        if (maxLen > 0 && text.length() > maxLen) {
+            return text.substring(0, maxLen);
+        }
+        return text;
     }
 
     /**

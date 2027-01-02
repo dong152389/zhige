@@ -64,7 +64,7 @@ public class AiUsageService {
                     .userId(userId == null ? 0L : userId)
                     .scene(scene == null ? AiScene.CHAT.name() : scene.name())
                     .modelConfigId(modelConfigId)
-                    .modelName(StrUtil.maxLength(StrUtil.nullToEmpty(modelName), 128))
+                    .modelName(StrUtil.subPre(StrUtil.nullToEmpty(modelName), 128))
                     .promptTokens(safePrompt)
                     .completionTokens(safeCompletion)
                     .totalTokens(safeTotal)

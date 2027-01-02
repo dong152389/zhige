@@ -13,6 +13,7 @@ import {
   Menu,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   X,
@@ -43,7 +44,7 @@ const mobileNavOpen = ref(false)
 
 /** 管理后台左侧导航菜单项定义 */
 interface AdminNavItem {
-  key: 'notes' | 'recycle' | 'ai' | 'settings'
+  key: 'notes' | 'recycle' | 'ai' | 'ai-policy' | 'settings'
   label: string
   to: string
   matchPrefix: string
@@ -67,6 +68,12 @@ const NAV_ITEMS: AdminNavItem[] = [
     label: 'AI 与知识库',
     to: '/admin/ai',
     matchPrefix: '/admin/ai',
+  },
+  {
+    key: 'ai-policy',
+    label: '策略与限流',
+    to: '/admin/ai-policy',
+    matchPrefix: '/admin/ai-policy',
   },
   {
     key: 'settings',
@@ -192,6 +199,7 @@ watch(
             <FileText v-if="item.key === 'notes'" :size="15" :stroke-width="1.85" />
             <Trash2 v-else-if="item.key === 'recycle'" :size="15" :stroke-width="1.85" />
             <Sparkles v-else-if="item.key === 'ai'" :size="15" :stroke-width="1.85" />
+            <SlidersHorizontal v-else-if="item.key === 'ai-policy'" :size="15" :stroke-width="1.85" />
             <Settings v-else :size="15" :stroke-width="1.85" />
             <span>{{ item.label }}</span>
           </RouterLink>

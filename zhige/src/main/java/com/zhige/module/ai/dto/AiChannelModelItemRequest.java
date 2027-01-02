@@ -64,10 +64,17 @@ public class AiChannelModelItemRequest {
     private Boolean supportsReasoning;
 
     /**
+     * 上下文窗口长度（Token 数，仅 CHAT 类型有效，留空时自动从模型元数据库补全）。
+     */
+    @Min(value = 512, message = "contextWindow 不能小于 512")
+    @Max(value = 10000000, message = "contextWindow 不能超过 10000000")
+    private Integer contextWindow;
+
+    /**
      * 单次最大输出 Token 数。
      */
     @Min(value = 1, message = "maxTokens 必须大于 0")
-    @Max(value = 200000, message = "maxTokens 不能超过 200000")
+    @Max(value = 2000000, message = "maxTokens 不能超过 2000000")
     private Integer maxTokens;
 
     /**

@@ -17,6 +17,9 @@ import type {
   AiIndexDocsQuery,
   AiIndexSummary,
   AiMessage,
+  AiModelCatalogItem,
+  AiModelCatalogLookupRequest,
+  AiModelCatalogStatus,
   AiModelConfig,
   AiModelConfigSaveRequest,
   AiModelTestResult,
@@ -454,6 +457,39 @@ export async function toggleAiChannel(payload: AiChannelToggleRequest): Promise<
  */
 export async function deleteAiChannel(payload: AiChannelDeleteRequest): Promise<void> {
   await http.post<unknown, AiChannelDeleteRequest>('/admin/ai/channels/delete', payload)
+}
+
+/**
+ * 查询 Models.dev 模型元数据库本地缓存与后台同步状态（GET /api/admin/ai/catalog/status）。
+ *
+ * @returns 缓存收录量、同步状态与最近更新时间
+ */
+export async function getAiModelCatalogStatus(): Promise<AiModelCatalogStatus> {
+  return http.get<AiModelCatalogStatus>('/admin/ai/catalog/status')
+}
+
+/**
+ * 触发后台异步同步 Models.dev 模型元数据库（POST /api/admin/ai/catalog/sync）。
+ *
+ * @returns 触发后的即时同步状态（不会阻塞当前请求）
+ */
+export async function syncAiModelCatalog(): Promise<AiModelCatalogStatus> {
+  return http.post<AiModelCatalogStatus>('/admin/ai/catalog/sync')
+}
+
+/**
+ * 批量从本地模型元数据库缓存查询上下文窗口、最大输出与推理能力（POST /api/admin/ai/catalog/lookup）。
+ *
+ * @param payload 供应商标识与待查询模型名称列表
+ * @returns 模型名到命中元数据的映射（仅包含命中的条目）
+ */
+export async function lookupAiModelCatalog(
+  payload: AiModelCatalogLookupRequest,
+): Promise<Record<string, AiModelCatalogItem>> {
+  return http.post<Record<string, AiModelCatalogItem>, AiModelCatalogLookupRequest>(
+    '/admin/ai/catalog/lookup',
+    payload,
+  )
 }
 
 /**

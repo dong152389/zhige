@@ -115,6 +115,8 @@ public class ZhigeProperties {
         private PgVector pgvector = new PgVector();
         /** Tavily 联网搜索 API 配置 */
         private Tavily tavily = new Tavily();
+        /** Models.dev 模型元数据库缓存与每日定时同步配置 */
+        private ModelCatalog modelCatalog = new ModelCatalog();
 
         /**
          * PostgreSQL + pgvector 独立数据源配置（不干扰主 MySQL 数据源）。
@@ -156,6 +158,23 @@ public class ZhigeProperties {
             private int timeoutSeconds = 15;
             /** 是否请求 Tavily 附带简短汇总 answer 字段 */
             private boolean includeAnswer = false;
+        }
+
+        /**
+         * Models.dev 模型元数据库（上下文窗口、最大输出、推理能力等）本地缓存与每日定时同步配置。
+         */
+        @Data
+        public static class ModelCatalog {
+            /** 是否启用模型元数据库同步与自动匹配 */
+            private boolean enabled = true;
+            /** 元数据 JSON 远端地址（支持配置国内加速代理或自建镜像） */
+            private String url = "https://models.dev/api.json";
+            /** 单次远端拉取超时时间（秒） */
+            private int timeoutSeconds = 45;
+            /** 应用启动时若缓存为空是否后台异步预热 */
+            private boolean syncOnStartup = true;
+            /** Redis 持久化缓存有效期（小时） */
+            private int cacheTtlHours = 48;
         }
     }
 }

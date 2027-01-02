@@ -35,6 +35,7 @@ public class AiModelConfigVO {
     private boolean isDefault;
 
     private boolean supportsReasoning;
+    private Integer contextWindow;
     private Integer maxTokens;
     private BigDecimal temperature;
     private Integer embeddingDimensions;

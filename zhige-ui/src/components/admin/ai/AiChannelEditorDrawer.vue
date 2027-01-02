@@ -34,7 +34,7 @@ import {
   Star,
   X,
 } from 'lucide-vue-next'
-import { fetchRemoteAiModels, saveAiChannel } from '@/api/ai'
+import { fetchRemoteAiModels, lookupAiModelCatalog, saveAiChannel } from '@/api/ai'
 import { ApiError } from '@/api/http'
 import {
   AI_PROVIDER_PRESETS,
@@ -66,6 +66,7 @@ interface EditableChannelModel {
   enabled: boolean
   isDefault: boolean
   supportsReasoning: boolean
+  contextWindow: number | null
   maxTokens: number | null
   temperature: number | null
   embeddingDimensions: number | null
@@ -95,6 +96,7 @@ const emit = defineEmits<{
 const formRef = ref<FormInst | null>(null)
 const submitting = ref(false)
 const fetchingModels = ref(false)
+const enrichingSpecs = ref(false)
 const remoteResult = ref<AiRemoteModelsFetchResult | null>(null)
 const remoteError = ref('')
 const remotePanelExpanded = ref(true)
@@ -326,6 +328,7 @@ function initDrawerState(): void {
       enabled: m.enabled,
       isDefault: m.isDefault,
       supportsReasoning: m.supportsReasoning,
+      contextWindow: m.contextWindow ?? null,
       maxTokens: m.maxTokens ?? 4096,
       temperature: m.temperature ?? 0.3,
       embeddingDimensions: m.embeddingDimensions ?? null,
@@ -373,13 +376,20 @@ function fillPresetRecommendedModels(): void {
     return
   }
   let added = 0
+  const addedChatNames: string[] = []
   for (const item of candidates) {
     if (addModelItem(item.modelName, item.modelType, inferReasoningLocal(item.modelName))) {
       added++
+      if (item.modelType === 'CHAT') {
+        addedChatNames.push(item.modelName)
+      }
     }
   }
   if (added > 0) {
     toastSuccess(`已填入 ${added} 个推荐模型`)
+    if (addedChatNames.length > 0) {
+      void enrichSelectedModelsFromCatalog(addedChatNames, false)
+    }
   }
 }
 
@@ -389,12 +399,14 @@ function fillPresetRecommendedModels(): void {
  * @param modelName         模型标识 ID
  * @param modelType         模型用途
  * @param supportsReasoning 是否默认开启推理标识
+ * @param specOverride      可选来自模型元数据库缓存的上下文长度与最大输出 Token
  * @returns 是否实际新增
  */
 function addModelItem(
   modelName: string,
   modelType: AiModelType,
   supportsReasoning: boolean,
+  specOverride?: { contextWindow?: number | null; maxTokens?: number | null },
 ): boolean {
   const cleanId = modelName.trim()
   if (!cleanId) return false
@@ -412,7 +424,8 @@ function addModelItem(
     enabled: true,
     isDefault: false,
     supportsReasoning: modelType === 'CHAT' && supportsReasoning,
-    maxTokens: modelType === 'CHAT' ? 4096 : null,
+    contextWindow: modelType === 'CHAT' ? (specOverride?.contextWindow ?? null) : null,
+    maxTokens: modelType === 'CHAT' ? (specOverride?.maxTokens ?? 4096) : null,
     temperature: modelType === 'CHAT' ? 0.3 : null,
     embeddingDimensions: null,
     remark: '',
@@ -421,7 +434,7 @@ function addModelItem(
 }
 
 /**
- * 点击远程模型芯片时在已选列表中勾选或取消勾选。
+ * 点击远程模型芯片时在已选列表中勾选或取消勾选（自动带入元数据库匹配到的上下文长度与最大输出）。
  *
  * @param item 上游拉取到的模型元数据
  */
@@ -430,7 +443,10 @@ function toggleRemoteModelSelection(item: AiRemoteModelItem): void {
   if (existingIdx >= 0) {
     selectedModels.value.splice(existingIdx, 1)
   } else {
-    addModelItem(item.id, item.suggestedType, item.suggestedReasoning)
+    addModelItem(item.id, item.suggestedType, item.suggestedReasoning, {
+      contextWindow: item.contextWindow ?? null,
+      maxTokens: item.maxTokens ?? null,
+    })
   }
 }
 
@@ -441,7 +457,12 @@ function selectAllFilteredRemote(): void {
   let added = 0
   for (const item of filteredRemoteModels.value) {
     if (!selectedModelNameSet.value.has(item.id)) {
-      if (addModelItem(item.id, item.suggestedType, item.suggestedReasoning)) {
+      if (
+        addModelItem(item.id, item.suggestedType, item.suggestedReasoning, {
+          contextWindow: item.contextWindow ?? null,
+          maxTokens: item.maxTokens ?? null,
+        })
+      ) {
         added++
       }
     }
@@ -460,7 +481,7 @@ function unselectAllFilteredRemote(): void {
 }
 
 /**
- * 手动输入一个或多个（逗号/换行分隔）自定义模型 ID 并加入已选列表。
+ * 手动输入一个或多个（逗号/换行分隔）自定义模型 ID 并加入已选列表，随后静默查本地模型库自动补齐参数。
  */
 function handleManualAddModels(): void {
   const raw = manualModelInput.value.trim()
@@ -470,18 +491,104 @@ function handleManualAddModels(): void {
     .map((s) => s.trim())
     .filter(Boolean)
   let added = 0
+  const addedChatNames: string[] = []
   for (const token of tokens) {
     const inferredType = inferModelTypeLocal(token)
     if (addModelItem(token, inferredType, inferReasoningLocal(token))) {
       added++
+      if (inferredType === 'CHAT') {
+        addedChatNames.push(token)
+      }
     }
   }
   manualModelInput.value = ''
   if (added > 0) {
     toastSuccess(`已添加 ${added} 个自定义模型`)
+    if (addedChatNames.length > 0) {
+      void enrichSelectedModelsFromCatalog(addedChatNames, false)
+    }
   } else {
     toastError('输入的模型已在当前渠道列表中')
   }
+}
+
+/**
+ * 从后端本地缓存的模型元数据库批量匹配并自动补全上下文窗口、最大输出与推理能力（零外部网络请求）。
+ *
+ * @param targetModelNames 指定待匹配模型名列表；为空时匹配全部已选 Chat 模型
+ * @param showToast        是否弹出补全结果提示
+ */
+async function enrichSelectedModelsFromCatalog(
+  targetModelNames?: string[],
+  showToast = true,
+): Promise<void> {
+  const chatTargets = selectedModels.value.filter(
+    (item) =>
+      item.modelType === 'CHAT' &&
+      (!targetModelNames || targetModelNames.includes(item.modelName)),
+  )
+  if (chatTargets.length === 0) {
+    if (showToast) {
+      toastError('当前没有需要补全参数的对话模型')
+    }
+    return
+  }
+
+  enrichingSpecs.value = true
+  try {
+    const map = await lookupAiModelCatalog({
+      provider: formState.provider || 'custom',
+      modelNames: chatTargets.map((item) => item.modelName),
+    })
+    let matchedCount = 0
+    for (const item of chatTargets) {
+      const hit = map[item.modelName]
+      if (!hit) continue
+      matchedCount++
+      if (hit.contextWindow && hit.contextWindow > 0) {
+        item.contextWindow = hit.contextWindow
+      }
+      if (hit.maxTokens && hit.maxTokens > 0) {
+        item.maxTokens = hit.maxTokens
+      }
+      if (hit.supportsReasoning === true) {
+        item.supportsReasoning = true
+      }
+    }
+    if (showToast) {
+      if (matchedCount > 0) {
+        toastSuccess(`已从本地模型库自动补全 ${matchedCount} 个模型的上下文与输出上限`)
+      } else {
+        toastError('本地模型库暂未匹配到这些模型（可先点击右上角「模型库」后台同步）')
+      }
+    }
+  } catch (error: unknown) {
+    console.warn('查询本地模型元数据库缓存失败：', error)
+    if (showToast) {
+      toastError(error instanceof ApiError ? error.message : '匹配模型库参数失败')
+    }
+  } finally {
+    enrichingSpecs.value = false
+  }
+}
+
+/**
+ * 将 Token 数量格式化为紧凑可读规格（如 128K、1M、4K）。
+ *
+ * @param tokens Token 数量
+ * @returns 紧凑格式文本
+ */
+function formatTokenCount(tokens?: number | null): string {
+  if (!tokens || tokens <= 0) return ''
+  if (tokens >= 1_000_000) {
+    const m = tokens / 1_000_000
+    return `${Number.isInteger(m) ? m : m.toFixed(1)}M`
+  }
+  if (tokens >= 1_000) {
+    const k = Math.round(tokens / 1_000)
+    return `${k}K`
+  }
+  return String(tokens)
 }
 
 /**
@@ -512,6 +619,7 @@ function handleItemTypeChange(target: EditableChannelModel, nextType: AiModelTyp
   target.isDefault = false
   if (nextType !== 'CHAT') {
     target.supportsReasoning = false
+    target.contextWindow = null
   } else {
     target.maxTokens = target.maxTokens ?? 4096
     target.temperature = target.temperature ?? 0.3
@@ -622,6 +730,7 @@ async function handleSubmit(): Promise<void> {
         enabled: item.enabled,
         isDefault: item.isDefault,
         supportsReasoning: item.modelType === 'CHAT' ? item.supportsReasoning : false,
+        contextWindow: item.modelType === 'CHAT' ? item.contextWindow : null,
         maxTokens: item.modelType === 'CHAT' ? item.maxTokens : null,
         temperature: item.modelType === 'CHAT' ? item.temperature : null,
         embeddingDimensions: item.modelType === 'EMBEDDING' ? item.embeddingDimensions : null,
@@ -921,17 +1030,32 @@ watch(
                     type="button"
                     class="ch-remote-chip"
                     :class="{ 'is-selected': selectedModelNameSet.has(item.id) }"
-                    :title="item.ownedBy ? `${item.id} (${item.ownedBy})` : item.id"
+                    :title="
+                      [
+                        item.id,
+                        item.ownedBy ? `归属：${item.ownedBy}` : '',
+                        item.contextWindow ? `上下文：${formatTokenCount(item.contextWindow)}` : '',
+                        item.maxTokens ? `最大输出：${formatTokenCount(item.maxTokens)}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    "
                     @click="toggleRemoteModelSelection(item)"
                   >
                     <span class="ch-remote-check">
                       <Check v-if="selectedModelNameSet.has(item.id)" :size="11" />
                     </span>
-                    <span class="max-w-[260px] truncate font-mono text-[11.5px]">
+                    <span class="max-w-[240px] truncate font-mono text-[11.5px]">
                       {{ item.id }}
                     </span>
                     <span class="ch-type-dot" :class="`is-${item.suggestedType.toLowerCase()}`">
                       {{ shortTypeLabel(item.suggestedType) }}
+                    </span>
+                    <span
+                      v-if="item.contextWindow"
+                      class="shrink-0 font-mono text-[10px] text-ink-muted"
+                    >
+                      {{ formatTokenCount(item.contextWindow) }}
                     </span>
                     <Brain
                       v-if="item.suggestedReasoning"
@@ -967,13 +1091,23 @@ watch(
             </div>
 
             <div class="flex items-center gap-2">
+              <NButton
+                v-if="selectedSummary.chat > 0"
+                size="tiny"
+                secondary
+                :loading="enrichingSpecs"
+                @click="enrichSelectedModelsFromCatalog(undefined, true)"
+              >
+                <template #icon><Sparkles :size="12" /></template>
+                补全参数
+              </NButton>
               <NInput
                 v-if="selectedModels.length > 5"
                 v-model:value="selectedSearch"
                 size="tiny"
                 clearable
                 placeholder="筛选已选模型..."
-                style="width: 160px"
+                style="width: 150px"
               />
               <NPopconfirm
                 v-if="selectedModels.length > 0"
@@ -1015,6 +1149,15 @@ watch(
                       class="truncate text-[11px] text-ink-muted"
                     >
                       ({{ item.name }})
+                    </span>
+                    <span
+                      v-if="item.modelType === 'CHAT' && (item.contextWindow || item.maxTokens)"
+                      class="hidden shrink-0 rounded bg-subtle px-1.5 py-0.5 font-mono text-[10px] text-ink-muted sm:inline-block"
+                      title="上下文窗口 / 最大输出 Token"
+                    >
+                      {{ item.contextWindow ? `${formatTokenCount(item.contextWindow)} ctx` : ''
+                      }}{{ item.contextWindow && item.maxTokens ? ' · ' : ''
+                      }}{{ item.maxTokens ? `${formatTokenCount(item.maxTokens)} out` : '' }}
                     </span>
                   </div>
                 </div>
@@ -1103,9 +1246,9 @@ watch(
               <!-- 可折叠高级参数区 -->
               <div
                 v-if="expandedAdvancedKeys[item.localKey]"
-                class="mt-2.5 grid grid-cols-1 gap-2.5 border-t border-line-subtle pt-2.5 sm:grid-cols-3"
+                class="mt-2.5 grid grid-cols-1 gap-2.5 border-t border-line-subtle pt-2.5 sm:grid-cols-4"
               >
-                <div>
+                <div :class="item.modelType === 'CHAT' ? 'sm:col-span-2' : 'sm:col-span-2'">
                   <div class="mb-1 text-[11px] text-ink-muted">门户展示名称</div>
                   <NInput
                     v-model:value="item.name"
@@ -1116,13 +1259,25 @@ watch(
                 </div>
                 <template v-if="item.modelType === 'CHAT'">
                   <div>
+                    <div class="mb-1 text-[11px] text-ink-muted">上下文窗口 (Context)</div>
+                    <NInputNumber
+                      v-model:value="item.contextWindow"
+                      size="tiny"
+                      :min="512"
+                      :max="10000000"
+                      :step="8192"
+                      placeholder="自动匹配"
+                      class="w-full"
+                    />
+                  </div>
+                  <div>
                     <div class="mb-1 text-[11px] text-ink-muted">最大输出 Token</div>
                     <NInputNumber
                       v-model:value="item.maxTokens"
                       size="tiny"
                       :min="128"
-                      :max="200000"
-                      :step="512"
+                      :max="2000000"
+                      :step="1024"
                       class="w-full"
                     />
                   </div>

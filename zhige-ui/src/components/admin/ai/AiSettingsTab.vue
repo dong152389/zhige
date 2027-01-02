@@ -5,6 +5,7 @@
  * 全文直喂字数上限、多轮问题改写开关以及用户限流与管理员豁免策略。
  */
 import { onMounted, reactive, ref } from 'vue'
+import { HelpCircle, RefreshCw, Save, Shield, SlidersHorizontal, Sparkles } from 'lucide-vue-next'
 import {
   NButton,
   NForm,
@@ -13,10 +14,10 @@ import {
   NInputNumber,
   NSpin,
   NSwitch,
+  NTooltip,
   type FormInst,
   type FormRules,
 } from 'naive-ui'
-import { Save, Shield, SlidersHorizontal, Sparkles } from 'lucide-vue-next'
 import { getAiSettings, updateAiSettings } from '@/api/ai'
 import { ApiError } from '@/api/http'
 import { useAiStore } from '@/stores/ai'
@@ -185,11 +186,11 @@ onMounted(() => {
       :rules="formRules"
       label-placement="top"
       :show-require-mark="false"
-      class="max-w-[780px] space-y-5"
+      class="w-full space-y-6"
       @submit.prevent="handleSave"
     >
       <!-- 1. 功能总开关与提示词 -->
-      <section class="rounded-card border border-line bg-elevated p-5 sm:p-6">
+      <section class="rounded-card border border-line bg-elevated p-6 sm:p-7">
         <div class="mb-5 flex items-center gap-2.5 border-b border-line-subtle pb-4">
           <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent-text">
             <Sparkles :size="16" />
@@ -200,7 +201,7 @@ onMounted(() => {
           </div>
         </div>
 
-        <div class="mb-5 flex items-center justify-between gap-4 rounded-lg border border-line-subtle bg-subtle px-4 py-3">
+        <div class="mb-5 flex items-center justify-between gap-4 rounded-lg border border-line-subtle bg-subtle px-4 py-3.5">
           <div>
             <div class="text-[13.5px] font-medium text-ink-primary">启用知阁 AI 知识库问答（ai.enabled）</div>
             <div class="mt-0.5 text-[12px] text-ink-muted">
@@ -210,7 +211,11 @@ onMounted(() => {
           <NSwitch v-model:value="formState.enabled" />
         </div>
 
-        <NFormItem path="extraSystemPrompt" label="附加系统提示词指令（最多 500 字，可选）">
+        <NFormItem
+          path="extraSystemPrompt"
+          label="附加系统提示词指令（最多 500 字，可选）"
+          :show-feedback="false"
+        >
           <NInput
             v-model:value="formState.extraSystemPrompt"
             type="textarea"
@@ -223,7 +228,7 @@ onMounted(() => {
       </section>
 
       <!-- 2. 检索与 Agent 推理策略 -->
-      <section class="rounded-card border border-line bg-elevated p-5 sm:p-6">
+      <section class="rounded-card border border-line bg-elevated p-6 sm:p-7">
         <div class="mb-5 flex items-center gap-2.5 border-b border-line-subtle pb-4">
           <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent-text">
             <SlidersHorizontal :size="16" />
@@ -266,7 +271,7 @@ onMounted(() => {
           </NFormItem>
         </div>
 
-        <div class="flex items-center justify-between gap-4 rounded-lg border border-line-subtle bg-subtle px-4 py-3">
+        <div class="mt-1 flex items-center justify-between gap-4 rounded-lg border border-line-subtle bg-subtle px-4 py-3.5">
           <div>
             <div class="text-[13.5px] font-medium text-ink-primary">开启多轮问题改写</div>
             <div class="mt-0.5 text-[12px] text-ink-muted">
@@ -278,14 +283,14 @@ onMounted(() => {
       </section>
 
       <!-- 3. 限流策略 -->
-      <section class="rounded-card border border-line bg-elevated p-5 sm:p-6">
+      <section class="rounded-card border border-line bg-elevated p-6 sm:p-7">
         <div class="mb-5 flex items-center gap-2.5 border-b border-line-subtle pb-4">
           <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-ink-secondary">
             <Shield :size="16" />
           </span>
           <div>
-            <h3 class="text-[15px] font-semibold text-ink-primary">提问频次限流</h3>
-            <p class="text-[12px] text-ink-muted">防止异常高频调用导致 Token 费用激增</p>
+            <h3 class="text-[15px] font-semibold text-ink-primary">提问频次与向量限流</h3>
+            <p class="text-[12px] text-ink-muted">防止异常高频调用导致 Token 费用激增或触发上游 429 限流</p>
           </div>
         </div>
 
@@ -306,11 +311,18 @@ onMounted(() => {
               class="w-full"
             />
           </NFormItem>
-          <NFormItem
-            path="embeddingRpm"
-            label="向量模型节流上限（RPM）"
-            feedback="例如上游限制 RPM=10 时建议填 8，为在线检索留出余量并避免 429"
-          >
+          <NFormItem path="embeddingRpm">
+            <template #label>
+              <span class="inline-flex items-center gap-1">
+                <span>向量模型节流（RPM）</span>
+                <NTooltip trigger="hover">
+                  <template #trigger>
+                    <HelpCircle :size="13" class="cursor-help text-ink-faint" />
+                  </template>
+                  例如上游限制 RPM=10 时建议填 8，为在线检索留出余量并避免触发 HTTP 429
+                </NTooltip>
+              </span>
+            </template>
             <NInputNumber
               v-model:value="formState.embeddingRpm"
               :min="1"
@@ -320,7 +332,7 @@ onMounted(() => {
           </NFormItem>
         </div>
 
-        <div class="flex items-center justify-between gap-4 rounded-lg border border-line-subtle bg-subtle px-4 py-3">
+        <div class="mt-1 flex items-center justify-between gap-4 rounded-lg border border-line-subtle bg-subtle px-4 py-3.5">
           <div>
             <div class="text-[13.5px] font-medium text-ink-primary">管理员豁免提问限流</div>
             <div class="mt-0.5 text-[12px] text-ink-muted">
@@ -331,7 +343,11 @@ onMounted(() => {
         </div>
       </section>
 
-      <div class="flex justify-end">
+      <div class="flex items-center justify-end gap-2.5 pt-1">
+        <NButton secondary :loading="loading" @click="fetchSettings">
+          <template #icon><RefreshCw :size="13.5" /></template>
+          重新加载
+        </NButton>
         <NButton type="primary" :loading="saving" attr-type="submit">
           <template #icon><Save :size="14" /></template>
           保存策略与限流设置

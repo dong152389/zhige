@@ -7,7 +7,7 @@
  * 3. 行展开模型明细：支持逐模型连通性测试（展示耗时、回复预览与自动探测向量维度）、单模型启停、设为默认与删除；
  * 4. 右侧抽屉编辑器：集成上游 `/models` 拉取模型、搜索筛选勾选与原子保存。
  */
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import {
   NButton,
   NDataTable,
@@ -28,6 +28,7 @@ import {
   CloudDownload,
   Copy,
   Cpu,
+  Database,
   Layers,
   Pencil,
   Plus,
@@ -41,8 +42,10 @@ import {
 import {
   deleteAiChannel,
   deleteAiModel,
+  getAiModelCatalogStatus,
   listAiChannels,
   setDefaultAiModel,
+  syncAiModelCatalog,
   testAiModel,
   toggleAiChannel,
   updateAiModel,
@@ -53,11 +56,13 @@ import { useAiStore } from '@/stores/ai'
 import {
   AI_PROVIDER_PRESETS,
   type AiChannel,
+  type AiModelCatalogStatus,
   type AiModelConfig,
   type AiModelTestResult,
   type AiModelType,
 } from '@/types/ai'
 import { toastError, toastSuccess } from '@/utils/feedback'
+import { formatDateTime } from '@/utils/format'
 
 /** 模型用途筛选取值 */
 type TypeFilter = 'ALL' | AiModelType
@@ -89,6 +94,10 @@ const channelTestResults = reactive<Record<string, AiModelTestResult & { modelNa
 const drawerVisible = ref(false)
 const editingChannel = ref<AiChannel | null>(null)
 const drawerAutoFetch = ref(false)
+
+// Models.dev 模型元数据库本地缓存与隐式后台同步状态
+const catalogStatus = ref<AiModelCatalogStatus | null>(null)
+let catalogPollTimer: number | null = null
 
 const statusFilterOptions = [
   { label: '全部状态', value: 'ALL' },
@@ -489,6 +498,99 @@ function getProviderLabel(providerKey: string): string {
 }
 
 /**
+ * 停止模型元数据库后台同步状态轮询。
+ */
+function stopCatalogPolling(): void {
+  if (catalogPollTimer !== null) {
+    window.clearTimeout(catalogPollTimer)
+    catalogPollTimer = null
+  }
+}
+
+/**
+ * 加载 Models.dev 模型元数据库本地缓存状态，并在后台同步进行中时静默轮询至完成。
+ *
+ * @param notifyOnComplete 若由用户主动点击触发同步，则在同步结束时给出轻提示
+ */
+async function fetchCatalogStatus(notifyOnComplete = false): Promise<void> {
+  try {
+    const status = await getAiModelCatalogStatus()
+    const wasSyncing = catalogStatus.value?.syncing ?? false
+    catalogStatus.value = status
+    stopCatalogPolling()
+    if (status.syncing) {
+      catalogPollTimer = window.setTimeout(() => {
+        catalogPollTimer = null
+        void fetchCatalogStatus(notifyOnComplete || wasSyncing)
+      }, 3000)
+    } else if (notifyOnComplete && wasSyncing) {
+      if (status.lastError) {
+        toastError(`模型库后台同步未成功：${status.lastError}`)
+      } else if (status.ready) {
+        toastSuccess(`模型元数据库已同步：收录 ${status.modelCount} 个模型`)
+      }
+    }
+  } catch (error: unknown) {
+    console.warn('读取模型元数据库缓存状态失败：', error)
+  }
+}
+
+/**
+ * 隐式触发后台异步同步 Models.dev 模型元数据库（不阻塞当前页面操作）。
+ */
+async function handleSyncCatalog(): Promise<void> {
+  if (catalogStatus.value?.syncing) return
+  try {
+    const status = await syncAiModelCatalog()
+    catalogStatus.value = status
+    toastSuccess('已发起模型库后台同步（每日凌晨 03:30 也会自动更新）')
+    stopCatalogPolling()
+    catalogPollTimer = window.setTimeout(() => {
+      catalogPollTimer = null
+      void fetchCatalogStatus(true)
+    }, 2500)
+  } catch (error: unknown) {
+    toastError(error instanceof ApiError ? error.message : '触发模型库后台同步失败')
+  }
+}
+
+/**
+ * 将 Token 数格式化为紧凑可读规格（如 128K / 1M）。
+ *
+ * @param tokens Token 数量
+ * @returns 紧凑规格文本
+ */
+function formatTokenSpec(tokens?: number | null): string {
+  if (!tokens || tokens <= 0) return ''
+  if (tokens >= 1_000_000) {
+    const m = tokens / 1_000_000
+    return `${Number.isInteger(m) ? m : m.toFixed(1)}M`
+  }
+  if (tokens >= 1_000) {
+    return `${Math.round(tokens / 1_000)}K`
+  }
+  return String(tokens)
+}
+
+/** 模型库同步按钮悬浮提示文案 */
+const catalogTooltipText = computed(() => {
+  const s = catalogStatus.value
+  if (!s) return 'Models.dev 模型元数据库（本地缓存 + 每日 03:30 自动定时同步）'
+  if (s.syncing) return '正在后台静默同步 models.dev 模型元数据，不影响当前页面使用...'
+  const lines = [
+    s.ready
+      ? `本地模型库已缓存 ${s.modelCount} 个模型（覆盖 ${s.providerCount} 个供应商）`
+      : '本地模型库尚未就绪，点击可后台同步',
+    s.syncedAt ? `上次同步：${formatDateTime(s.syncedAt)}` : '新增模型时自动匹配上下文长度与最大输出',
+    '每日 03:30 自动后台更新 · 点击可立即后台刷新',
+  ]
+  if (s.lastError) {
+    lines.push(`上次同步异常：${s.lastError}`)
+  }
+  return lines.join('\n')
+})
+
+/**
  * 获取模型用途简短中文名。
  *
  * @param type 模型用途枚举
@@ -565,6 +667,20 @@ function renderExpandedModels(row: AiChannel) {
                 : null,
               model.supportsReasoning
                 ? h('span', { class: 'ch-mini-badge is-info' }, [h(Brain, { size: 10 }), '推理'])
+                : null,
+              model.modelType === 'CHAT' && (model.contextWindow || model.maxTokens)
+                ? h(
+                    'span',
+                    {
+                      class: 'rounded bg-muted px-1.5 py-0.5 font-mono text-[10.5px] text-ink-muted',
+                      title: '上下文窗口 / 最大输出 Token',
+                    },
+                    [
+                      model.contextWindow ? `${formatTokenSpec(model.contextWindow)} ctx` : '',
+                      model.contextWindow && model.maxTokens ? ' · ' : '',
+                      model.maxTokens ? `${formatTokenSpec(model.maxTokens)} out` : '',
+                    ].join(''),
+                  )
                 : null,
               model.embeddingDimensions
                 ? h(
@@ -916,6 +1032,11 @@ const columns = computed<DataTableColumns<AiChannel>>(() => [
 
 onMounted(() => {
   void fetchChannels()
+  void fetchCatalogStatus()
+})
+
+onBeforeUnmount(() => {
+  stopCatalogPolling()
 })
 </script>
 
@@ -1007,6 +1128,28 @@ onMounted(() => {
       </div>
 
       <div class="flex items-center gap-2">
+        <NTooltip trigger="hover">
+          <template #trigger>
+            <NButton
+              size="small"
+              quaternary
+              :loading="catalogStatus?.syncing"
+              @click="handleSyncCatalog"
+            >
+              <template #icon><Database :size="13.5" /></template>
+              <span class="hidden sm:inline">
+                {{
+                  catalogStatus?.syncing
+                    ? '同步模型库...'
+                    : catalogStatus?.ready
+                      ? `模型库 (${catalogStatus.modelCount})`
+                      : '同步模型库'
+                }}
+              </span>
+            </NButton>
+          </template>
+          <span class="whitespace-pre-line text-[12px]">{{ catalogTooltipText }}</span>
+        </NTooltip>
         <NButton size="small" secondary :loading="loading" @click="fetchChannels(true)">
           <template #icon><RefreshCw :size="13.5" /></template>
           刷新

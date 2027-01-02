@@ -23,8 +23,10 @@ import com.zhige.module.ai.model.AiEmbeddingResult;
 import com.zhige.module.ai.model.AiRerankResult;
 import com.zhige.module.ai.vo.AiChannelVO;
 import com.zhige.module.ai.vo.AiChatModelOptionVO;
+import com.zhige.module.ai.vo.AiModelCatalogItemVO;
 import com.zhige.module.ai.vo.AiModelConfigVO;
 import com.zhige.module.ai.vo.AiModelTestResultVO;
+import com.zhige.module.ai.vo.AiRemoteModelItemVO;
 import com.zhige.module.ai.vo.AiRemoteModelsFetchVO;
 import com.zhige.module.site.entity.SysConfig;
 import com.zhige.module.site.mapper.SysConfigMapper;
@@ -70,12 +72,14 @@ public class AiModelConfigService {
     private static final int DEFAULT_MAX_TOKENS = 4096;
     private static final BigDecimal DEFAULT_TEMPERATURE = new BigDecimal("0.30");
     private static final String CHANNEL_META_PREFIX = "ai.channel.";
+    private static final String MODEL_META_PREFIX = "ai.model.meta.";
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
 
     private final AiModelConfigMapper aiModelConfigMapper;
     private final SysConfigMapper sysConfigMapper;
     private final AiSecretCryptoService cryptoService;
     private final AiModelClientFactory clientFactory;
+    private final AiModelCatalogService modelCatalogService;
     private final AiUsageService aiUsageService;
     private final AfterCommitExecutor afterCommitExecutor;
     private final ApplicationEventPublisher eventPublisher;
@@ -94,7 +98,8 @@ public class AiModelConfigService {
         if (CollUtil.isEmpty(configs)) {
             return List.of();
         }
-        return configs.stream().map(this::toVO).toList();
+        Map<Long, Integer> contextWindowMap = loadAllModelContextWindows();
+        return configs.stream().map(cfg -> toVO(cfg, contextWindowMap.get(cfg.getId()))).toList();
     }
 
     /**
@@ -143,29 +148,41 @@ public class AiModelConfigService {
             clearDefaultFlag(modelType.name());
         }
 
+        String modelName = request.getModelName().trim();
+        String provider = request.getProvider().trim();
+        AiModelCatalogItemVO catalogHit = modelType == AiModelType.CHAT
+                ? lookupCatalogQuietly(modelName, provider)
+                : null;
+        Integer resolvedMaxTokens = resolveEffectiveMaxTokens(modelType, request.getMaxTokens(), catalogHit);
+        Integer resolvedContextWindow = resolveEffectiveContextWindow(modelType, request.getContextWindow(), catalogHit);
+        boolean supportsReasoning = modelType == AiModelType.CHAT
+                && (Boolean.TRUE.equals(request.getSupportsReasoning())
+                || (request.getSupportsReasoning() == null && catalogHit != null && Boolean.TRUE.equals(catalogHit.getSupportsReasoning())));
+
         AiModelConfig entity = AiModelConfig.builder()
                 .name(request.getName().trim())
                 .modelType(modelType.name())
-                .provider(request.getProvider().trim())
+                .provider(provider)
                 .baseUrl(baseUrl)
                 .apiKeyEncrypted(rawApiKey.isEmpty() ? "" : cryptoService.encrypt(rawApiKey))
                 .apiKeyMasked(rawApiKey.isEmpty() ? "" : cryptoService.mask(rawApiKey))
-                .modelName(request.getModelName().trim())
+                .modelName(modelName)
                 .dimensions(modelType == AiModelType.EMBEDDING ? request.getEmbeddingDimensions() : null)
-                .maxTokens(request.getMaxTokens() == null ? DEFAULT_MAX_TOKENS : request.getMaxTokens())
+                .maxTokens(resolvedMaxTokens)
                 .temperature(request.getTemperature() == null ? DEFAULT_TEMPERATURE : request.getTemperature())
-                .supportsReasoning(modelType == AiModelType.CHAT && Boolean.TRUE.equals(request.getSupportsReasoning()))
+                .supportsReasoning(supportsReasoning)
                 .enabled(enabled)
                 .isDefault(shouldBeDefault && enabled)
                 .remark(StrUtil.trimToEmpty(request.getRemark()))
                 .build();
         aiModelConfigMapper.insert(entity);
+        saveModelContextWindow(entity.getId(), resolvedContextWindow);
         log.info("新增 AI 模型配置：id={}, type={}, name={}, model={}",
                 entity.getId(), entity.getModelType(), entity.getName(), entity.getModelName());
         if (modelType == AiModelType.EMBEDDING && enabled) {
             publishEmbeddingReadyAfterCommit(entity.getId(), "新增并启用向量模型");
         }
-        return toVO(entity);
+        return toVO(entity, resolvedContextWindow);
     }
 
     /**
@@ -201,17 +218,26 @@ public class AiModelConfigService {
             clearDefaultFlag(modelType.name());
         }
 
+        String modelName = request.getModelName().trim();
+        String provider = request.getProvider().trim();
+        AiModelCatalogItemVO catalogHit = modelType == AiModelType.CHAT
+                ? lookupCatalogQuietly(modelName, provider)
+                : null;
+        Integer resolvedContextWindow = modelType == AiModelType.CHAT
+                ? (request.getContextWindow() != null ? request.getContextWindow() : loadModelContextWindow(id))
+                : null;
+
         AiModelConfig updated = AiModelConfig.builder()
                 .id(existing.getId())
                 .name(request.getName().trim())
                 .modelType(modelType.name())
-                .provider(request.getProvider().trim())
+                .provider(provider)
                 .baseUrl(baseUrl)
                 .apiKeyEncrypted(StrUtil.nullToEmpty(encryptedKey))
                 .apiKeyMasked(StrUtil.nullToEmpty(maskedKey))
-                .modelName(request.getModelName().trim())
+                .modelName(modelName)
                 .dimensions(modelType == AiModelType.EMBEDDING ? request.getEmbeddingDimensions() : null)
-                .maxTokens(request.getMaxTokens() == null ? DEFAULT_MAX_TOKENS : request.getMaxTokens())
+                .maxTokens(resolveEffectiveMaxTokens(modelType, request.getMaxTokens(), catalogHit))
                 .temperature(request.getTemperature() == null ? DEFAULT_TEMPERATURE : request.getTemperature())
                 .supportsReasoning(modelType == AiModelType.CHAT && Boolean.TRUE.equals(request.getSupportsReasoning()))
                 .enabled(enabled)
@@ -219,12 +245,13 @@ public class AiModelConfigService {
                 .remark(StrUtil.trimToEmpty(request.getRemark()))
                 .build();
         aiModelConfigMapper.updateById(updated);
+        saveModelContextWindow(id, resolvedContextWindow);
         log.info("更新 AI 模型配置：id={}, type={}, name={}, enabled={}",
                 id, modelType.name(), updated.getName(), enabled);
         if (modelType == AiModelType.EMBEDDING && enabled) {
             publishEmbeddingReadyAfterCommit(id, "更新并启用向量模型");
         }
-        return toVO(requireById(id));
+        return toVO(requireById(id), resolvedContextWindow);
     }
 
     /**
@@ -258,6 +285,7 @@ public class AiModelConfigService {
     public void deleteModel(Long id) {
         AiModelConfig existing = requireById(id);
         aiModelConfigMapper.deleteById(id);
+        deleteModelContextWindow(id);
         log.info("已删除 AI 模型配置：id={}, type={}, name={}", id, existing.getModelType(), existing.getName());
     }
 
@@ -597,7 +625,9 @@ public class AiModelConfigService {
             }
         }
         String provider = StrUtil.blankToDefault(StrUtil.trim(request.getProvider()), "custom");
-        return clientFactory.fetchRemoteModels(baseUrl, effectiveApiKey, provider);
+        AiRemoteModelsFetchVO fetched = clientFactory.fetchRemoteModels(baseUrl, effectiveApiKey, provider);
+        enrichRemoteModelsWithCatalog(fetched.getModels(), provider);
+        return fetched;
     }
 
     /**
@@ -614,6 +644,7 @@ public class AiModelConfigService {
         }
 
         Map<String, ChannelMeta> metaMap = loadAllChannelMeta();
+        Map<Long, Integer> contextWindowMap = loadAllModelContextWindows();
         Map<String, List<AiModelConfig>> grouped = new LinkedHashMap<>();
         for (AiModelConfig cfg : configs) {
             String key = buildChannelKey(cfg.getProvider(), safeNormalizeBaseUrl(cfg.getBaseUrl()), cfg.getApiKeyEncrypted());
@@ -622,7 +653,7 @@ public class AiModelConfigService {
 
         List<AiChannelVO> channels = new ArrayList<>(grouped.size());
         for (Map.Entry<String, List<AiModelConfig>> entry : grouped.entrySet()) {
-            channels.add(buildChannelVO(entry.getKey(), entry.getValue(), metaMap.get(entry.getKey())));
+            channels.add(buildChannelVO(entry.getKey(), entry.getValue(), metaMap.get(entry.getKey()), contextWindowMap));
         }
 
         channels.sort(Comparator
@@ -674,6 +705,14 @@ public class AiModelConfigService {
             String displayName = StrUtil.isNotBlank(item.getName())
                     ? StrUtil.maxLength(item.getName().trim(), 64)
                     : StrUtil.maxLength(modelName, 64);
+            AiModelCatalogItemVO catalogHit = modelType == AiModelType.CHAT
+                    ? lookupCatalogQuietly(modelName, provider)
+                    : null;
+            Integer resolvedMaxTokens = resolveEffectiveMaxTokens(modelType, item.getMaxTokens(), catalogHit);
+            Integer resolvedContextWindow = resolveEffectiveContextWindow(modelType, item.getContextWindow(), catalogHit);
+            boolean supportsReasoning = modelType == AiModelType.CHAT
+                    && (Boolean.TRUE.equals(item.getSupportsReasoning())
+                    || (item.getSupportsReasoning() == null && catalogHit != null && Boolean.TRUE.equals(catalogHit.getSupportsReasoning())));
 
             AiModelConfig existing = item.getId() == null ? null : existingMap.get(item.getId());
             if (existing != null) {
@@ -688,14 +727,15 @@ public class AiModelConfigService {
                         .apiKeyMasked(secret.masked())
                         .modelName(modelName)
                         .dimensions(modelType == AiModelType.EMBEDDING ? item.getEmbeddingDimensions() : null)
-                        .maxTokens(item.getMaxTokens() == null ? DEFAULT_MAX_TOKENS : item.getMaxTokens())
+                        .maxTokens(resolvedMaxTokens)
                         .temperature(item.getTemperature() == null ? DEFAULT_TEMPERATURE : item.getTemperature())
-                        .supportsReasoning(modelType == AiModelType.CHAT && Boolean.TRUE.equals(item.getSupportsReasoning()))
+                        .supportsReasoning(supportsReasoning)
                         .enabled(itemEnabled)
                         .isDefault(itemDefault)
                         .remark(StrUtil.trimToEmpty(item.getRemark()))
                         .build();
                 aiModelConfigMapper.updateById(updated);
+                saveModelContextWindow(existing.getId(), resolvedContextWindow);
                 if (modelType == AiModelType.EMBEDDING && itemEnabled) {
                     readyEmbeddingModelId = existing.getId();
                 }
@@ -709,15 +749,16 @@ public class AiModelConfigService {
                         .apiKeyMasked(secret.masked())
                         .modelName(modelName)
                         .dimensions(modelType == AiModelType.EMBEDDING ? item.getEmbeddingDimensions() : null)
-                        .maxTokens(item.getMaxTokens() == null ? DEFAULT_MAX_TOKENS : item.getMaxTokens())
+                        .maxTokens(resolvedMaxTokens)
                         .temperature(item.getTemperature() == null ? DEFAULT_TEMPERATURE : item.getTemperature())
-                        .supportsReasoning(modelType == AiModelType.CHAT && Boolean.TRUE.equals(item.getSupportsReasoning()))
+                        .supportsReasoning(supportsReasoning)
                         .enabled(itemEnabled)
                         .isDefault(itemDefault)
                         .remark(StrUtil.trimToEmpty(item.getRemark()))
                         .build();
                 aiModelConfigMapper.insert(created);
                 retainedIds.add(created.getId());
+                saveModelContextWindow(created.getId(), resolvedContextWindow);
                 if (modelType == AiModelType.EMBEDDING && itemEnabled) {
                     readyEmbeddingModelId = created.getId();
                 }
@@ -729,6 +770,7 @@ public class AiModelConfigService {
             for (Long oldId : request.getOriginalModelIds()) {
                 if (oldId != null && !retainedIds.contains(oldId)) {
                     aiModelConfigMapper.deleteById(oldId);
+                    deleteModelContextWindow(oldId);
                 }
             }
         }
@@ -753,7 +795,7 @@ public class AiModelConfigService {
 
         List<AiModelConfig> savedModels = aiModelConfigMapper.selectList(new LambdaQueryWrapperX<AiModelConfig>()
                 .in(AiModelConfig::getId, retainedIds));
-        return buildChannelVO(newChannelKey, savedModels, new ChannelMeta(channelName, channelRemark));
+        return buildChannelVO(newChannelKey, savedModels, new ChannelMeta(channelName, channelRemark), loadAllModelContextWindows());
     }
 
     /**
@@ -802,6 +844,7 @@ public class AiModelConfigService {
         }
         for (AiModelConfig item : targets) {
             aiModelConfigMapper.deleteById(item.getId());
+            deleteModelContextWindow(item.getId());
         }
         String channelKey = StrUtil.trimToEmpty(request.getChannelKey());
         if (!channelKey.isEmpty()) {
@@ -933,12 +976,18 @@ public class AiModelConfigService {
     /**
      * 组装单个渠道的聚合视图对象。
      *
-     * @param channelKey 渠道稳定标识键
-     * @param group      该渠道下的全部模型实体
-     * @param meta       可选渠道元数据（名称与备注）
+     * @param channelKey       渠道稳定标识键
+     * @param group            该渠道下的全部模型实体
+     * @param meta             可选渠道元数据（名称与备注）
+     * @param contextWindowMap 模型 ID 到上下文窗口长度的映射
      * @return 渠道聚合视图对象
      */
-    private AiChannelVO buildChannelVO(String channelKey, List<AiModelConfig> group, ChannelMeta meta) {
+    private AiChannelVO buildChannelVO(
+            String channelKey,
+            List<AiModelConfig> group,
+            ChannelMeta meta,
+            Map<Long, Integer> contextWindowMap
+    ) {
         List<AiModelConfig> sorted = new ArrayList<>(group);
         sorted.sort(Comparator
                 .comparingInt((AiModelConfig cfg) -> modelTypeOrder(cfg.getModelType()))
@@ -992,7 +1041,7 @@ public class AiModelConfigService {
                 .chatCount(chatCount)
                 .embeddingCount(embeddingCount)
                 .rerankCount(rerankCount)
-                .models(sorted.stream().map(this::toVO).toList())
+                .models(sorted.stream().map(cfg -> toVO(cfg, contextWindowMap.get(cfg.getId()))).toList())
                 .createdAt(earliestCreated)
                 .updatedAt(latestUpdated)
                 .build();
@@ -1176,12 +1225,218 @@ public class AiModelConfigService {
     }
 
     /**
+     * 使用本地内存中的 models.dev 模型元数据库为上游拉取的模型列表补齐上下文窗口、最大输出与推理标识。
+     *
+     * @param models   上游拉取到的模型列表
+     * @param provider 渠道供应商标识
+     */
+    private void enrichRemoteModelsWithCatalog(List<AiRemoteModelItemVO> models, String provider) {
+        if (CollUtil.isEmpty(models) || modelCatalogService == null) {
+            return;
+        }
+        for (AiRemoteModelItemVO item : models) {
+            AiModelCatalogItemVO hit = lookupCatalogQuietly(item.getId(), provider);
+            if (hit == null) {
+                continue;
+            }
+            item.setCatalogMatched(true);
+            item.setContextWindow(hit.getContextWindow());
+            item.setMaxTokens(hit.getMaxTokens());
+            item.setCatalogName(hit.getName());
+            if (AiConstants.MODEL_TYPE_CHAT.equals(item.getSuggestedType()) && Boolean.TRUE.equals(hit.getSupportsReasoning())) {
+                item.setSuggestedReasoning(true);
+            }
+        }
+    }
+
+    /**
+     * 静默从本地模型元数据库缓存查询模型参数（异常或未就绪时返回 {@code null}，绝不阻塞主流程）。
+     *
+     * @param modelName 模型标识名称
+     * @param provider  供应商标识
+     * @return 命中的元数据条目，未命中返回 {@code null}
+     */
+    private AiModelCatalogItemVO lookupCatalogQuietly(String modelName, String provider) {
+        if (modelCatalogService == null || StrUtil.isBlank(modelName)) {
+            return null;
+        }
+        try {
+            return modelCatalogService.lookup(modelName, provider).orElse(null);
+        } catch (Exception ex) {
+            log.debug("查询本地模型元数据库缓存异常：model={}, err={}", modelName, ex.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 解析最终应保存的最大输出 Token 数（用户显式指定优先，其次采用元数据库缓存值，最后兜底默认值）。
+     *
+     * @param modelType  模型用途
+     * @param requested  用户提交值
+     * @param catalogHit 元数据库命中条目
+     * @return 最终最大输出 Token 数
+     */
+    private Integer resolveEffectiveMaxTokens(
+            AiModelType modelType,
+            Integer requested,
+            AiModelCatalogItemVO catalogHit
+    ) {
+        if (requested != null && requested > 0) {
+            return requested;
+        }
+        if (modelType == AiModelType.CHAT && catalogHit != null && catalogHit.getMaxTokens() != null && catalogHit.getMaxTokens() > 0) {
+            return catalogHit.getMaxTokens();
+        }
+        return DEFAULT_MAX_TOKENS;
+    }
+
+    /**
+     * 解析最终应保存的上下文窗口长度（仅 CHAT 类型有效，用户指定优先，其次采用元数据库缓存值）。
+     *
+     * @param modelType  模型用途
+     * @param requested  用户提交值
+     * @param catalogHit 元数据库命中条目
+     * @return 最终上下文窗口长度（可为空）
+     */
+    private Integer resolveEffectiveContextWindow(
+            AiModelType modelType,
+            Integer requested,
+            AiModelCatalogItemVO catalogHit
+    ) {
+        if (modelType != AiModelType.CHAT) {
+            return null;
+        }
+        if (requested != null && requested > 0) {
+            return requested;
+        }
+        if (catalogHit != null && catalogHit.getContextWindow() != null && catalogHit.getContextWindow() > 0) {
+            return catalogHit.getContextWindow();
+        }
+        return null;
+    }
+
+    /**
+     * 批量加载 {@code sys_config} 中存储的单模型上下文窗口扩展元数据。
+     *
+     * @return 模型 ID 到上下文窗口 Token 数的映射
+     */
+    private Map<Long, Integer> loadAllModelContextWindows() {
+        if (sysConfigMapper == null) {
+            return Map.of();
+        }
+        List<SysConfig> rows = sysConfigMapper.selectList(new LambdaQueryWrapperX<SysConfig>()
+                .likeRight(SysConfig::getConfigKey, MODEL_META_PREFIX));
+        if (CollUtil.isEmpty(rows)) {
+            return Map.of();
+        }
+        Map<Long, Integer> map = new HashMap<>(rows.size());
+        for (SysConfig row : rows) {
+            String rawId = StrUtil.removePrefix(row.getConfigKey(), MODEL_META_PREFIX);
+            if (StrUtil.isBlank(rawId) || StrUtil.isBlank(row.getConfigValue())) {
+                continue;
+            }
+            try {
+                Long modelId = Long.parseLong(rawId);
+                JsonNode node = JSON_MAPPER.readTree(row.getConfigValue());
+                int ctx = node.path("contextWindow").asInt(0);
+                if (ctx > 0) {
+                    map.put(modelId, ctx);
+                }
+            } catch (Exception ex) {
+                log.debug("解析单模型扩展元数据失败：key={}, err={}", row.getConfigKey(), ex.getMessage());
+            }
+        }
+        return map;
+    }
+
+    /**
+     * 加载单个模型在 {@code sys_config} 中保存的上下文窗口长度。
+     *
+     * @param modelId 模型配置 ID
+     * @return 上下文窗口长度；未保存时返回 {@code null}
+     */
+    private Integer loadModelContextWindow(Long modelId) {
+        if (sysConfigMapper == null || modelId == null) {
+            return null;
+        }
+        SysConfig row = sysConfigMapper.selectById(MODEL_META_PREFIX + modelId);
+        if (row == null || StrUtil.isBlank(row.getConfigValue())) {
+            return null;
+        }
+        try {
+            int ctx = JSON_MAPPER.readTree(row.getConfigValue()).path("contextWindow").asInt(0);
+            return ctx > 0 ? ctx : null;
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    /**
+     * 持久化或更新单个模型的上下文窗口长度至 {@code sys_config}（值为空时清理对应键）。
+     *
+     * @param modelId       模型配置 ID
+     * @param contextWindow 上下文窗口长度（可为空）
+     */
+    private void saveModelContextWindow(Long modelId, Integer contextWindow) {
+        if (sysConfigMapper == null || modelId == null) {
+            return;
+        }
+        String key = MODEL_META_PREFIX + modelId;
+        if (contextWindow == null || contextWindow <= 0) {
+            sysConfigMapper.deleteById(key);
+            return;
+        }
+        String jsonValue = JSON_MAPPER.writeValueAsString(Map.of("contextWindow", contextWindow));
+        SysConfig existing = sysConfigMapper.selectById(key);
+        if (existing == null) {
+            SysConfig created = new SysConfig();
+            created.setConfigKey(key);
+            created.setConfigValue(jsonValue);
+            created.setDescription("AI 模型扩展元数据");
+            sysConfigMapper.insert(created);
+        } else {
+            existing.setConfigValue(jsonValue);
+            sysConfigMapper.updateById(existing);
+        }
+    }
+
+    /**
+     * 删除单模型扩展元数据记录。
+     *
+     * @param modelId 模型配置 ID
+     */
+    private void deleteModelContextWindow(Long modelId) {
+        if (sysConfigMapper == null || modelId == null) {
+            return;
+        }
+        sysConfigMapper.deleteById(MODEL_META_PREFIX + modelId);
+    }
+
+    /**
      * 将模型配置实体转换为脱敏视图对象（严禁泄露加密密钥或明文密钥）。
      *
      * @param entity 数据库实体
      * @return 脱敏视图对象
      */
     public AiModelConfigVO toVO(AiModelConfig entity) {
+        return toVO(entity, loadModelContextWindow(entity.getId()));
+    }
+
+    /**
+     * 将模型配置实体转换为脱敏视图对象并回填上下文窗口长度（若未持久化且元数据库缓存命中则自动补全展示）。
+     *
+     * @param entity              数据库实体
+     * @param storedContextWindow 已持久化的上下文窗口长度（可为空）
+     * @return 脱敏视图对象
+     */
+    private AiModelConfigVO toVO(AiModelConfig entity, Integer storedContextWindow) {
+        Integer contextWindow = storedContextWindow;
+        if (contextWindow == null && AiConstants.MODEL_TYPE_CHAT.equals(entity.getModelType())) {
+            AiModelCatalogItemVO hit = lookupCatalogQuietly(entity.getModelName(), entity.getProvider());
+            if (hit != null) {
+                contextWindow = hit.getContextWindow();
+            }
+        }
         return AiModelConfigVO.builder()
                 .id(String.valueOf(entity.getId()))
                 .name(entity.getName())
@@ -1194,6 +1449,7 @@ public class AiModelConfigService {
                 .enabled(Boolean.TRUE.equals(entity.getEnabled()))
                 .isDefault(Boolean.TRUE.equals(entity.getIsDefault()))
                 .supportsReasoning(Boolean.TRUE.equals(entity.getSupportsReasoning()))
+                .contextWindow(contextWindow)
                 .maxTokens(entity.getMaxTokens())
                 .temperature(entity.getTemperature())
                 .embeddingDimensions(entity.getDimensions())

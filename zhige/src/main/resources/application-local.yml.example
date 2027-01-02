@@ -55,3 +55,10 @@ zhige:
       max-results: 5
       timeout-seconds: 15
       include-answer: false
+    model-catalog:
+      # Models.dev 模型元数据库（内存 + Redis 双层缓存，每日 03:30 定时同步，支持替换为加速镜像）
+      enabled: true
+      url: https://models.dev/api.json
+      timeout-seconds: 45
+      sync-on-startup: true
+      cache-ttl-hours: 48

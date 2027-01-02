@@ -58,6 +58,7 @@ class AiChannelAndRemoteFetchTest {
 
     private AiModelClientFactory clientFactory;
     private AiSecretCryptoService cryptoService;
+    private AiModelCatalogService modelCatalogService;
     private AiModelConfigService modelConfigService;
 
     /**
@@ -69,11 +70,13 @@ class AiChannelAndRemoteFetchTest {
         props.getAi().setEncryptSecret("zhige-channel-unit-test-secret-2026");
         cryptoService = new AiSecretCryptoService(props);
         clientFactory = new AiModelClientFactory();
+        modelCatalogService = new AiModelCatalogService(props, (org.springframework.data.redis.core.StringRedisTemplate) null);
         modelConfigService = new AiModelConfigService(
                 aiModelConfigMapper,
                 sysConfigMapper,
                 cryptoService,
                 clientFactory,
+                modelCatalogService,
                 aiUsageService,
                 afterCommitExecutor,
                 eventPublisher

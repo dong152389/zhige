@@ -1,19 +1,18 @@
 <script setup lang="ts">
 /**
  * 管理后台「AI 与知识库」一级工作台视图（`/admin/ai`）。
- * 使用 Naive UI 标签页统一聚合模型配置、知识库索引、用量统计与策略限流四大模块。
+ * 使用 Naive UI 标签页统一聚合渠道与模型、知识库索引与用量统计三大运营模块。
  */
 import { ref } from 'vue'
 import { NTabPane, NTabs } from 'naive-ui'
-import { BarChart3, Cpu, Database, SlidersHorizontal, Sparkles } from 'lucide-vue-next'
+import { BarChart3, Cpu, Database, Sparkles } from 'lucide-vue-next'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 import AiIndexTab from '@/components/admin/ai/AiIndexTab.vue'
 import AiModelsTab from '@/components/admin/ai/AiModelsTab.vue'
-import AiSettingsTab from '@/components/admin/ai/AiSettingsTab.vue'
 import AiUsageTab from '@/components/admin/ai/AiUsageTab.vue'
 
 /** 当前激活的 AI 后台子标签页键值 */
-type AiAdminTabKey = 'models' | 'index' | 'usage' | 'settings'
+type AiAdminTabKey = 'models' | 'index' | 'usage'
 
 const activeTab = ref<AiAdminTabKey>('models')
 </script>
@@ -31,12 +30,12 @@ const activeTab = ref<AiAdminTabKey>('models')
             <h1 class="text-[22px] font-bold tracking-tight text-ink-primary">AI 与知识库</h1>
           </div>
           <p class="mt-1.5 text-[13.5px] text-ink-muted">
-            统一管理对话 / 向量 / 重排模型接口、PostgreSQL 向量索引、Token 用量报表与问答限流策略。
+            统一管理对话 / 向量 / 重排模型渠道、PostgreSQL 向量索引与 Token 用量报表。
           </p>
         </div>
       </div>
 
-      <!-- 四大功能标签页 -->
+      <!-- 三大功能标签页 -->
       <NTabs v-model:value="activeTab" type="line" animated>
         <NTabPane name="models">
           <template #tab>
@@ -71,18 +70,6 @@ const activeTab = ref<AiAdminTabKey>('models')
           </template>
           <div class="pt-3">
             <AiUsageTab />
-          </div>
-        </NTabPane>
-
-        <NTabPane name="settings">
-          <template #tab>
-            <span class="inline-flex items-center gap-1.5">
-              <SlidersHorizontal :size="14" />
-              <span>策略与限流</span>
-            </span>
-          </template>
-          <div class="pt-3">
-            <AiSettingsTab />
           </div>
         </NTabPane>
       </NTabs>

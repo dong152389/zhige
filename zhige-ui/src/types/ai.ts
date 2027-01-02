@@ -247,6 +247,44 @@ export interface AiRemoteModelItem {
   ownedBy?: string | null
   suggestedType: AiModelType
   suggestedReasoning: boolean
+  /** 命中 models.dev 本地缓存的上下文窗口长度 */
+  contextWindow?: number | null
+  /** 命中 models.dev 本地缓存的最大输出 Token 数 */
+  maxTokens?: number | null
+  /** 命中 models.dev 本地缓存的官方模型名 */
+  catalogName?: string | null
+  /** 是否命中了本地模型元数据库缓存 */
+  catalogMatched?: boolean
+}
+
+/** Models.dev 模型元数据库单条匹配参数 */
+export interface AiModelCatalogItem {
+  id: string
+  canonicalId?: string | null
+  name?: string | null
+  provider?: string | null
+  contextWindow?: number | null
+  maxTokens?: number | null
+  supportsReasoning?: boolean | null
+  toolCall?: boolean | null
+}
+
+/** Models.dev 模型元数据库本地缓存与后台同步状态 */
+export interface AiModelCatalogStatus {
+  enabled: boolean
+  syncing: boolean
+  ready: boolean
+  modelCount: number
+  providerCount: number
+  sourceUrl: string
+  syncedAt?: string | null
+  lastError?: string | null
+}
+
+/** 批量从本地模型元数据库缓存查询模型参数的请求载荷 */
+export interface AiModelCatalogLookupRequest {
+  provider?: string
+  modelNames: string[]
 }
 
 /** 上游模型拉取响应结果 */
@@ -285,6 +323,7 @@ export interface AiChannelModelItemRequest {
   enabled: boolean
   isDefault?: boolean
   supportsReasoning?: boolean
+  contextWindow?: number | null
   maxTokens?: number | null
   temperature?: number | null
   embeddingDimensions?: number | null

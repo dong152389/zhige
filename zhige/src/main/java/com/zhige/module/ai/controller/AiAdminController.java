@@ -6,15 +6,19 @@ import com.zhige.module.ai.dto.AiChannelDeleteRequest;
 import com.zhige.module.ai.dto.AiChannelSaveRequest;
 import com.zhige.module.ai.dto.AiChannelToggleRequest;
 import com.zhige.module.ai.dto.AiFetchRemoteModelsRequest;
+import com.zhige.module.ai.dto.AiModelCatalogLookupRequest;
 import com.zhige.module.ai.dto.AiModelConfigSaveRequest;
 import com.zhige.module.ai.dto.AiSettingsDTO;
 import com.zhige.module.ai.service.AiKnowledgeIndexService;
+import com.zhige.module.ai.service.AiModelCatalogService;
 import com.zhige.module.ai.service.AiModelConfigService;
 import com.zhige.module.ai.service.AiSettingsService;
 import com.zhige.module.ai.service.AiUsageService;
 import com.zhige.module.ai.vo.AiChannelVO;
 import com.zhige.module.ai.vo.AiDocIndexStatusVO;
 import com.zhige.module.ai.vo.AiIndexSummaryVO;
+import com.zhige.module.ai.vo.AiModelCatalogItemVO;
+import com.zhige.module.ai.vo.AiModelCatalogStatusVO;
 import com.zhige.module.ai.vo.AiModelConfigVO;
 import com.zhige.module.ai.vo.AiModelTestResultVO;
 import com.zhige.module.ai.vo.AiRemoteModelsFetchVO;
@@ -35,6 +39,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 管理后台 AI 模型、知识库向量索引、Token 用量与限流策略控制器（仅管理员访问）。
@@ -47,6 +52,7 @@ import java.util.List;
 public class AiAdminController {
 
     private final AiModelConfigService modelConfigService;
+    private final AiModelCatalogService modelCatalogService;
     private final AiKnowledgeIndexService knowledgeIndexService;
     private final AiUsageService usageService;
     private final AiSettingsService settingsService;
@@ -178,6 +184,39 @@ public class AiAdminController {
     public Result<Void> deleteChannel(@Valid @RequestBody AiChannelDeleteRequest request) {
         modelConfigService.deleteChannel(request);
         return Result.ok();
+    }
+
+    /**
+     * 查询 Models.dev 模型元数据库本地缓存与后台同步状态。
+     *
+     * @return 元数据库状态视图对象
+     */
+    @GetMapping("/catalog/status")
+    public Result<AiModelCatalogStatusVO> getCatalogStatus() {
+        return Result.ok(modelCatalogService.getStatus());
+    }
+
+    /**
+     * 触发后台异步同步 Models.dev 模型元数据库（带防重入锁，不阻塞当前请求）。
+     *
+     * @return 触发后的即时同步状态
+     */
+    @PostMapping("/catalog/sync")
+    public Result<AiModelCatalogStatusVO> syncCatalog() {
+        return Result.ok(modelCatalogService.triggerAsyncSync("管理员手动后台同步"));
+    }
+
+    /**
+     * 批量从本地模型元数据库缓存查询上下文窗口、最大输出与推理能力等参数（纯内存查询，零外部网络请求）。
+     *
+     * @param request 批量模型查询参数
+     * @return 命中的模型名到元数据映射
+     */
+    @PostMapping("/catalog/lookup")
+    public Result<Map<String, AiModelCatalogItemVO>> lookupCatalog(
+            @Valid @RequestBody AiModelCatalogLookupRequest request
+    ) {
+        return Result.ok(modelCatalogService.batchLookup(request.getModelNames(), request.getProvider()));
     }
 
     /**

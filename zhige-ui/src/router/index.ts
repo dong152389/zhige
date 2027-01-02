@@ -66,6 +66,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'AI 与知识库 · 管理后台', requiresAuth: true, requiresAdmin: true },
   },
   {
+    path: '/admin/ai-policy',
+    name: 'admin-ai-policy',
+    component: () => import('@/views/admin/AdminAiPolicyView.vue'),
+    meta: { title: '策略与限流 · 管理后台', requiresAuth: true, requiresAdmin: true },
+  },
+  {
     path: '/admin/settings',
     name: 'admin-settings',
     component: () => import('@/views/SettingsView.vue'),

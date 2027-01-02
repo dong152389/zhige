@@ -82,3 +82,9 @@ zhige:
       max-results: ${ZHIGE_AI_TAVILY_MAX_RESULTS:5}
       timeout-seconds: ${ZHIGE_AI_TAVILY_TIMEOUT_SECONDS:15}
       include-answer: ${ZHIGE_AI_TAVILY_INCLUDE_ANSWER:false}
+    model-catalog:
+      enabled: ${ZHIGE_AI_MODEL_CATALOG_ENABLED:true}
+      url: ${ZHIGE_AI_MODEL_CATALOG_URL:https://models.dev/api.json}
+      timeout-seconds: ${ZHIGE_AI_MODEL_CATALOG_TIMEOUT_SECONDS:45}
+      sync-on-startup: ${ZHIGE_AI_MODEL_CATALOG_SYNC_ON_STARTUP:true}
+      cache-ttl-hours: ${ZHIGE_AI_MODEL_CATALOG_CACHE_TTL_HOURS:48}

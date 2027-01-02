@@ -142,6 +142,11 @@ export const useThemeStore = defineStore('theme', () => {
         Tag: {
           borderRadius: '999px',
         },
+        Tooltip: {
+          color: '#1E293B',
+          textColor: '#F1F5F9',
+          borderRadius: '8px',
+        },
       }
     }
 
@@ -194,6 +199,11 @@ export const useThemeStore = defineStore('theme', () => {
       },
       Tag: {
         borderRadius: '999px',
+      },
+      Tooltip: {
+        color: '#1E293B',
+        textColor: '#F8FAFC',
+        borderRadius: '8px',
       },
     }
   })

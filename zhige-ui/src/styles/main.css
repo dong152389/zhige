@@ -125,3 +125,9 @@
 ::-webkit-scrollbar-thumb:hover {
   background-color: var(--zg-scrollbar-thumb-hover);
 }
+
+/* 防止表格 ellipsis 等将亮色语义文字类（如 text-ink-primary/secondary）克隆进深色 Naive UI Tooltip 后导致黑底黑字 */
+.n-tooltip .n-popover__content,
+.n-tooltip .n-popover__content * {
+  color: inherit !important;
+}

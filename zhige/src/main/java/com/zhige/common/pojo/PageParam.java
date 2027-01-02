@@ -1,5 +1,6 @@
 package com.zhige.common.pojo;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -9,6 +10,7 @@ import java.io.Serializable;
  * <p>
  * 页码从 1 开始，默认每页 10 条；当每页条数设置为 {@link #PAGE_SIZE_NONE} 时，表示不分页并查询全部满足条件的数据。
  */
+@Schema(description = "通用分页查询参数")
 @Data
 public class PageParam implements Serializable {
 
@@ -32,11 +34,13 @@ public class PageParam implements Serializable {
     /**
      * 页码，从 1 开始，默认第 1 页。
      */
+    @Schema(description = "页码，从 1 开始，默认第 1 页", example = "1", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Integer pageNo = PAGE_NO;
 
     /**
      * 每页条数，默认 10 条；传入 {@link #PAGE_SIZE_NONE} 表示不分页。
      */
+    @Schema(description = "每页条数，默认 10 条；传入 -1 表示不分页并查询全部", example = "10", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Integer pageSize = PAGE_SIZE;
 
     /**

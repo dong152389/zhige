@@ -1,5 +1,6 @@
 package com.zhige.module.search.vo;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -10,16 +11,41 @@ import java.util.List;
 /**
  * 全文检索分页响应视图对象。
  */
+@Schema(description = "全文检索分页响应视图对象")
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class SearchResultVO {
 
+    /**
+     * 检索关键词。
+     */
+    @Schema(description = "检索关键词", example = "Spring Boot 4")
     private String query;
+
+    /**
+     * 命中总记录数。
+     */
+    @Schema(description = "命中总记录数", example = "12")
     private long total;
+
+    /**
+     * 当前页码（从 1 开始）。
+     */
+    @Schema(description = "当前页码（从 1 开始）", example = "1")
     private int page;
+
+    /**
+     * 每页返回条数。
+     */
+    @Schema(description = "每页返回条数", example = "10")
     private int size;
+
+    /**
+     * 当前页命中结果列表。
+     */
+    @Schema(description = "当前页命中结果列表")
     private List<SearchHitVO> hits;
 
     /**

@@ -88,3 +88,25 @@ zhige:
       timeout-seconds: ${ZHIGE_AI_MODEL_CATALOG_TIMEOUT_SECONDS:45}
       sync-on-startup: ${ZHIGE_AI_MODEL_CATALOG_SYNC_ON_STARTUP:true}
       cache-ttl-hours: ${ZHIGE_AI_MODEL_CATALOG_CACHE_TTL_HOURS:48}
+
+springdoc:
+  api-docs:
+    enabled: ${ZHIGE_API_DOCS_ENABLED:true}
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: ${ZHIGE_API_DOCS_ENABLED:true}
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+
+knife4j:
+  enable: ${ZHIGE_API_DOCS_ENABLED:true}
+  production: ${ZHIGE_KNIFE4J_PRODUCTION:false}
+  setting:
+    language: zh_cn
+    enable-footer: false
+    enable-footer-custom: true
+    footer-custom-content: "知阁（ZhiGe）个人笔记与技术博客系统 · REST API v2.0"
+    enable-swagger-models: true
+    enable-search: true
+    enable-debug: true

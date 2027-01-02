@@ -12,6 +12,9 @@ import com.zhige.module.site.vo.SiteInfoVO;
 import com.zhige.security.UserContext;
 import com.zhige.security.annotation.RequireAdmin;
 import com.zhige.security.annotation.RequireAuth;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,6 +30,7 @@ import java.util.List;
 /**
  * 站点配置与首页聚合接口控制器，提供站点信息读取与更新、首页导览与文章筛选分页能力。
  */
+@Tag(name = "站点与首页", description = "站点基础配置与首页聚合内容接口")
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
@@ -40,6 +44,7 @@ public class SiteController {
      *
      * @return 站点信息视图对象
      */
+    @Operation(summary = "获取站点基础信息")
     @GetMapping("/site/info")
     public Result<SiteInfoVO> getSiteInfo() {
         SiteInfoVO info = siteConfigService.getSiteInfo();
@@ -64,6 +69,7 @@ public class SiteController {
      * @param request 站点设置更新请求体
      * @return 更新后的站点信息视图对象
      */
+    @Operation(summary = "更新站点全局设置")
     @RequireAdmin
     @PutMapping("/site/settings")
     public Result<SiteInfoVO> updateSiteSettings(@Valid @RequestBody UpdateSiteSettingsRequest request) {
@@ -75,6 +81,7 @@ public class SiteController {
      *
      * @return 首页聚合视图对象
      */
+    @Operation(summary = "获取首页聚合数据")
     @RequireAuth
     @GetMapping("/home")
     public Result<HomeVO> getHome() {
@@ -89,11 +96,15 @@ public class SiteController {
      * @param limit      返回文档数量上限
      * @return 专题文档卡片视图列表
      */
+    @Operation(summary = "查询首页专题展板文档")
     @RequireAuth
     @GetMapping("/home/section-docs")
     public Result<List<ShowcaseDocVO>> listSectionDocs(
+            @Parameter(description = "顶层栏目节点 ID", example = "1")
             @RequestParam("sectionId") Long sectionId,
+            @Parameter(description = "可选的子分组节点 ID，为空时查询该栏目下全部文档")
             @RequestParam(value = "subGroupId", required = false) Long subGroupId,
+            @Parameter(description = "返回文档数量上限，默认 6", example = "6")
             @RequestParam(defaultValue = "6") int limit
     ) {
         return Result.ok(siteHomeService.listSectionDocs(
@@ -109,12 +120,17 @@ public class SiteController {
      * @param size     每页条数
      * @return 最新文章分页视图对象
      */
+    @Operation(summary = "筛选分页查询首页文章")
     @RequireAuth
     @GetMapping("/home/articles")
     public Result<PageVO<RecentDocVO>> listHomeArticles(
+            @Parameter(description = "可选的文章分类名称筛选条件", example = "后端")
             @RequestParam(value = "category", required = false) String category,
+            @Parameter(description = "可选的标签名称筛选条件", example = "Spring Boot")
             @RequestParam(value = "tag", required = false) String tag,
+            @Parameter(description = "页码（从 1 开始），默认 1", example = "1")
             @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "每页条数，默认 12", example = "12")
             @RequestParam(defaultValue = "12") int size
     ) {
         return Result.ok(siteHomeService.listHomeArticles(category, tag, page, size, UserContext.isAdmin()));

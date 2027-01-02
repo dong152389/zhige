@@ -10,6 +10,8 @@ import com.zhige.module.user.vo.UserProfileVO;
 import com.zhige.security.UserContext;
 import com.zhige.security.annotation.AllowPendingCredentialsChange;
 import com.zhige.security.annotation.RequireAuth;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>
  * 提供个人信息查询、基础资料更新及登录密码修改能力。
  */
+@Tag(name = "用户资料", description = "当前登录用户资料查询、更新与密码管理接口")
 @RestController
 @RequestMapping("/api/users")
 @RequiredArgsConstructor
@@ -35,6 +38,7 @@ public class UserController {
      *
      * @return 当前用户资料视图对象
      */
+    @Operation(summary = "获取当前用户资料")
     @RequireAuth
     @AllowPendingCredentialsChange
     @GetMapping("/me")
@@ -48,6 +52,7 @@ public class UserController {
      * @param request 首次安全凭证修改请求参数
      * @return 更新后的双令牌与用户资料视图对象
      */
+    @Operation(summary = "首次登录修改初始凭证")
     @RequireAuth
     @AllowPendingCredentialsChange
     @PutMapping("/me/initial-credentials")
@@ -61,6 +66,7 @@ public class UserController {
      * @param request 用户资料更新请求参数
      * @return 更新后的用户资料视图对象
      */
+    @Operation(summary = "更新当前用户资料")
     @RequireAuth
     @PutMapping("/me")
     public Result<UserProfileVO> updateMe(@Valid @RequestBody UpdateProfileRequest request) {
@@ -73,6 +79,7 @@ public class UserController {
      * @param request 修改密码请求参数
      * @return 空成功响应
      */
+    @Operation(summary = "修改当前用户密码")
     @RequireAuth
     @PutMapping("/me/password")
     public Result<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {

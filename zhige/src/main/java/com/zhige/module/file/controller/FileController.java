@@ -9,6 +9,9 @@ import com.zhige.module.file.service.FileUploadService;
 import com.zhige.module.file.vo.FileUploadVO;
 import com.zhige.security.UserContext;
 import com.zhige.security.annotation.RequireAdmin;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,6 +38,7 @@ import java.time.Duration;
  * 提供需鉴权的图片上传接口，以及面向公开阅读的动态文件内容读取接口 {@code GET /api/files/{configId}/get/**}。
  */
 @Slf4j
+@Tag(name = "文件上传与访问", description = "图片上传与动态存储文件代理读取接口")
 @RestController
 @RequestMapping("/api/files")
 @RequiredArgsConstructor
@@ -50,9 +54,13 @@ public class FileController {
      * @param file 前端上传的 multipart 图片文件
      * @return 包含文件 ID、访问 URL、原始文件名与大小等信息的响应结果
      */
+    @Operation(summary = "上传单张图片文件")
     @RequireAdmin
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Result<FileUploadVO> upload(@RequestParam("file") MultipartFile file) {
+    public Result<FileUploadVO> upload(
+            @Parameter(description = "待上传的图片文件（仅支持 PNG/JPEG/GIF/WEBP）")
+            @RequestParam("file") MultipartFile file
+    ) {
         return Result.ok(fileUploadService.uploadImage(UserContext.requireUserId(), file));
     }
 
@@ -63,8 +71,10 @@ public class FileController {
      * @param request  当前 HTTP 请求对象
      * @return 包含文件字节流与安全缓存头的响应实体；文件不存在时返回 404
      */
+    @Operation(summary = "按存储配置动态读取文件内容")
     @GetMapping("/{configId}/get/**")
     public ResponseEntity<byte[]> getFileContent(
+            @Parameter(description = "所属文件存储配置 ID", example = "1")
             @PathVariable("configId") Long configId,
             HttpServletRequest request
     ) {

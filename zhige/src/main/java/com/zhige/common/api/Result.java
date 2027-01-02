@@ -1,5 +1,6 @@
 package com.zhige.common.api;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -9,14 +10,34 @@ import lombok.NoArgsConstructor;
  *
  * @param <T> 业务响应载荷类型
  */
+@Schema(description = "统一 REST API 响应包装类")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 public class Result<T> {
 
+    /**
+     * 业务状态码（0 表示成功，非 0 表示失败）。
+     */
+    @Schema(description = "业务状态码（0 表示成功，非 0 表示失败）", example = "0")
     private int code;
+
+    /**
+     * 响应提示消息。
+     */
+    @Schema(description = "响应提示消息", example = "操作成功")
     private String message;
+
+    /**
+     * 业务响应载荷数据。
+     */
+    @Schema(description = "业务响应载荷数据（失败或无返回值时可能为 null）")
     private T data;
+
+    /**
+     * 服务端响应时间戳（Unix 毫秒）。
+     */
+    @Schema(description = "服务端响应时间戳（Unix 毫秒）", example = "1736937000000")
     private long timestamp;
 
     /**

@@ -12,6 +12,9 @@ import com.zhige.module.ai.vo.AiSessionVO;
 import com.zhige.security.UserContext;
 import com.zhige.security.UserPrincipal;
 import com.zhige.security.annotation.RequireAuth;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +35,7 @@ import java.util.List;
 /**
  * 门户端 AI 知识库问答控制器（需登录访问）。
  */
+@Tag(name = "AI 知识库门户", description = "面向登录用户的 AI 知识库会话与流式问答接口")
 @RestController
 @RequestMapping("/api/ai")
 @RequireAuth
@@ -46,6 +50,7 @@ public class AiPortalController {
      *
      * @return AI 门户元信息
      */
+    @Operation(summary = "获取 AI 门户元信息")
     @GetMapping("/meta")
     public Result<AiPortalMetaVO> getMeta() {
         return Result.ok(aiChatService.getPortalMeta());
@@ -56,6 +61,7 @@ public class AiPortalController {
      *
      * @return 会话列表
      */
+    @Operation(summary = "查询历史对话会话列表")
     @GetMapping("/sessions")
     public Result<List<AiSessionVO>> listSessions() {
         return Result.ok(aiSessionService.listUserSessions(UserContext.requireUserId()));
@@ -67,6 +73,7 @@ public class AiPortalController {
      * @param request 会话创建参数
      * @return 新建会话概要
      */
+    @Operation(summary = "创建 AI 对话会话")
     @PostMapping("/sessions")
     public Result<AiSessionVO> createSession(@Valid @RequestBody CreateAiSessionRequest request) {
         return Result.ok(aiSessionService.createSession(UserContext.requireUser(), request));
@@ -79,8 +86,10 @@ public class AiPortalController {
      * @param request   更新参数
      * @return 更新后的会话概要
      */
+    @Operation(summary = "更新 AI 对话会话")
     @PutMapping("/sessions/{sessionId}")
     public Result<AiSessionVO> updateSession(
+            @Parameter(description = "AI 对话会话 ID", example = "1001")
             @PathVariable Long sessionId,
             @Valid @RequestBody UpdateAiSessionRequest request
     ) {
@@ -93,8 +102,12 @@ public class AiPortalController {
      * @param sessionId 会话 ID
      * @return 空成功响应
      */
+    @Operation(summary = "删除 AI 对话会话")
     @DeleteMapping("/sessions/{sessionId}")
-    public Result<Void> deleteSession(@PathVariable Long sessionId) {
+    public Result<Void> deleteSession(
+            @Parameter(description = "AI 对话会话 ID", example = "1001")
+            @PathVariable Long sessionId
+    ) {
         aiSessionService.deleteSession(UserContext.requireUserId(), sessionId);
         return Result.ok();
     }
@@ -105,8 +118,12 @@ public class AiPortalController {
      * @param sessionId 会话 ID
      * @return 消息列表
      */
+    @Operation(summary = "查询会话消息历史")
     @GetMapping("/sessions/{sessionId}/messages")
-    public Result<List<AiMessageVO>> listSessionMessages(@PathVariable Long sessionId) {
+    public Result<List<AiMessageVO>> listSessionMessages(
+            @Parameter(description = "AI 对话会话 ID", example = "1001")
+            @PathVariable Long sessionId
+    ) {
         return Result.ok(aiSessionService.listSessionMessages(UserContext.requireUserId(), sessionId));
     }
 
@@ -117,6 +134,7 @@ public class AiPortalController {
      * @param response HTTP 响应对象（用于关闭代理缓冲，保障流式实时推送）
      * @return SSE 事件流发射器
      */
+    @Operation(summary = "发起流式 AI 知识库问答（SSE）")
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter streamChat(@Valid @RequestBody AiChatStreamRequest request, HttpServletResponse response) {
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());

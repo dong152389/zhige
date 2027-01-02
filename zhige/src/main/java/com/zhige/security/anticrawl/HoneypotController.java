@@ -1,6 +1,7 @@
 package com.zhige.security.anticrawl;
 
 import com.zhige.common.api.Result;
+import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 注册扫描器与链接跟随爬虫高频探测的伪装导出与站点地图接口，
  * 任何客户端访问这些接口均会被立即识别为恶意爬取行为并触发 24 小时 IP 自动封禁。
  */
+@Hidden
 @RestController
 @RequiredArgsConstructor
 public class HoneypotController {

@@ -4,6 +4,7 @@ import android.app.Application
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import com.zhige.app.core.log.CrashLogStore
 import com.zhige.app.core.log.ZhiGeLog
 import com.zhige.app.di.zhigeAppModule
 import org.koin.android.ext.android.get
@@ -11,12 +12,13 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 
 /**
- * 知阁原生 Android 客户端应用入口类：初始化 Koin 依赖注入容器与全局 Coil 3 图片加载工厂。
+ * 知阁原生 Android 客户端应用入口类：初始化崩溃日志记录、Koin 依赖注入容器与全局 Coil 3 图片加载工厂。
  */
 class ZhiGeApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLogStore.install(this)
         startKoin {
             androidContext(this@ZhiGeApplication)
             modules(zhigeAppModule)

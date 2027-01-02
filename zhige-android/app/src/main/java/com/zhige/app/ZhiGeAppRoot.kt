@@ -76,19 +76,19 @@ private enum class BottomTab(
 }
 
 private const val ROUTE_SEARCH = "search"
-private const val ROUTE_READER_PATTERN = "reader/{slug}?heading={heading}"
+private const val ROUTE_READER_PATTERN = "reader?slug={slug}&heading={heading}"
 
 /**
- * 构造安全的文章阅读页导航路由（自动对中文 Slug 与标题锚点执行 URL 编码）。
+ * 构造安全的文章阅读页导航路由（使用查询参数传递并编码 Slug 与标题锚点，避免空值或特殊字符触发路由匹配异常）。
  *
  * @param slug      文档短路径
  * @param headingId 可选初始定位标题锚点
  * @return Compose Navigation 路由字符串
  */
 private fun buildReaderRoute(slug: String, headingId: String? = null): String {
-    val encodedSlug = Uri.encode(slug)
-    val encodedHeading = Uri.encode(headingId.orEmpty())
-    return "reader/$encodedSlug?heading=$encodedHeading"
+    val encodedSlug = Uri.encode(slug.trim())
+    val encodedHeading = Uri.encode(headingId.orEmpty().trim())
+    return "reader?slug=$encodedSlug&heading=$encodedHeading"
 }
 
 /**
@@ -184,7 +184,17 @@ private fun AuthenticatedPortalShell(
     val sharedAiViewModel: AiViewModel = koinViewModel()
 
     fun navigateToNote(slug: String, headingId: String? = null) {
-        navController.navigate(buildReaderRoute(slug, headingId))
+        val cleanSlug = slug.trim()
+        if (cleanSlug.isEmpty()) {
+            onShowMessage("该文章链接无效，无法打开")
+            return
+        }
+        runCatching {
+            navController.navigate(buildReaderRoute(cleanSlug, headingId))
+        }.onFailure { err ->
+            com.zhige.app.core.log.ZhiGeLog.e("知阁导航", "跳转阅读页失败：${err.message}", err)
+            onShowMessage("打开文章失败，请重试")
+        }
     }
 
     fun navigateToTab(tab: BottomTab) {
@@ -279,7 +289,10 @@ private fun AuthenticatedPortalShell(
             composable(
                 route = ROUTE_READER_PATTERN,
                 arguments = listOf(
-                    navArgument("slug") { type = NavType.StringType },
+                    navArgument("slug") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
                     navArgument("heading") {
                         type = NavType.StringType
                         defaultValue = ""
@@ -288,8 +301,10 @@ private fun AuthenticatedPortalShell(
             ) { entry ->
                 val rawSlug = entry.arguments?.getString("slug").orEmpty()
                 val rawHeading = entry.arguments?.getString("heading").orEmpty()
-                val decodedSlug = Uri.decode(rawSlug)
-                val decodedHeading = Uri.decode(rawHeading).takeIf { it.isNotBlank() }
+                val decodedSlug = runCatching { Uri.decode(rawSlug) }.getOrDefault(rawSlug)
+                val decodedHeading = runCatching { Uri.decode(rawHeading) }
+                    .getOrDefault(rawHeading)
+                    .takeIf { it.isNotBlank() }
 
                 ReaderScreen(
                     slug = decodedSlug,

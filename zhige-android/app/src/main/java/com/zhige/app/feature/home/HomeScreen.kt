@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -180,7 +180,10 @@ fun HomeScreen(
                     }
 
                     // 6. 文章流卡片列表
-                    items(items = state.articles, key = { it.id.ifBlank { it.slug } }) { doc ->
+                    itemsIndexed(
+                        items = state.articles,
+                        key = { idx, doc -> "${idx}_${doc.id.ifBlank { doc.slug }}" },
+                    ) { _, doc ->
                         ArticleFeedCard(
                             doc = doc,
                             onClick = { onOpenNote(doc.slug, null) },
@@ -383,7 +386,10 @@ private fun ReadingProgressCard(
 
         if (summary.recentReads.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(items = summary.recentReads, key = { it.docId }) { item ->
+                itemsIndexed(
+                    items = summary.recentReads,
+                    key = { idx, item -> "${idx}_${item.docId}" },
+                ) { _, item ->
                     Column(
                         modifier = Modifier
                             .width(196.dp)

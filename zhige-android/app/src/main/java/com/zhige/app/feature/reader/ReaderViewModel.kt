@@ -6,8 +6,11 @@ import com.zhige.app.core.log.ZhiGeLog
 import com.zhige.app.core.network.NoteDetailVo
 import com.zhige.app.core.network.NoteTreeNodeVo
 import com.zhige.app.data.repository.PortalRepository
+import com.zhige.app.markdown.InlineNode
+import com.zhige.app.markdown.MarkdownBlock
 import com.zhige.app.markdown.MarkdownDocument
 import com.zhige.app.markdown.MarkdownParser
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 沉浸式文章阅读页 UI 状态模型。
@@ -102,7 +106,7 @@ class ReaderViewModel(
             // 1. 先尝试 Room 缓存秒开
             val cached = portalRepository.readCachedNote(slug)
             if (cached != null) {
-                val parsed = MarkdownParser.parse(cached.content)
+                val parsed = parseMarkdownSafely(cached.content)
                 _uiState.update {
                     it.copy(
                         loading = false,
@@ -118,7 +122,7 @@ class ReaderViewModel(
             // 2. 静默拉取服务端最新版本
             runCatching { portalRepository.refreshNote(slug) }
                 .onSuccess { fresh ->
-                    val parsed = MarkdownParser.parse(fresh.content)
+                    val parsed = parseMarkdownSafely(fresh.content)
                     _uiState.update { prev ->
                         val keepScrollTarget = if (prev.detail == null) resolvedHeading else null
                         prev.copy(
@@ -238,6 +242,25 @@ class ReaderViewModel(
         dfs(nodes)
         return path
     }
+
+    /**
+     * 在后台计算线程安全解析 Markdown 正文；即便极端超长或异常语法导致解析失败也优雅降级为纯文本段落，绝不闪退。
+     *
+     * @param content 原始 Markdown 正文
+     * @return 解析后的 [MarkdownDocument]
+     */
+    private suspend fun parseMarkdownSafely(content: String): MarkdownDocument =
+        withContext(Dispatchers.Default) {
+            try {
+                MarkdownParser.parse(content)
+            } catch (ex: Throwable) {
+                ZhiGeLog.e(TAG, "Markdown 解析发生异常，已降级为纯文本展示：${ex.message}", ex)
+                MarkdownDocument(
+                    blocks = listOf(MarkdownBlock.Paragraph(listOf(InlineNode.Text(content)))),
+                    toc = emptyList(),
+                )
+            }
+        }
 
     companion object {
         private const val TAG = "知阁阅读VM"

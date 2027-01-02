@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -254,7 +254,10 @@ fun SearchScreen(
                             color = colors.textMuted,
                         )
                     }
-                    items(items = state.hits, key = { it.docId.ifBlank { it.slug } }) { hit ->
+                    itemsIndexed(
+                        items = state.hits,
+                        key = { idx, hit -> "${idx}_${hit.docId.ifBlank { hit.slug }}" },
+                    ) { _, hit ->
                         SearchHitCard(
                             hit = hit,
                             query = state.query.trim(),

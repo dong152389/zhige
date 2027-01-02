@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -329,50 +328,48 @@ fun ReaderScreen(
                             )
                         }
 
-                        SelectionContainer {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier
-                                    .widthIn(max = 720.dp)
-                                    .fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                // 0. 文章头部元信息与面包屑
-                                item(key = "article_header") {
-                                    ArticleMetaHeader(
-                                        detail = detail,
-                                        isOffline = state.offlineHint,
-                                        onBreadcrumbClick = { crumbSlug -> onOpenNote(crumbSlug, null) },
-                                    )
-                                }
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .widthIn(max = 720.dp)
+                                .fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            // 0. 文章头部元信息与面包屑
+                            item(key = "article_header") {
+                                ArticleMetaHeader(
+                                    detail = detail,
+                                    isOffline = state.offlineHint,
+                                    onBreadcrumbClick = { crumbSlug -> onOpenNote(crumbSlug, null) },
+                                )
+                            }
 
-                                // 1..N. 原生 Compose AST 逐块渲染
-                                itemsIndexed(
-                                    items = doc.blocks,
-                                    key = { index, _ -> "blk_${detail.slug}_$index" },
-                                ) { _, block ->
-                                    MarkdownBlockView(
-                                        block = block,
-                                        fontScale = fontScale,
-                                        callbacks = callbacks,
-                                    )
-                                }
+                            // 1..N. 原生 Compose AST 逐块渲染
+                            itemsIndexed(
+                                items = doc.blocks,
+                                key = { index, _ -> "blk_${detail.slug}_$index" },
+                            ) { _, block ->
+                                MarkdownBlockView(
+                                    block = block,
+                                    fontScale = fontScale,
+                                    callbacks = callbacks,
+                                )
+                            }
 
-                                // 底部上一篇 / 下一篇 DFS 导航卡片
-                                if (detail.prevDoc != null || detail.nextDoc != null) {
-                                    item(key = "prev_next_nav") {
-                                        Column {
-                                            Spacer(modifier = Modifier.height(14.dp))
-                                            HorizontalDivider(color = colors.borderDefault)
-                                            Spacer(modifier = Modifier.height(14.dp))
-                                            PrevNextNavBar(
-                                                prev = detail.prevDoc,
-                                                next = detail.nextDoc,
-                                                onNavigate = { targetSlug -> onOpenNote(targetSlug, null) },
-                                            )
-                                            Spacer(modifier = Modifier.height(24.dp))
-                                        }
+                            // 底部上一篇 / 下一篇 DFS 导航卡片
+                            if (detail.prevDoc != null || detail.nextDoc != null) {
+                                item(key = "prev_next_nav") {
+                                    Column {
+                                        Spacer(modifier = Modifier.height(14.dp))
+                                        HorizontalDivider(color = colors.borderDefault)
+                                        Spacer(modifier = Modifier.height(14.dp))
+                                        PrevNextNavBar(
+                                            prev = detail.prevDoc,
+                                            next = detail.nextDoc,
+                                            onNavigate = { targetSlug -> onOpenNote(targetSlug, null) },
+                                        )
+                                        Spacer(modifier = Modifier.height(24.dp))
                                     }
                                 }
                             }
@@ -647,7 +644,7 @@ private fun TocBottomSheetContent(
                 .height(340.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            itemsIndexed(items = toc, key = { _, item -> item.id }) { _, entry ->
+            itemsIndexed(items = toc, key = { idx, item -> "${idx}_${item.id}" }) { _, entry ->
                 val active = entry.id == activeHeadingId
                 val indentDp = ((entry.level - 2).coerceAtLeast(0) * 16).dp
                 Row(

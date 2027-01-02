@@ -1,5 +1,6 @@
 package com.zhige.app.markdown.ui
 
+import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,11 +9,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,6 +22,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Help
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -59,6 +61,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,7 +69,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -99,6 +103,7 @@ import com.zhige.app.ui.theme.ZhiGeTheme
 import com.zhige.app.ui.theme.parseHexColor
 import com.zhige.app.ui.theme.resolveCalloutColor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 渲染器外部交互回调集合（图片缩放、站内文章跳转、外链打开）。
@@ -231,15 +236,17 @@ private fun HeadingBlockView(
                 bottom = 2.dp,
             ),
     ) {
-        Text(
-            text = annotated,
-            fontSize = (baseSize * scale).sp,
-            lineHeight = (baseSize * 1.42f * scale).sp,
-            fontWeight = FontWeight.Bold,
-            color = colors.textPrimary,
-            textAlign = textAlign,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        SelectionContainer {
+            Text(
+                text = annotated,
+                fontSize = (baseSize * scale).sp,
+                lineHeight = (baseSize * 1.42f * scale).sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.textPrimary,
+                textAlign = textAlign,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (!block.insideContainer && block.level == 2) {
             Spacer(modifier = Modifier.height(6.dp))
             HorizontalDivider(thickness = 1.dp, color = colors.borderSubtle)
@@ -248,7 +255,7 @@ private fun HeadingBlockView(
 }
 
 /**
- * 段落文本视图（支持行内样式、公式简写标记、彩色高亮与链接点击拦截）。
+ * 段落文本视图（支持行内样式、公式简写标记、彩色高亮、划词复制与链接点击拦截）。
  */
 @Composable
 private fun ParagraphBlockView(
@@ -259,14 +266,16 @@ private fun ParagraphBlockView(
 ) {
     val colors = ZhiGeTheme.colors
     val annotated = buildInlineAnnotatedString(block.inlines, colors, callbacks)
-    Text(
-        text = annotated,
-        fontSize = (15.5f * scale).sp,
-        lineHeight = (26.5f * scale).sp,
-        color = colors.textPrimary,
-        textAlign = textAlign,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    SelectionContainer {
+        Text(
+            text = annotated,
+            fontSize = (15.5f * scale).sp,
+            lineHeight = (26.5f * scale).sp,
+            color = colors.textPrimary,
+            textAlign = textAlign,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 /**
@@ -278,7 +287,8 @@ private fun CodeBlockCard(
     scale: Float,
 ) {
     val colors = ZhiGeTheme.colors
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
 
     LaunchedEffect(copied) {
@@ -333,8 +343,12 @@ private fun CodeBlockCard(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .clickable {
-                        clipboard.setText(AnnotatedString(block.code))
-                        copied = true
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                ClipEntry(ClipData.newPlainText("zhige_code", block.code)),
+                            )
+                            copied = true
+                        }
                     }
                     .padding(horizontal = 6.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -371,7 +385,6 @@ private fun CodeBlockCard(
                 }
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .background(if (isHighlighted) colors.accentSoft else Color.Transparent)
                         .padding(horizontal = 10.dp, vertical = 1.5.dp),
                     verticalAlignment = Alignment.Top,
@@ -479,83 +492,78 @@ private fun CalloutCard(
     }
     var expanded by remember(callout) { mutableStateOf(!callout.collapsible) }
 
-    Row(
+    // 使用 drawBehind 绘制左侧语义色竖条，完全避免 IntrinsicSize.Min 与子容器内 horizontalScroll / AnimatedVisibility / AndroidView 冲突引发的闪退
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(10.dp))
             .background(accentColor.copy(alpha = if (colors.isDark) 0.12f else 0.06f))
-            .border(1.dp, accentColor.copy(alpha = 0.25f), RoundedCornerShape(10.dp)),
+            .border(1.dp, accentColor.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+            .drawBehind {
+                drawRect(
+                    color = accentColor,
+                    topLeft = Offset.Zero,
+                    size = Size(3.5.dp.toPx(), size.height),
+                )
+            }
+            .padding(start = 15.5.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // 左侧语义色竖条
-        Box(
-            modifier = Modifier
-                .width(3.5.dp)
-                .fillMaxHeight()
-                .background(accentColor),
-        )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (!callout.hideTitle || callout.collapsible) {
+        if (!callout.hideTitle || callout.collapsible) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (callout.collapsible) {
+                            Modifier.clickable { expanded = !expanded }
+                        } else {
+                            Modifier
+                        },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (callout.collapsible) {
-                                Modifier.clickable { expanded = !expanded }
-                            } else {
-                                Modifier
-                            },
-                        ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        val iconToken = callout.iconToken
-                        if (!iconToken.isNullOrBlank()) {
-                            val vector = mapCalloutIcon(iconToken)
-                            if (vector != null) {
-                                Icon(
-                                    imageVector = vector,
-                                    contentDescription = null,
-                                    tint = accentColor,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            } else {
-                                Text(text = iconToken, fontSize = 14.sp)
-                            }
+                    val iconToken = callout.iconToken
+                    if (!iconToken.isNullOrBlank()) {
+                        val vector = mapCalloutIcon(iconToken)
+                        if (vector != null) {
+                            Icon(
+                                imageVector = vector,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        } else {
+                            Text(text = iconToken, fontSize = 14.sp)
                         }
-                        Text(
-                            text = callout.title.ifBlank { "详情" },
-                            fontSize = (14.5f * fontScale.scale).sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = accentColor,
-                        )
                     }
-                    if (callout.collapsible) {
-                        Icon(
-                            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = if (expanded) "收起" else "展开",
-                            tint = accentColor,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    Text(
+                        text = callout.title.ifBlank { "详情" },
+                        fontSize = (14.5f * fontScale.scale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor,
+                    )
+                }
+                if (callout.collapsible) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = if (expanded) "收起" else "展开",
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
+        }
 
-            AnimatedVisibility(visible = expanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    callout.children.forEach { child ->
-                        MarkdownBlockView(child, fontScale, TextAlign.Start, callbacks)
-                    }
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                callout.children.forEach { child ->
+                    MarkdownBlockView(child, fontScale, TextAlign.Start, callbacks)
                 }
             }
         }
@@ -563,7 +571,7 @@ private fun CalloutCard(
 }
 
 /**
- * 经典 Markdown 引用块视图。
+ * 经典 Markdown 引用块视图（使用 drawBehind 绘制左竖条，兼容任意嵌套块与横向滚动组件）。
  */
 @Composable
 private fun BlockQuoteView(
@@ -572,29 +580,24 @@ private fun BlockQuoteView(
     callbacks: MarkdownCallbacks,
 ) {
     val colors = ZhiGeTheme.colors
-    Row(
+    val barColor = colors.borderStrong
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(8.dp))
             .background(colors.bgSubtle)
-            .padding(end = 10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .width(3.5.dp)
-                .fillMaxHeight()
-                .background(colors.borderStrong),
-        )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            block.children.forEach { child ->
-                MarkdownBlockView(child, fontScale, TextAlign.Start, callbacks)
+            .drawBehind {
+                drawRect(
+                    color = barColor,
+                    topLeft = Offset.Zero,
+                    size = Size(3.5.dp.toPx(), size.height),
+                )
             }
+            .padding(start = 15.5.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        block.children.forEach { child ->
+            MarkdownBlockView(child, fontScale, TextAlign.Start, callbacks)
         }
     }
 }
@@ -682,18 +685,28 @@ private fun TableBlockView(
 ) {
     val colors = ZhiGeTheme.colors
     val scrollState = rememberScrollState()
+    val borderDefault = colors.borderDefault
+    val borderSubtle = colors.borderSubtle
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .border(1.dp, colors.borderDefault, RoundedCornerShape(10.dp))
+            .border(1.dp, borderDefault, RoundedCornerShape(10.dp))
             .horizontalScroll(scrollState),
     ) {
-        // 表头行
+        // 表头行（通过 drawBehind 绘制底边框，避免 HorizontalDivider 在无界横向滚动中触发约束异常）
         Row(
             modifier = Modifier
                 .background(colors.bgMuted)
+                .drawBehind {
+                    drawLine(
+                        color = borderDefault,
+                        start = Offset(0f, size.height),
+                        end = Offset(size.width, size.height),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
                 .padding(vertical = 8.dp),
         ) {
             table.headers.forEachIndexed { colIdx, cellInlines ->
@@ -714,13 +727,23 @@ private fun TableBlockView(
                 )
             }
         }
-        HorizontalDivider(thickness = 1.dp, color = colors.borderDefault)
 
         // 数据行
         table.rows.forEachIndexed { rowIdx, rowCells ->
+            val drawBottom = rowIdx < table.rows.lastIndex
             Row(
                 modifier = Modifier
                     .background(if (rowIdx % 2 == 1) colors.bgSubtle else colors.bgCanvas)
+                    .drawBehind {
+                        if (drawBottom) {
+                            drawLine(
+                                color = borderSubtle,
+                                start = Offset(0f, size.height),
+                                end = Offset(size.width, size.height),
+                                strokeWidth = 0.6.dp.toPx(),
+                            )
+                        }
+                    }
                     .padding(vertical = 8.dp),
             ) {
                 rowCells.forEachIndexed { colIdx, cellInlines ->
@@ -740,9 +763,6 @@ private fun TableBlockView(
                             .padding(horizontal = 12.dp),
                     )
                 }
-            }
-            if (rowIdx < table.rows.lastIndex) {
-                HorizontalDivider(thickness = 0.5.dp, color = colors.borderSubtle)
             }
         }
     }

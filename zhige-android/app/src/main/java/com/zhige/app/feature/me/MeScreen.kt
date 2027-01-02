@@ -1,5 +1,6 @@
 package com.zhige.app.feature.me
 
+import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,13 +13,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LockReset
@@ -36,22 +41,29 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.zhige.app.BuildConfig
+import com.zhige.app.core.log.CrashLogStore
 import com.zhige.app.core.network.NetworkFactory
 import com.zhige.app.ui.components.formatByteSize
 import com.zhige.app.ui.theme.ReaderFontScale
 import com.zhige.app.ui.theme.ThemeMode
 import com.zhige.app.ui.theme.ZhiGeTheme
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
 /**
@@ -67,11 +79,16 @@ fun MeScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val colors = ZhiGeTheme.colors
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
 
     var showEditProfile by remember { mutableStateOf(false) }
     var showChangePassword by remember { mutableStateOf(false) }
     var showClearCacheConfirm by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
+    var lastCrashLog by remember { mutableStateOf(CrashLogStore.readLastCrash(context)) }
+    var showCrashDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.refreshStats()
@@ -343,6 +360,15 @@ fun MeScreen(
                     subtitle = "修改后将吊销旧设备令牌并需重新登录",
                     onClick = { showChangePassword = true },
                 )
+                if (!lastCrashLog.isNullOrBlank()) {
+                    HorizontalDivider(color = colors.borderSubtle, modifier = Modifier.padding(horizontal = 16.dp))
+                    ActionRow(
+                        icon = Icons.Rounded.BugReport,
+                        title = "查看上次闪退诊断日志",
+                        subtitle = "点击查看并一键复制堆栈信息用于排查问题",
+                        onClick = { showCrashDialog = true },
+                    )
+                }
                 HorizontalDivider(color = colors.borderSubtle, modifier = Modifier.padding(horizontal = 16.dp))
                 ActionRow(
                     icon = Icons.AutoMirrored.Rounded.Logout,
@@ -463,6 +489,45 @@ fun MeScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showClearCacheConfirm = false }) { Text("取消") }
+            },
+        )
+    }
+
+    // 崩溃诊断日志弹窗（仅在曾记录到闪退日志时显示入口）
+    if (showCrashDialog && !lastCrashLog.isNullOrBlank()) {
+        AlertDialog(
+            onDismissRequest = { showCrashDialog = false },
+            title = { Text("上次闪退诊断日志") },
+            text = {
+                Text(
+                    text = lastCrashLog.orEmpty(),
+                    fontSize = 11.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val content = lastCrashLog.orEmpty()
+                        scope.launch {
+                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("zhige_crash", content)))
+                        }
+                        onShowMessage("已复制诊断日志到剪贴板")
+                        showCrashDialog = false
+                    },
+                ) { Text("复制日志", color = colors.accent) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        CrashLogStore.clear(context)
+                        lastCrashLog = null
+                        showCrashDialog = false
+                    },
+                ) { Text("清除", color = colors.textMuted) }
             },
         )
     }

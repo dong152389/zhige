@@ -2,11 +2,15 @@ package com.zhige.app.markdown.ui
 
 import android.annotation.SuppressLint
 import android.graphics.Color as AndroidColor
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.TextView
+import com.zhige.app.core.log.ZhiGeLog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -294,50 +298,70 @@ private fun OfflineAssetWebView(
     AndroidView(
         modifier = modifier,
         factory = { context ->
-            WebView(context).apply {
-                setBackgroundColor(AndroidColor.TRANSPARENT)
-                isVerticalScrollBarEnabled = zoomable
-                isHorizontalScrollBarEnabled = true
-                settings.apply {
-                    javaScriptEnabled = true
-                    domStorageEnabled = false
-                    allowFileAccess = true
-                    allowContentAccess = false
-                    blockNetworkLoads = true
-                    cacheMode = WebSettings.LOAD_NO_CACHE
-                    builtInZoomControls = zoomable
-                    displayZoomControls = false
-                    setSupportZoom(zoomable)
-                    useWideViewPort = zoomable
-                    loadWithOverviewMode = zoomable
+            val container = FrameLayout(context)
+            try {
+                val webView = WebView(context).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                    setBackgroundColor(AndroidColor.TRANSPARENT)
+                    isVerticalScrollBarEnabled = zoomable
+                    isHorizontalScrollBarEnabled = true
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = false
+                        allowFileAccess = true
+                        allowContentAccess = false
+                        blockNetworkLoads = true
+                        cacheMode = WebSettings.LOAD_NO_CACHE
+                        builtInZoomControls = zoomable
+                        displayZoomControls = false
+                        setSupportZoom(zoomable)
+                        useWideViewPort = zoomable
+                        loadWithOverviewMode = zoomable
+                    }
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                        ): Boolean = true
+                    }
+                    addJavascriptInterface(
+                        OfflineFormulaMermaidBridge(
+                            onHostReady = {
+                                post {
+                                    hostReady = true
+                                    evaluateJavascript("window.renderBlock(${JSONObject.quote(payloadJson)})", null)
+                                }
+                            },
+                            onHeightMeasured = { h ->
+                                post {
+                                    measuredHeightDp = (h + 12).coerceIn(minHeightDp, maxHeightDp)
+                                }
+                            },
+                        ),
+                        "ZhiGeBridge",
+                    )
+                    loadUrl("file:///android_asset/markdown/render_host.html")
                 }
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                    ): Boolean = true
-                }
-                addJavascriptInterface(
-                    OfflineFormulaMermaidBridge(
-                        onHostReady = {
-                            post {
-                                hostReady = true
-                                evaluateJavascript("window.renderBlock(${JSONObject.quote(payloadJson)})", null)
-                            }
-                        },
-                        onHeightMeasured = { h ->
-                            post {
-                                measuredHeightDp = (h + 12).coerceIn(minHeightDp, maxHeightDp)
-                            }
-                        },
-                    ),
-                    "ZhiGeBridge",
+                container.tag = webView
+                container.addView(webView)
+            } catch (ex: Throwable) {
+                ZhiGeLog.e("知阁离线渲染", "初始化离线 WebView 失败，已降级为源码显示：${ex.message}", ex)
+                container.addView(
+                    TextView(context).apply {
+                        text = source
+                        setTextColor(if (isDark) AndroidColor.LTGRAY else AndroidColor.DKGRAY)
+                        setPadding(16, 12, 16, 12)
+                    },
                 )
-                loadUrl("file:///android_asset/markdown/render_host.html")
             }
+            container
         },
-        update = { webView ->
-            if (hostReady) {
+        update = { container ->
+            val webView = container.tag as? WebView
+            if (hostReady && webView != null) {
                 webView.evaluateJavascript("window.renderBlock(${JSONObject.quote(payloadJson)})", null)
             }
         },

@@ -1,7 +1,10 @@
 package com.zhige.app
 
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -123,7 +126,13 @@ fun ZhiGeAppRoot(
     }
 
     if (!authLoaded) {
-        ZhiGeLoadingState(label = "正在初始化知阁…")
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ZhiGeTheme.colors.bgPage),
+        ) {
+            ZhiGeLoadingState(label = "正在初始化知阁…")
+        }
         return
     }
 
@@ -134,7 +143,12 @@ fun ZhiGeAppRoot(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 containerColor = ZhiGeTheme.colors.bgPage,
             ) { inner ->
-                Box(modifier = Modifier.fillMaxSize().padding(inner)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(inner)
+                        .consumeWindowInsets(inner),
+                ) {
                     LoginScreen()
                 }
             }
@@ -144,7 +158,12 @@ fun ZhiGeAppRoot(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 containerColor = ZhiGeTheme.colors.bgPage,
             ) { inner ->
-                Box(modifier = Modifier.fillMaxSize().padding(inner)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(inner)
+                        .consumeWindowInsets(inner),
+                ) {
                     InitialCredentialsScreen()
                 }
             }
@@ -207,8 +226,10 @@ private fun AuthenticatedPortalShell(
         }
     }
 
+    // 外层 Scaffold 仅负责底栏占位（关闭默认系统栏 Insets），避免与阅读页 TopAppBar / 抽屉产生双重状态栏空白
     Scaffold(
         containerColor = colors.bgPage,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (showBottomBar) {
@@ -252,7 +273,8 @@ private fun AuthenticatedPortalShell(
             startDestination = BottomTab.HOME.route,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
         ) {
             composable(BottomTab.HOME.route) {
                 HomeScreen(

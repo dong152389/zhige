@@ -156,4 +156,89 @@ class MarkdownParserTest {
         assertEquals("知阁文档", cardList.items[0].name)
         assertEquals("/notes/welcome", cardList.items[0].link)
     }
+
+    /**
+     * 校验解析器中全部预编译正则均满足 Android ICU4C 语法规范：
+     * 字符类之外不允许出现未转义的 `{` 或 `}`（合法量词 `{n}` / `{n,}` / `{n,m}` 除外），
+     * 彻底杜绝桌面 JVM 通过但真机抛出 PatternSyntaxException 导致全文降级为纯文本的隐患。
+     */
+    @Test
+    fun `解析器全部正则应符合Android_ICU严格花括号转义规范`() {
+        val quantifierAt = Regex("^\\{\\d+(?:,\\d*)?\\}")
+        for (regex in MarkdownParser.allCompiledRegexes) {
+            val pattern = regex.pattern
+            var inCharClass = false
+            var i = 0
+            while (i < pattern.length) {
+                val c = pattern[i]
+                if (c == '\\') {
+                    // 跳过转义序列，包括 \p{L} 等 Unicode 属性块
+                    if (i + 2 < pattern.length && (pattern[i + 1] == 'p' || pattern[i + 1] == 'P') && pattern[i + 2] == '{') {
+                        val close = pattern.indexOf('}', i + 3)
+                        assertTrue("Unicode 属性块未闭合：$pattern", close > i + 2)
+                        i = close + 1
+                        continue
+                    }
+                    i += 2
+                    continue
+                }
+                if (c == '[' && !inCharClass) {
+                    inCharClass = true
+                    i++
+                    continue
+                }
+                if (c == ']' && inCharClass) {
+                    inCharClass = false
+                    i++
+                    continue
+                }
+                if (!inCharClass) {
+                    if (c == '{') {
+                        val qMatch = quantifierAt.find(pattern.substring(i))
+                        assertTrue("正则存在未转义的字面量 '{'（Android ICU 报错）：$pattern", qMatch != null)
+                        i += qMatch!!.value.length
+                        continue
+                    }
+                    assertFalse("正则存在未转义的字面量 '}'（Android ICU 报错）：$pattern", c == '}')
+                }
+                i++
+            }
+        }
+    }
+
+    /**
+     * 验证行内代码保护、HTML 注释清理、图片徽章链接、中文后自动链接边界与双反引号代码解析。
+     */
+    @Test
+    fun `应正确处理行内代码保护HTML注释与常见边界语法`() {
+        val md = """
+            <!-- 这是一段不应展示的注释 -->
+            使用 `List<String>` 与 ``a ` b`` 以及 ***粗斜体***，访问 https://example.com/docs，继续阅读。
+
+            [![Badge](https://img.example.com/b.svg)](https://example.com/repo)
+
+            | 列1 | 列2 |
+            | - | :-: |
+            | 值1 | 值2 |
+        """.trimIndent()
+
+        val doc = MarkdownParser.parse(md)
+        assertEquals(3, doc.blocks.size)
+
+        val p1 = doc.blocks[0] as MarkdownBlock.Paragraph
+        assertTrue(p1.inlines.any { it is InlineNode.Code && it.code == "List<String>" })
+        assertTrue(p1.inlines.any { it is InlineNode.Code && it.code == "a ` b" })
+        assertTrue(p1.inlines.any { it is InlineNode.Link && it.url == "https://example.com/docs" })
+        assertFalse(p1.inlines.any { it is InlineNode.Text && it.text.contains("不应展示的注释") })
+
+        val p2 = doc.blocks[1] as MarkdownBlock.Paragraph
+        val badgeLink = p2.inlines.filterIsInstance<InlineNode.Link>().firstOrNull()
+        assertEquals("https://example.com/repo", badgeLink?.url)
+        assertTrue(badgeLink?.children?.firstOrNull() is InlineNode.InlineImage)
+
+        val table = doc.blocks[2] as MarkdownBlock.Table
+        assertEquals(2, table.headers.size)
+        assertEquals(TableColumnAlign.CENTER, table.alignments[1])
+        assertEquals(1, table.rows.size)
+    }
 }

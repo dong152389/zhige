@@ -251,15 +251,7 @@ class ReaderViewModel(
      */
     private suspend fun parseMarkdownSafely(content: String): MarkdownDocument =
         withContext(Dispatchers.Default) {
-            try {
-                MarkdownParser.parse(content)
-            } catch (ex: Throwable) {
-                ZhiGeLog.e(TAG, "Markdown 解析发生异常，已降级为纯文本展示：${ex.message}", ex)
-                MarkdownDocument(
-                    blocks = listOf(MarkdownBlock.Paragraph(listOf(InlineNode.Text(content)))),
-                    toc = emptyList(),
-                )
-            }
+            MarkdownParser.parseSafely(content)
         }
 
     companion object {

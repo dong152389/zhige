@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -73,26 +74,30 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsState()
     val colors = ZhiGeTheme.colors
 
-    when {
-        state.loading && state.home == null -> {
-            ZhiGeLoadingState(label = "正在加载知阁首页…")
-        }
-        state.error != null && state.home == null -> {
-            ZhiGeStatusPlaceholder(
-                title = "首页加载失败",
-                subtitle = state.error.orEmpty(),
-                onRetry = { viewModel.refresh(isPullRefresh = false) },
-            )
-        }
-        else -> {
-            val home = state.home ?: return
-            PullToRefreshBox(
-                isRefreshing = state.refreshing,
-                onRefresh = { viewModel.refresh(isPullRefresh = true) },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(colors.bgPage),
-            ) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgPage)
+            .statusBarsPadding(),
+    ) {
+        when {
+            state.loading && state.home == null -> {
+                ZhiGeLoadingState(label = "正在加载知阁首页…")
+            }
+            state.error != null && state.home == null -> {
+                ZhiGeStatusPlaceholder(
+                    title = "首页加载失败",
+                    subtitle = state.error.orEmpty(),
+                    onRetry = { viewModel.refresh(isPullRefresh = false) },
+                )
+            }
+            else -> {
+                val home = state.home ?: return@Box
+                PullToRefreshBox(
+                    isRefreshing = state.refreshing,
+                    onRefresh = { viewModel.refresh(isPullRefresh = true) },
+                    modifier = Modifier.fillMaxSize(),
+                ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -219,6 +224,7 @@ fun HomeScreen(
                 }
             }
         }
+    }
     }
 }
 

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -77,11 +78,12 @@ fun TreeScreen(
             .fillMaxSize()
             .background(colors.bgPage),
     ) {
-        // 顶部标题与展开/折叠操作栏
+        // 顶部标题与展开/折叠操作栏（背景延伸至状态栏下方，避免顶部断层与双重留白）
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(colors.bgCanvas)
+                .statusBarsPadding()
                 .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,

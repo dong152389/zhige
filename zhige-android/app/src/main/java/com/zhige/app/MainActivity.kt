@@ -27,6 +27,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        // 在 setContent 前先启用 Edge-to-Edge，避免首帧出现系统栏跳动或顶部留白
+        enableEdgeToEdge()
 
         setContent {
             val preferences by preferencesStore.preferencesFlow.collectAsState(initial = UserPreferences())

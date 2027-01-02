@@ -14,8 +14,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,13 +88,16 @@ fun SearchScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.bgPage),
+            .background(colors.bgPage)
+            .navigationBarsPadding()
+            .imePadding(),
     ) {
-        // 顶部搜索输入栏
+        // 顶部搜索输入栏（背景自然延伸至状态栏下方）
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(colors.bgCanvas)
+                .statusBarsPadding()
                 .padding(start = 6.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

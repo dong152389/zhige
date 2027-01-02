@@ -3,9 +3,12 @@ package com.zhige.app.feature.reader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -151,7 +155,8 @@ fun ReaderScreen(
             val firstIdx = listState.firstVisibleItemIndex
             val lastIdx = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: firstIdx
             val total = (doc.blocks.size + 1).coerceAtLeast(1)
-            val percent = if (lastIdx >= total) {
+            val lastBlockIndex = doc.blocks.size.coerceAtLeast(1)
+            val percent = if (lastIdx >= lastBlockIndex) {
                 100
             } else {
                 ((firstIdx.toFloat() / total.toFloat()) * 100f).toInt().coerceIn(0, 99)
@@ -209,97 +214,101 @@ fun ReaderScreen(
         Scaffold(
             containerColor = colors.bgCanvas,
             topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = colors.bgCanvas,
-                        titleContentColor = colors.textPrimary,
-                    ),
-                    navigationIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = onBack) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "返回",
-                                    tint = colors.textPrimary,
-                                )
-                            }
-                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Menu,
-                                    contentDescription = "打开全站目录",
-                                    tint = colors.textSecondary,
-                                )
-                            }
-                        }
-                    },
-                    title = {
-                        Text(
-                            text = state.detail?.title.orEmpty(),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    actions = {
-                        val detail = state.detail
-                        if (detail != null) {
-                            IconButton(
-                                onClick = { onAskAiForDoc(detail.id, detail.slug, detail.title) },
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = "AI 问本文",
-                                    tint = colors.accent,
-                                )
-                            }
-                        }
-                        if (!state.document?.toc.isNullOrEmpty()) {
-                            IconButton(onClick = { showTocSheet = true }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.List,
-                                    contentDescription = "文章大纲",
-                                    tint = colors.textSecondary,
-                                )
-                            }
-                        }
-                        Box {
-                            IconButton(onClick = { showFontMenu = true }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.FormatSize,
-                                    contentDescription = "字号调节",
-                                    tint = colors.textSecondary,
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showFontMenu,
-                                onDismissRequest = { showFontMenu = false },
-                            ) {
-                                ReaderFontScale.entries.forEach { option ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = if (option == fontScale) "✓ 字号：${option.label}" else "   字号：${option.label}",
-                                                fontWeight = if (option == fontScale) FontWeight.SemiBold else FontWeight.Normal,
-                                                color = if (option == fontScale) colors.accent else colors.textPrimary,
-                                            )
-                                        },
-                                        onClick = {
-                                            onChangeFontScale(option)
-                                            showFontMenu = false
-                                        },
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    TopAppBar(
+                        expandedHeight = 56.dp,
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = colors.bgCanvas,
+                            titleContentColor = colors.textPrimary,
+                        ),
+                        navigationIcon = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = onBack) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "返回",
+                                        tint = colors.textPrimary,
+                                    )
+                                }
+                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Menu,
+                                        contentDescription = "打开全站目录",
+                                        tint = colors.textSecondary,
                                     )
                                 }
                             }
-                        }
-                    },
-                )
+                        },
+                        title = {
+                            Text(
+                                text = state.detail?.title.orEmpty(),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        actions = {
+                            val detail = state.detail
+                            if (detail != null) {
+                                IconButton(
+                                    onClick = { onAskAiForDoc(detail.id, detail.slug, detail.title) },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = "AI 问本文",
+                                        tint = colors.accent,
+                                    )
+                                }
+                            }
+                            if (!state.document?.toc.isNullOrEmpty()) {
+                                IconButton(onClick = { showTocSheet = true }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.List,
+                                        contentDescription = "文章大纲",
+                                        tint = colors.textSecondary,
+                                    )
+                                }
+                            }
+                            Box {
+                                IconButton(onClick = { showFontMenu = true }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FormatSize,
+                                        contentDescription = "字号调节",
+                                        tint = colors.textSecondary,
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showFontMenu,
+                                    onDismissRequest = { showFontMenu = false },
+                                ) {
+                                    ReaderFontScale.entries.forEach { option ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = if (option == fontScale) "✓ 字号：${option.label}" else "   字号：${option.label}",
+                                                    fontWeight = if (option == fontScale) FontWeight.SemiBold else FontWeight.Normal,
+                                                    color = if (option == fontScale) colors.accent else colors.textPrimary,
+                                                )
+                                            },
+                                            onClick = {
+                                                onChangeFontScale(option)
+                                                showFontMenu = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    )
+                    HorizontalDivider(color = colors.borderSubtle)
+                }
             },
         ) { innerPadding ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(top = innerPadding.calculateTopPadding()),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 when {
@@ -333,7 +342,12 @@ fun ReaderScreen(
                             modifier = Modifier
                                 .widthIn(max = 720.dp)
                                 .fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                            contentPadding = PaddingValues(
+                                start = 18.dp,
+                                end = 18.dp,
+                                top = 12.dp,
+                                bottom = 24.dp + innerPadding.calculateBottomPadding(),
+                            ),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             // 0. 文章头部元信息与面包屑
@@ -413,6 +427,7 @@ fun ReaderScreen(
 /**
  * 正文顶部面包屑、主标题、发布时间/字数/版本号/私密标识与离线提示头。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ArticleMetaHeader(
     detail: NoteDetailVo,
@@ -423,6 +438,9 @@ private fun ArticleMetaHeader(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (detail.breadcrumbs.isNotEmpty()) {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -506,8 +524,11 @@ private fun ArticleMetaHeader(
         }
 
         if (detail.tags.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                detail.tags.take(5).forEach { tag ->
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                detail.tags.take(8).forEach { tag ->
                     Text(
                         text = "#$tag",
                         fontSize = 11.5.sp,

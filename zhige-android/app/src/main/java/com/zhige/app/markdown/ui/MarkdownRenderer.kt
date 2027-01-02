@@ -133,7 +133,7 @@ fun NativeMarkdownContent(
     callbacks: MarkdownCallbacks = MarkdownCallbacks(),
     modifier: Modifier = Modifier,
 ) {
-    val document = remember(markdown) { MarkdownParser.parse(markdown) }
+    val document = remember(markdown) { MarkdownParser.parseSafely(markdown) }
     SelectionContainer(modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             document.blocks.forEach { block ->

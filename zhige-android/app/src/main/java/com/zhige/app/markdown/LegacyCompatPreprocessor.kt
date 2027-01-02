@@ -11,6 +11,9 @@ object LegacyCompatPreprocessor {
 
     private val LEGACY_NOTES_REGEX = Regex("(?m)^([ \\t]*:::[ \\t]*)notes(\\b.*)$")
     private val LEGACY_PAGE_LINK_REGEX = Regex("""/pages/([0-9a-zA-Z]{6})/?""")
+    private val INLINE_CODE_REGEX = Regex("`[^`\\n]+`")
+    private val HTML_COMMENT_REGEX = Regex("<!--[\\s\\S]*?-->")
+    private val STYLE_TAG_REGEX = Regex("(?is)<style\\b[^>]*>[\\s\\S]*?</style>")
 
     private val FIGURE_REGEX = Regex("(?is)<figure\\b[^>]*>([\\s\\S]*?)</figure>")
     private val IMG_TAG_REGEX = Regex("(?is)<img\\b([^>]*)/?>")
@@ -53,6 +56,16 @@ object LegacyCompatPreprocessor {
         val (maskedText, fencedBlocks) = maskFencedCodeBlocks(normalizedNewlines)
         var text = maskedText
 
+        // 保护行内代码片段，避免诸如 `List<String>`、`<code>x</code>` 被遗留 HTML 兼容规则误改写
+        val inlineCodes = mutableListOf<String>()
+        if (text.contains('`')) {
+            text = INLINE_CODE_REGEX.replace(text) { m ->
+                val idx = inlineCodes.size
+                inlineCodes += m.value
+                "\u0000ZG_IC_${idx}\u0000"
+            }
+        }
+
         // 别名与旧站内路径规范化
         text = LEGACY_NOTES_REGEX.replace(text, "$1note$2")
         if (text.contains("/pages/")) {
@@ -61,6 +74,13 @@ object LegacyCompatPreprocessor {
 
         // 仅当文章实际包含 HTML 标签时才触发遗留 HTML 兼容转换，降低长文开销并杜绝回溯风险
         if (text.contains('<')) {
+            // 清理 HTML 注释与 <style> 样式块，对齐 Web 端 legacy-compat.ts
+            if (text.contains("<!--")) {
+                text = runSafeReplace(text) { HTML_COMMENT_REGEX.replace(it, "") }
+            }
+            if (text.contains("<style", ignoreCase = true)) {
+                text = runSafeReplace(text) { STYLE_TAG_REGEX.replace(it, "") }
+            }
             // <video> 标签转为知阁原生视频卡片围栏块
             if (text.contains("<video", ignoreCase = true)) {
                 text = runSafeReplace(text) {
@@ -184,7 +204,10 @@ object LegacyCompatPreprocessor {
             text = P_DIV_CLOSE_REGEX.replace(text, "\n")
         }
 
-        // 还原围栏代码块
+        // 还原行内代码与围栏代码块
+        for (i in inlineCodes.indices) {
+            text = text.replace("\u0000ZG_IC_${i}\u0000", inlineCodes[i])
+        }
         for (i in fencedBlocks.indices) {
             text = text.replace("\u0000ZG_FENCE_${i}\u0000", fencedBlocks[i])
         }
@@ -205,29 +228,32 @@ object LegacyCompatPreprocessor {
             if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
                 val fenceChar = trimmed[0]
                 val fenceLen = trimmed.takeWhile { it == fenceChar }.length
-                val blockBuf = StringBuilder(line)
-                var j = i + 1
-                var closed = false
-                while (j < lines.size) {
-                    val nextLine = lines[j]
-                    blockBuf.append('\n').append(nextLine)
-                    val nextTrimmed = nextLine.trim()
-                    if (nextTrimmed.startsWith(fenceChar.toString().repeat(fenceLen)) &&
-                        nextTrimmed.trim(fenceChar).isBlank()
-                    ) {
-                        closed = true
+                val info = trimmed.substring(fenceLen)
+                if (fenceLen >= 3 && !(fenceChar == '`' && info.contains('`'))) {
+                    val blockBuf = StringBuilder(line)
+                    var j = i + 1
+                    var closed = false
+                    while (j < lines.size) {
+                        val nextLine = lines[j]
+                        blockBuf.append('\n').append(nextLine)
+                        val nextTrimmed = nextLine.trim()
+                        if (nextTrimmed.startsWith(fenceChar.toString().repeat(fenceLen)) &&
+                            nextTrimmed.trim(fenceChar).isBlank()
+                        ) {
+                            closed = true
+                            j++
+                            break
+                        }
                         j++
-                        break
                     }
-                    j++
-                }
-                if (closed) {
-                    val idx = blocks.size
-                    blocks += blockBuf.toString()
-                    if (out.isNotEmpty()) out.append('\n')
-                    out.append("\u0000ZG_FENCE_${idx}\u0000")
-                    i = j
-                    continue
+                    if (closed) {
+                        val idx = blocks.size
+                        blocks += blockBuf.toString()
+                        if (out.isNotEmpty()) out.append('\n')
+                        out.append("\u0000ZG_FENCE_${idx}\u0000")
+                        i = j
+                        continue
+                    }
                 }
             }
             if (out.isNotEmpty()) out.append('\n')

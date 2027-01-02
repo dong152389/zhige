@@ -38,11 +38,70 @@ object MarkdownParser {
     private val HEX_COLOR_REGEX = Regex("^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
     private val HEADING_REGEX = Regex("^(#{1,6})\\s+(.+?)\\s*#*$")
     private val THEMATIC_BREAK_REGEX = Regex("^(?:\\s*[-*_]\\s*){3,}$")
-    private val STANDALONE_IMAGE_REGEX = Regex("^!\\[([^\\]]*)]\\(([^)\\s]+)(?:\\s+\"[^\"]*\")?\\)$")
+    private val STANDALONE_IMAGE_REGEX = Regex("^!\\[([^\\]]*)\\]\\(([^)\\s]+)(?:\\s+\"[^\"]*\")?\\)$")
     private val UNORDERED_LIST_REGEX = Regex("^([ \\t]*)[-*+]\\s+(.*)$")
     private val ORDERED_LIST_REGEX = Regex("^([ \\t]*)(\\d+)[.)]\\s+(.*)$")
-    private val TASK_PREFIX_REGEX = Regex("^\\[([ xX])]\\s+(.*)$")
-    private val TABLE_DIVIDER_REGEX = Regex("^\\|?(?:\\s*:?-{3,}:?\\s*\\|)+\\s*:?-{3,}:?\\s*\\|?$")
+    private val TASK_PREFIX_REGEX = Regex("^\\[([ xX])\\]\\s+(.*)$")
+    private val TABLE_DIVIDER_REGEX = Regex("^(?:\\|?(?:\\s*:?-+:?\\s*\\|)+\\s*:?-+:?\\s*\\|?|\\|\\s*:?-+:?\\s*\\|)$")
+
+    // 预编译全部 Android ICU 兼容正则（所有字面量 `{`、`}`、`[`、`]` 均显式转义，避免 Android ICU4C 抛出 PatternSyntaxException）
+    private val SLUG_STRIP_REGEX = Regex("[^\\p{L}\\p{N}\\s_-]")
+    private val SLUG_HYPHEN_REGEX = Regex("[\\s-]+")
+    private val CLEAN_IMAGE_REGEX = Regex("!\\[([^\\]]*)\\]\\([^)]*\\)")
+    private val CLEAN_LINK_REGEX = Regex("\\[([^\\]]*)\\]\\([^)]*\\)")
+    private val CLEAN_CODE_REGEX = Regex("`([^`]*)`")
+    private val CLEAN_COLOR_REGEX = Regex("\\{\\{color:[^|]+\\|([^\\}]*)\\}\\}")
+    private val CLEAN_MARK_REGEX = Regex("==([^=]+)==")
+    private val CLEAN_BOLD_AST_REGEX = Regex("\\*\\*([^*]+)\\*\\*")
+    private val CLEAN_BOLD_UND_REGEX = Regex("__([^_]+)__")
+    private val CLEAN_DEL_REGEX = Regex("~~([^~]+)~~")
+    private val CLEAN_ITALIC_AST_REGEX = Regex("\\*([^*]+)\\*")
+    private val CLEAN_ITALIC_UND_REGEX = Regex("_([^_]+)_")
+    private val CALLOUT_LEADING_OPT_REGEX = Regex("^\\{([^\\}]*)\\}\\s*(.*)$")
+    private val CALLOUT_TRAILING_OPT_REGEX = Regex("^(.*?)\\s*\\{([^\\}]*)\\}$")
+    private val CALLOUT_TOKEN_REGEX = Regex("""(\w+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s,]+)))?""")
+    private val FENCE_LABEL_REGEX = Regex("\\[([^\\]]+)\\]")
+    private val FENCE_HIGHLIGHT_REGEX = Regex("\\{([0-9,\\-\\s]+)\\}")
+    private val FENCE_STRIP_BRACKET_REGEX = Regex("\\[[^\\]]+\\]")
+    private val FENCE_STRIP_BRACE_REGEX = Regex("\\{[^\\}]+\\}")
+    private val TABLE_CELL_SPLIT_REGEX = Regex("(?<!\\\\)\\|")
+    private val PURE_NUMBER_REGEX = Regex("^\\d+(?:[.,]\\d+)*$")
+
+    /**
+     * 汇总本解析器使用的全部预编译正则（供单元测试统一校验 Android ICU 语法合规性）。
+     */
+    internal val allCompiledRegexes: List<Regex>
+        get() = listOf(
+            HEX_COLOR_REGEX,
+            HEADING_REGEX,
+            THEMATIC_BREAK_REGEX,
+            STANDALONE_IMAGE_REGEX,
+            UNORDERED_LIST_REGEX,
+            ORDERED_LIST_REGEX,
+            TASK_PREFIX_REGEX,
+            TABLE_DIVIDER_REGEX,
+            SLUG_STRIP_REGEX,
+            SLUG_HYPHEN_REGEX,
+            CLEAN_IMAGE_REGEX,
+            CLEAN_LINK_REGEX,
+            CLEAN_CODE_REGEX,
+            CLEAN_COLOR_REGEX,
+            CLEAN_MARK_REGEX,
+            CLEAN_BOLD_AST_REGEX,
+            CLEAN_BOLD_UND_REGEX,
+            CLEAN_DEL_REGEX,
+            CLEAN_ITALIC_AST_REGEX,
+            CLEAN_ITALIC_UND_REGEX,
+            CALLOUT_LEADING_OPT_REGEX,
+            CALLOUT_TRAILING_OPT_REGEX,
+            CALLOUT_TOKEN_REGEX,
+            FENCE_LABEL_REGEX,
+            FENCE_HIGHLIGHT_REGEX,
+            FENCE_STRIP_BRACKET_REGEX,
+            FENCE_STRIP_BRACE_REGEX,
+            TABLE_CELL_SPLIT_REGEX,
+            PURE_NUMBER_REGEX,
+        )
 
     /**
      * 将原始 Markdown 文本解析为结构化 [MarkdownDocument]（含块列表与 TOC 大纲）。
@@ -65,6 +124,24 @@ object MarkdownParser {
     }
 
     /**
+     * 安全解析 Markdown 正文：发生异常时优雅降级为纯文本段落，防止任何畸形输入导致界面闪退。
+     *
+     * @param raw 原始 Markdown 正文
+     * @return 解析结果文档
+     */
+    fun parseSafely(raw: String): MarkdownDocument {
+        return try {
+            parse(raw)
+        } catch (ex: Throwable) {
+            com.zhige.app.core.log.ZhiGeLog.e("知阁Markdown解析", "Markdown 解析发生异常，已降级为纯文本展示：${ex.message}", ex)
+            MarkdownDocument(
+                blocks = listOf(MarkdownBlock.Paragraph(listOf(InlineNode.Text(raw)))),
+                toc = emptyList(),
+            )
+        }
+    }
+
+    /**
      * 与后端 `MarkdownTocExtractor` 保持 100% 一致的标题锚点生成与去重算法。
      *
      * @param title   原始标题文本（可含简单行内 Markdown 语法）
@@ -74,8 +151,8 @@ object MarkdownParser {
     fun slugifyHeading(title: String, usedIds: MutableSet<String>): String {
         val cleaned = cleanInlineTitle(title)
         val lower = cleaned.lowercase(Locale.ROOT).trim()
-        val stripped = Regex("[^\\p{L}\\p{N}\\s_-]").replace(lower, "")
-        val hyphenated = Regex("[\\s-]+").replace(stripped, "-")
+        val stripped = SLUG_STRIP_REGEX.replace(lower, "")
+        val hyphenated = SLUG_HYPHEN_REGEX.replace(stripped, "-")
         val base = hyphenated.trim('-').ifEmpty { "heading" }
         var candidate = base
         var seq = 1
@@ -94,16 +171,16 @@ object MarkdownParser {
      */
     fun cleanInlineTitle(raw: String): String {
         var text = raw.trim()
-        text = Regex("!\\[([^\\]]*)]\\([^)]*\\)").replace(text, "$1")
-        text = Regex("\\[([^\\]]*)]\\([^)]*\\)").replace(text, "$1")
-        text = Regex("`([^`]*)`").replace(text, "$1")
-        text = Regex("\\{\\{color:[^|]+\\|([^}]*)}}").replace(text, "$1")
-        text = Regex("==([^=]+)==").replace(text, "$1")
-        text = Regex("\\*\\*([^*]+)\\*\\*").replace(text, "$1")
-        text = Regex("__([^_]+)__").replace(text, "$1")
-        text = Regex("~~([^~]+)~~").replace(text, "$1")
-        text = Regex("\\*([^*]+)\\*").replace(text, "$1")
-        text = Regex("_([^_]+)_").replace(text, "$1")
+        text = CLEAN_IMAGE_REGEX.replace(text, "$1")
+        text = CLEAN_LINK_REGEX.replace(text, "$1")
+        text = CLEAN_CODE_REGEX.replace(text, "$1")
+        text = CLEAN_COLOR_REGEX.replace(text, "$1")
+        text = CLEAN_MARK_REGEX.replace(text, "$1")
+        text = CLEAN_BOLD_AST_REGEX.replace(text, "$1")
+        text = CLEAN_BOLD_UND_REGEX.replace(text, "$1")
+        text = CLEAN_DEL_REGEX.replace(text, "$1")
+        text = CLEAN_ITALIC_AST_REGEX.replace(text, "$1")
+        text = CLEAN_ITALIC_UND_REGEX.replace(text, "$1")
         return text.trim()
     }
 
@@ -151,12 +228,12 @@ object MarkdownParser {
                 continue
             }
 
-            // 3. 围栏代码块（``` 或 ~~~）
+            // 3. 围栏代码块（``` 或 ~~~；按 CommonMark 规范反引号围栏的 info 串不得再含反引号）
             if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
                 val fenceChar = trimmed[0]
                 val fenceLen = trimmed.takeWhile { it == fenceChar }.length
-                if (fenceLen >= 3) {
-                    val info = trimmed.substring(fenceLen).trim()
+                val info = trimmed.substring(fenceLen).trim()
+                if (fenceLen >= 3 && !(fenceChar == '`' && info.contains('`'))) {
                     val codeLines = mutableListOf<String>()
                     i++
                     while (i < lines.size) {
@@ -384,7 +461,12 @@ object MarkdownParser {
     private fun isBlockStart(line: String, nextLine: String?): Boolean {
         val trimmed = line.trim()
         if (trimmed.startsWith(":::")) return true
-        if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) return true
+        if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+            val fenceChar = trimmed[0]
+            val fenceLen = trimmed.takeWhile { it == fenceChar }.length
+            val info = trimmed.substring(fenceLen)
+            if (fenceLen >= 3 && !(fenceChar == '`' && info.contains('`'))) return true
+        }
         if (trimmed.startsWith("$$")) return true
         if (HEADING_REGEX.matches(trimmed)) return true
         if (THEMATIC_BREAK_REGEX.matches(trimmed)) return true
@@ -521,8 +603,8 @@ object MarkdownParser {
         var optsNoTitle = false
 
         // 提取前置或末尾的 `{key=val,...}` 选项块
-        val leadingOpt = Regex("^\\{([^}]*)}\\s*(.*)$").matchEntire(rest)
-        val trailingOpt = if (leadingOpt == null) Regex("^(.*?)\\s*\\{([^}]*)}$").matchEntire(rest) else null
+        val leadingOpt = CALLOUT_LEADING_OPT_REGEX.matchEntire(rest)
+        val trailingOpt = if (leadingOpt == null) CALLOUT_TRAILING_OPT_REGEX.matchEntire(rest) else null
 
         val optText = when {
             leadingOpt != null -> {
@@ -593,8 +675,7 @@ object MarkdownParser {
      */
     private fun parseCalloutOptions(optText: String): Map<String, String> {
         val map = mutableMapOf<String, String>()
-        val tokenRegex = Regex("""(\w+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s,]+)))?""")
-        for (m in tokenRegex.findAll(optText)) {
+        for (m in CALLOUT_TOKEN_REGEX.findAll(optText)) {
             val key = m.groupValues[1].lowercase(Locale.ROOT)
             val value = m.groupValues[2].ifEmpty {
                 m.groupValues[3].ifEmpty { m.groupValues[4].ifEmpty { "true" } }
@@ -648,17 +729,17 @@ object MarkdownParser {
         }
 
         // 提取 [文件名标签]
-        val labelMatch = Regex("\\[([^\\]]+)]").find(trimmedInfo)
+        val labelMatch = FENCE_LABEL_REGEX.find(trimmedInfo)
         val label = labelMatch?.groupValues?.get(1)?.trim()
 
         // 提取 {1,3-5} 高亮行集合
-        val highlightMatch = Regex("\\{([0-9,\\-\\s]+)}").find(trimmedInfo)
+        val highlightMatch = FENCE_HIGHLIGHT_REGEX.find(trimmedInfo)
         val highlightLines = highlightMatch?.let { parseHighlightLines(it.groupValues[1]) } ?: emptySet()
 
         // 提取语言标识
         val lang = trimmedInfo
-            .replace(Regex("\\[[^\\]]+]"), " ")
-            .replace(Regex("\\{[^}]+}"), " ")
+            .replace(FENCE_STRIP_BRACKET_REGEX, " ")
+            .replace(FENCE_STRIP_BRACE_REGEX, " ")
             .trim()
             .substringBefore(' ')
             .lowercase(Locale.ROOT)
@@ -756,7 +837,7 @@ object MarkdownParser {
      */
     private fun splitTableRow(line: String): List<String> {
         val core = line.trim().removePrefix("|").removeSuffix("|")
-        return core.split(Regex("(?<!\\\\)\\|")).map { it.replace("\\|", "|").trim() }
+        return core.split(TABLE_CELL_SPLIT_REGEX).map { it.replace("\\|", "|").trim() }
     }
 
     /**
@@ -810,13 +891,21 @@ object MarkdownParser {
                 continue
             }
 
-            // 3. 行内代码 `code`
+            // 3. 行内代码 `code`（支持多反引号定界，如 ``a ` b``）
             if (ch == '`') {
-                val end = input.indexOf('`', i + 1)
-                if (end > i + 1) {
+                var tickLen = 1
+                while (i + tickLen < n && input[i + tickLen] == '`') tickLen++
+                val closing = findClosingBackticks(input, i + tickLen, tickLen)
+                if (closing >= 0) {
                     flushText()
-                    nodes += InlineNode.Code(input.substring(i + 1, end))
-                    i = end + 1
+                    val rawCode = input.substring(i + tickLen, closing)
+                    val trimmedCode = if (rawCode.length >= 2 && rawCode.startsWith(' ') && rawCode.endsWith(' ') && rawCode.isNotBlank()) {
+                        rawCode.substring(1, rawCode.length - 1)
+                    } else {
+                        rawCode
+                    }
+                    nodes += InlineNode.Code(trimmedCode)
+                    i = closing + tickLen
                     continue
                 }
             }
@@ -851,13 +940,13 @@ object MarkdownParser {
 
             // 6. 行内图片 `![alt](url)`
             if (ch == '!' && i + 1 < n && input[i + 1] == '[') {
-                val closeBracket = input.indexOf(']', i + 2)
+                val closeBracket = findMatchingBracket(input, i + 1)
                 if (closeBracket > i + 1 && closeBracket + 1 < n && input[closeBracket + 1] == '(') {
-                    val closeParen = input.indexOf(')', closeBracket + 2)
+                    val closeParen = findMatchingParen(input, closeBracket + 1)
                     if (closeParen > closeBracket + 2) {
                         flushText()
                         val alt = input.substring(i + 2, closeBracket)
-                        val url = input.substring(closeBracket + 2, closeParen).trim().substringBefore(' ')
+                        val url = extractLinkDestination(input.substring(closeBracket + 2, closeParen))
                         nodes += InlineNode.InlineImage(url = url, alt = alt)
                         i = closeParen + 1
                         continue
@@ -865,15 +954,15 @@ object MarkdownParser {
                 }
             }
 
-            // 7. 链接 `[label](url)`
+            // 7. 链接 `[label](url)`（支持嵌套图片徽章与含括号 URL）
             if (ch == '[') {
-                val closeBracket = input.indexOf(']', i + 1)
-                if (closeBracket > i + 1 && closeBracket + 1 < n && input[closeBracket + 1] == '(') {
-                    val closeParen = input.indexOf(')', closeBracket + 2)
+                val closeBracket = findMatchingBracket(input, i)
+                if (closeBracket > i && closeBracket + 1 < n && input[closeBracket + 1] == '(') {
+                    val closeParen = findMatchingParen(input, closeBracket + 1)
                     if (closeParen > closeBracket + 2) {
                         flushText()
                         val label = input.substring(i + 1, closeBracket)
-                        val url = input.substring(closeBracket + 2, closeParen).trim().substringBefore(' ')
+                        val url = extractLinkDestination(input.substring(closeBracket + 2, closeParen))
                         nodes += InlineNode.Link(url = url, children = parseInlines(label))
                         i = closeParen + 1
                         continue
@@ -881,8 +970,17 @@ object MarkdownParser {
                 }
             }
 
-            // 8. 粗体 `**...**` 或 `__...__`
-            if (input.startsWith("**", i) || input.startsWith("__", i)) {
+            // 8. 粗斜体 `***...***` 与粗体 `**...**` / `__...__`
+            if (input.startsWith("***", i)) {
+                val end = input.indexOf("***", i + 3)
+                if (end > i + 3) {
+                    flushText()
+                    nodes += InlineNode.Bold(listOf(InlineNode.Italic(parseInlines(input.substring(i + 3, end)))))
+                    i = end + 3
+                    continue
+                }
+            }
+            if (input.startsWith("**", i) || (input.startsWith("__", i) && (i == 0 || !input[i - 1].isLetterOrDigit()))) {
                 val delim = input.substring(i, i + 2)
                 val end = input.indexOf(delim, i + 2)
                 if (end > i + 2) {
@@ -893,8 +991,8 @@ object MarkdownParser {
                 }
             }
 
-            // 9. 荧光高亮 `==...==`
-            if (input.startsWith("==", i)) {
+            // 9. 荧光高亮 `==...==`（避免误伤 `===` 运算符）
+            if (input.startsWith("==", i) && (i + 2 >= n || input[i + 2] != '=')) {
                 val end = input.indexOf("==", i + 2)
                 if (end > i + 2) {
                     flushText()
@@ -926,13 +1024,15 @@ object MarkdownParser {
                 }
             }
 
-            // 12. 自动识别裸露 HTTP(S) 链接（linkify）
+            // 12. 自动识别裸露 HTTP(S) 链接（遇到中文全角标点或非 ASCII 字符即截止）
             if ((input.startsWith("https://", i) || input.startsWith("http://", i))) {
                 var end = i
-                while (end < n && !input[end].isWhitespace() && input[end] !in "()<>\"'") {
+                while (end < n) {
+                    val c = input[end]
+                    if (c.isWhitespace() || c in "()<>\"'" || c.code > 127) break
                     end++
                 }
-                val url = input.substring(i, end).trimEnd('.', ',', ';', ')', ']')
+                val url = input.substring(i, end).trimEnd('.', ',', ';', ':', '!', '?', ')', ']')
                 if (url.length > 8) {
                     flushText()
                     nodes += InlineNode.Link(url = url, children = listOf(InlineNode.Text(url)))
@@ -968,12 +1068,91 @@ object MarkdownParser {
     }
 
     /**
+     * 查找与指定长度反引号精确匹配的闭合位置。
+     */
+    private fun findClosingBackticks(input: String, start: Int, tickLen: Int): Int {
+        var idx = start
+        val n = input.length
+        while (idx < n) {
+            if (input[idx] == '`') {
+                var count = 0
+                while (idx + count < n && input[idx + count] == '`') count++
+                if (count == tickLen) return idx
+                idx += count
+            } else {
+                idx++
+            }
+        }
+        return -1
+    }
+
+    /**
+     * 查找与 `openIndex` 处 `[` 平衡匹配的闭合 `]` 位置（支持链接内嵌套图片语法 `[![alt](img)](url)`）。
+     */
+    private fun findMatchingBracket(input: String, openIndex: Int): Int {
+        var depth = 0
+        var idx = openIndex
+        val n = input.length
+        while (idx < n) {
+            val c = input[idx]
+            if (c == '\\') {
+                idx += 2
+                continue
+            }
+            if (c == '[') {
+                depth++
+            } else if (c == ']') {
+                depth--
+                if (depth == 0) return idx
+            }
+            idx++
+        }
+        return -1
+    }
+
+    /**
+     * 查找与 `openIndex` 处 `(` 平衡匹配的闭合 `)` 位置（兼容含成对括号的 URL）。
+     */
+    private fun findMatchingParen(input: String, openIndex: Int): Int {
+        var depth = 0
+        var idx = openIndex
+        val n = input.length
+        while (idx < n) {
+            val c = input[idx]
+            if (c == '\\') {
+                idx += 2
+                continue
+            }
+            if (c == '(') {
+                depth++
+            } else if (c == ')') {
+                depth--
+                if (depth == 0) return idx
+            }
+            idx++
+        }
+        return -1
+    }
+
+    /**
+     * 从 Markdown 链接括号内容中提取干净的目标 URL（支持 `<url>` 尖括号与可选标题）。
+     */
+    private fun extractLinkDestination(rawInner: String): String {
+        val trimmed = rawInner.trim()
+        if (trimmed.startsWith('<')) {
+            val endAngle = trimmed.indexOf('>')
+            if (endAngle > 1) return trimmed.substring(1, endAngle).trim()
+        }
+        return trimmed.substringBefore(' ').trim()
+    }
+
+    /**
      * 过滤掉纯金额（如 `$100`、`$9.99`）或前后带空格的普通美元符，仅将有效公式交给数学节点。
      */
     private fun isLikelyMathExpression(expr: String): Boolean {
         if (expr.isBlank()) return false
         if (expr.startsWith(" ") || expr.endsWith(" ")) return false
-        if (Regex("^\\d+(?:[.,]\\d+)*$").matches(expr)) return false
+        if (PURE_NUMBER_REGEX.matches(expr)) return false
         return true
     }
 }

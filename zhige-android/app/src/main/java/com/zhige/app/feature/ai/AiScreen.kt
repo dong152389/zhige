@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -130,6 +133,7 @@ fun AiScreen(
         drawerContent = {
             ModalDrawerSheet(
                 drawerContainerColor = colors.bgCanvas,
+                windowInsets = WindowInsets.statusBars,
                 modifier = Modifier.widthIn(max = 310.dp),
             ) {
                 Row(
@@ -246,11 +250,12 @@ fun AiScreen(
                 .background(colors.bgPage)
                 .imePadding(),
         ) {
-            // 1. 顶栏（历史抽屉 + 标题 + 新建会话）
+            // 1. 顶栏（历史抽屉 + 标题 + 新建会话；背景平滑衔接状态栏）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colors.bgCanvas)
+                    .statusBarsPadding()
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

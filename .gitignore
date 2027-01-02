@@ -19,10 +19,10 @@ zhige/target/
 hs_err_pid*
 
 # Android / Gradle
-android/.gradle/
-android/build/
-android/app/build/
-android/local.properties
+zhige-android/.gradle/
+zhige-android/build/
+zhige-android/app/build/
+zhige-android/local.properties
 *.keystore
 *.jks
 

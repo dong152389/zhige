@@ -16,7 +16,7 @@
 ├── sql/                # 手动执行的一体化 MySQL 初始化脚本（init.sql，不使用 Flyway）
 ├── zhige/              # Spring Boot 4 REST API
 ├── zhige-ui/           # Vue 3 + Vite SPA
-├── android/            # 轻量原生 Android WebView 客户端工程（支持 GitHub Actions 自动打包 APK）
+├── zhige-android/      # Kotlin + Jetpack Compose 原生 Android 客户端（离线缓存/原生 Markdown/AI 流式问答）
 └── deploy/             # Dockerfile、docker-compose.yml、Nginx 配置、环境变量模板
 ```
 
@@ -76,15 +76,18 @@ docker compose pull
 docker compose up -d
 ```
 
-## Android 客户端打包（GitHub Actions 自动构建 APK）
+## Android 原生客户端打包（GitHub Actions 自动测试与构建 APK）
 
-仓库内置轻量原生 Android WebView 客户端（`android/`）与自动打包工作流 [`.github/workflows/android-apk.yml`](.github/workflows/android-apk.yml)，直接承载已部署的知阁站点，无需改动前后端接口与防盗链配置，网页端更新后手机端即刻生效。
+仓库内置纯原生 Android 客户端（`zhige-android/`，Kotlin + Jetpack Compose + Material 3 纸感亮/深邃暗双主题 + Room 离线缓存 + 原生 Markdown 扩展渲染引擎 + 离线 Mermaid/KaTeX + AI 知识库 SSE 流式问答）与自动打包工作流 [`.github/workflows/android-apk.yml`](.github/workflows/android-apk.yml)，编译前自动执行全部单元测试并生成 Release APK。
 
-### 1. 配置必填站点地址
+### 1. 配置必填站点地址与可选签名密钥
 
-在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中新增变量或密钥（二选一，推荐放 **Secrets** 避免公开）：
+在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中新增变量或密钥（推荐放 **Secrets** 避免公开）：
 
-- `ZHIGE_APP_URL`：已部署的知阁公网地址（例如 `https://notes.example.com`，不带末尾斜杠）。
+- `ZHIGE_APP_URL`（必填）：已部署的知阁公网 HTTPS 地址（例如 `https://notes.example.com`，不带末尾斜杠）。
+- `ZHIGE_ANTI_CRAWL_SIGN_SECRET`（可选）：仅当后端自定义了反爬 HMAC 签名盐时配置；留空自动使用后端默认值。
+
+> 本地 Debug 联调可在 `zhige-android/local.properties`（已被 `.gitignore` 忽略）中设置 `zhige.debug.siteUrl=http://10.0.2.2:8080` 或局域网后端地址，仅 Debug 变体放行明文 HTTP，Release 变体强制仅允许 HTTPS。
 
 ### 2. （可选）配置固定正式签名 Keystore
 

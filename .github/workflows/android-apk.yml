@@ -47,6 +47,8 @@ jobs:
           INPUT_SITE_URL: ${{ inputs.site_url }}
           VAR_SITE_URL: ${{ vars.ZHIGE_APP_URL }}
           SECRET_SITE_URL: ${{ secrets.ZHIGE_APP_URL }}
+          VAR_SIGN_SECRET: ${{ vars.ZHIGE_ANTI_CRAWL_SIGN_SECRET }}
+          SECRET_SIGN_SECRET: ${{ secrets.ZHIGE_ANTI_CRAWL_SIGN_SECRET }}
           INPUT_APP_NAME: ${{ inputs.app_name }}
           INPUT_VERSION_NAME: ${{ inputs.version_name }}
           REF_NAME: ${{ github.ref_name }}
@@ -69,8 +71,13 @@ jobs:
             exit 1
           fi
 
-          # 对站点地址进行日志脱敏，避免在公开构建日志中暴露私人域名
+          # 对站点地址与自定义签名密钥进行日志脱敏，避免在公开构建日志中暴露私密信息
           echo "::add-mask::$SITE_URL"
+          SIGN_SECRET="${VAR_SIGN_SECRET:-${SECRET_SIGN_SECRET:-}}"
+          if [ -n "$SIGN_SECRET" ]; then
+            echo "::add-mask::$SIGN_SECRET"
+            echo "ZHIGE_ANTI_CRAWL_SIGN_SECRET=${SIGN_SECRET}" >> "$GITHUB_ENV"
+          fi
 
           APP_NAME="${INPUT_APP_NAME:-知阁}"
           if [ -n "${INPUT_VERSION_NAME:-}" ]; then
@@ -171,9 +178,11 @@ jobs:
             echo "::warning::未找到 sdkmanager，将由 Gradle 按需自动解析 Android SDK 组件。"
           fi
 
-      - name: Build Release APK
-        working-directory: android
-        run: gradle assembleRelease --no-daemon --stacktrace
+      - name: Run unit tests and build Release APK
+        working-directory: zhige-android
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace
 
       - name: Package APK and checksum
         id: package
@@ -182,7 +191,7 @@ jobs:
           APK_FILENAME: ${{ steps.config.outputs.apk_filename }}
         run: |
           set -euo pipefail
-          RAW_APK="android/app/build/outputs/apk/release/app-release.apk"
+          RAW_APK="zhige-android/app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$RAW_APK" ]; then
             echo "::error::未找到编译生成的 Release APK：$RAW_APK"
             exit 1

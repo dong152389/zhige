@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+  <link rel="stylesheet" href="file:///android_asset/markdown/katex.min.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      background: transparent;
+      overflow-x: auto;
+      overflow-y: hidden;
+      -webkit-text-size-adjust: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    body.light { color: #0F172A; }
+    body.dark { color: #E2E8F0; }
+    #stage {
+      width: 100%;
+      padding: 8px 4px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    #stage.zoomable {
+      min-height: 100vh;
+      overflow: auto;
+      padding: 16px;
+    }
+    #stage svg {
+      max-width: 100%;
+      height: auto;
+    }
+    #stage.zoomable svg {
+      max-width: none;
+    }
+    .katex-display {
+      margin: 0 !important;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 4px 0;
+    }
+    .zg-fallback-error {
+      font-family: monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(220, 38, 38, 0.35);
+      color: #DC2626;
+      background: rgba(220, 38, 38, 0.06);
+      width: 100%;
+    }
+    body.dark .zg-fallback-error {
+      color: #FB7185;
+      border-color: rgba(251, 113, 133, 0.35);
+      background: rgba(251, 113, 133, 0.10);
+    }
+  </style>
+</head>
+<body class="light">
+  <div id="stage"></div>
+  <script src="file:///android_asset/markdown/katex.min.js"></script>
+  <script src="file:///android_asset/markdown/mermaid.min.js"></script>
+  <script>
+    (function () {
+      function notifyHeight() {
+        var el = document.getElementById('stage');
+        var h = Math.ceil(Math.max(el.scrollHeight, el.getBoundingClientRect().height, 44));
+        if (window.ZhiGeBridge && window.ZhiGeBridge.onHeightMeasured) {
+          window.ZhiGeBridge.onHeightMeasured(h);
+        }
+      }
+
+      window.renderBlock = function (payloadJson) {
+        try {
+          var payload = JSON.parse(payloadJson);
+          var stage = document.getElementById('stage');
+          document.body.className = payload.dark ? 'dark' : 'light';
+          if (payload.zoomable) {
+            stage.classList.add('zoomable');
+          } else {
+            stage.classList.remove('zoomable');
+          }
+          stage.innerHTML = '';
+
+          if (payload.type === 'katex') {
+            katex.render(payload.source || '', stage, {
+              displayMode: !!payload.displayMode,
+              throwOnError: false,
+              strict: 'ignore',
+              trust: false
+            });
+            requestAnimationFrame(notifyHeight);
+          } else if (payload.type === 'mermaid') {
+            var dark = !!payload.dark;
+            mermaid.initialize({
+              startOnLoad: false,
+              securityLevel: 'strict',
+              theme: 'base',
+              themeVariables: dark ? {
+                darkMode: true,
+                background: '#0F1522',
+                primaryColor: '#134E4A',
+                primaryTextColor: '#E2E8F0',
+                primaryBorderColor: '#2DD4BF',
+                lineColor: '#64748B',
+                secondaryColor: '#1E293B',
+                tertiaryColor: '#111827',
+                textColor: '#E2E8F0'
+              } : {
+                darkMode: false,
+                background: '#FFFFFF',
+                primaryColor: '#CCFBF1',
+                primaryTextColor: '#0F172A',
+                primaryBorderColor: '#0D9488',
+                lineColor: '#64748B',
+                secondaryColor: '#F1F5F9',
+                tertiaryColor: '#F8FAFC',
+                textColor: '#0F172A'
+              }
+            });
+            var renderId = 'zg_m_' + Date.now();
+            mermaid.render(renderId, payload.source || '').then(function (result) {
+              stage.innerHTML = result.svg || '';
+              if (result.bindFunctions) {
+                result.bindFunctions(stage);
+              }
+              requestAnimationFrame(notifyHeight);
+              setTimeout(notifyHeight, 120);
+            }).catch(function (err) {
+              var box = document.createElement('pre');
+              box.className = 'zg-fallback-error';
+              box.textContent = 'Mermaid 渲染失败：' + (err && err.message ? err.message : String(err)) + '\n\n' + (payload.source || '');
+              stage.innerHTML = '';
+              stage.appendChild(box);
+              requestAnimationFrame(notifyHeight);
+            });
+          }
+        } catch (e) {
+          var stage = document.getElementById('stage');
+          var box = document.createElement('pre');
+          box.className = 'zg-fallback-error';
+          box.textContent = '渲染异常：' + (e && e.message ? e.message : String(e));
+          stage.innerHTML = '';
+          stage.appendChild(box);
+          requestAnimationFrame(notifyHeight);
+        }
+      };
+
+      if (window.ZhiGeBridge && window.ZhiGeBridge.onReady) {
+        window.ZhiGeBridge.onReady();
+      }
+    })();
+  </script>
+</body>
+</html>
